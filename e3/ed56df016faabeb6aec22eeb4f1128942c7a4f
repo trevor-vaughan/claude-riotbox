@@ -1,0 +1,19 @@
+tests/Containerfile.test
+  s_5d6f688c9fc58e::t_8018fc48ef44ef 124-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b86a8c1f6e1bedde827905f5b6c0e8c2e1fd270e",
+  "prompts": {},
+  "sessions": {
+    "s_5d6f688c9fc58e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f4923b9-05c3-497d-98d9-93056e196bac",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
