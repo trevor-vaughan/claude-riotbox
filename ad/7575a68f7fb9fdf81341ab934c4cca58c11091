@@ -1,0 +1,75 @@
+tests/headroom.venom.yml
+  s_79ecc2746bd04c::t_55106896f46932 229,231,233
+Containerfile
+  s_79ecc2746bd04c::t_55106896f46932 877
+  s_79ecc2746bd04c::t_797b00edfffb2c 1041,1135,1377-1378,1593
+  s_79ecc2746bd04c::t_4616f6c06a66d5 122-124
+tests/Containerfile.test
+  s_79ecc2746bd04c::t_4616f6c06a66d5 91-92
+  s_79ecc2746bd04c::t_797b00edfffb2c 123
+container/agent-wrapper.sh
+  s_79ecc2746bd04c::t_55106896f46932 52,59
+container/pi/package.json
+  s_79ecc2746bd04c::t_c624b8fa54d480 8-9,12
+container/plugin-setup.sh
+  s_79ecc2746bd04c::t_797b00edfffb2c 102
+agents/pi/git-ai.sh
+  s_79ecc2746bd04c::t_fb4cc3b31943d1 17,24
+docs/dev/context-mode.md
+  s_79ecc2746bd04c::t_4da49bf7a43af8 218-219
+  s_79ecc2746bd04c::t_797b00edfffb2c 76,195,212
+  s_79ecc2746bd04c::t_62c5c5af57be1a 571
+tests/git-ai.venom.yml
+  s_79ecc2746bd04c::t_fb4cc3b31943d1 956
+container/context-mode-setup.sh
+  s_79ecc2746bd04c::t_797b00edfffb2c 172
+tests/headroom-claude.venom.yml
+  s_79ecc2746bd04c::t_55106896f46932 11,309,333
+THREAT_MODEL.md
+  s_79ecc2746bd04c::t_797b00edfffb2c 789
+  s_79ecc2746bd04c::t_fb4cc3b31943d1 998
+agents/opencode/headroom-exec.sh
+  s_79ecc2746bd04c::t_55106896f46932 40,49
+container/opencode/smoke.sh
+  s_79ecc2746bd04c::t_55106896f46932 46
+tests/headroom-opencode.venom.yml
+  s_79ecc2746bd04c::t_55106896f46932 253,255
+tests/lib/fake-headroom-listener.py
+  s_79ecc2746bd04c::t_55106896f46932 9
+agents/claude/headroom-exec.sh
+  s_79ecc2746bd04c::t_55106896f46932 20-21,26,30,34,36,43,49,59,70,112,122,141
+container/context-mode-hooks-expected.json
+  s_79ecc2746bd04c::t_cf811f12ad1aa9 6
+agents/lib/headroom-proxy.sh
+  s_79ecc2746bd04c::t_55106896f46932 15-16,22,30,44-45,59,106-108,110-111
+tests/lib/headroom-fakes.sh
+  s_79ecc2746bd04c::t_55106896f46932 178
+README.md
+  s_79ecc2746bd04c::t_fb4cc3b31943d1 575
+  s_79ecc2746bd04c::t_62c5c5af57be1a 3203
+docs/dev/agent-contract.md
+  s_79ecc2746bd04c::t_fb4cc3b31943d1 675
+  s_79ecc2746bd04c::t_55106896f46932 355
+container/context-mode-package-lock.json
+  s_79ecc2746bd04c::t_b88c6d43276e6e 9,13-15
+container/pi/package-lock.json
+  s_79ecc2746bd04c::t_a1e098f08a10f2 11-12,29-31,34,49-51,58-60,63
+container/yepanywhere-package-lock.json
+  s_79ecc2746bd04c::t_9ae0d8eb2ebd0c 9,22-24,30-37,46-48,59-61,72-74,88-90,104-106,120-122,136-138,149-151,183-185,223-225,241,245-247,263,267-269,276,286-288,302-304,318-320,337-339,356-358,375-377,394-396,413-415,432-434,451-453,470-472,491,495-497,516,520-522,541,545-547,566,570-572,591,595-597,616,620-622,641,645-647,666,670-672,686-688,695,705-707,724-726,743-745,1269-1271,1364-1366,1371,1381-1392,1425-1427,1430,1627-1629,1856-1858,1961-1963,2611-2613,2632,2701-2703,2941-2943,2948,2957-2981,3108-3110,3136-3139,3424-3426,3445-3447,3451,3472
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c995fd4eda32f17da08cd365da17105f634eeb82",
+  "prompts": {},
+  "sessions": {
+    "s_79ecc2746bd04c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e97df7b4-0e06-45f0-8fbb-fcc4c4e6017c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
