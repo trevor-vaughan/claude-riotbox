@@ -175,7 +175,7 @@ FAKE
 #   Replace ${TEST_DIR}/realbin/headroom for the opencode suite: every call
 #   appends FAKE_HEADROOM_ARGV=<argv> to ${HOME}/headroom-calls.log; `proxy`
 #   first models where headroom keeps memory (HEADROOM_MEMORY_DB_PATH, else
-#   $PWD/.headroom/memory.db, proxy/server.py:1631-1635; per-project DBs in
+#   $PWD/.headroom/memory.db, proxy/server.py:1667-1671; per-project DBs in
 #   memories/ beside it, proxy/memory_handler.py:211-215), then execs a
 #   headroom fake listener on its --port; `wrap opencode` runs the post-`--`
 #   arguments through opencode, as upstream's launch does.

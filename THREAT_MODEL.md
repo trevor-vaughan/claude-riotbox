@@ -786,7 +786,7 @@ pins 1.x honoured, and RiotBox exports none of them. `~/.context-mode` is a
 read-write bind mount of the session's `<state-dir>/context-mode`: the store
 carries the same sensitivity as a session transcript, outlives the container,
 and goes with `riotbox session-reset` or `session-remove`. Only that mount
-places it. 2.2.4 also takes `CONTEXT_MODE_DATA_DIR` as its whole data root, so
+places it. 2.2.12 also takes `CONTEXT_MODE_DATA_DIR` as its whole data root, so
 `context_mode_setup` unsets any value that reached the container before an
 agent starts. Context Mode's 1.x stores are left in place in the session's
 other mounts, unread, until the user deletes them. Upstream prunes on its own
@@ -995,7 +995,7 @@ Headroom and Context Mode, so its surface is live in every session unless a user
 turns it off.
 
 **A new binary and its provenance.** `git-ai` is a static-PIE ELF pulled from a
-GitHub release asset, pinned by version (`v1.7.6`) and per-arch SHA256 in the
+GitHub release asset, pinned by version (`v1.7.7`) and per-arch SHA256 in the
 `Containerfile` — the same download-then-verify shape venom and bun
 already get, in place of upstream's own curl-to-shell
 installer. The same limit applies as everywhere else in this image: the digest is
