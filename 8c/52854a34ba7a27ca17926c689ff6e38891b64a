@@ -1,0 +1,37 @@
+README.md
+  s_a81dcd80ab0c1b::t_c2d1f4cf9a39c3 1480
+  s_a81dcd80ab0c1b::t_5cba0eb75ea1f7 1656-1657
+  s_a81dcd80ab0c1b::t_5baf91ca8e178d 1776-1777
+  s_a81dcd80ab0c1b::t_9c0d4af65b2cea 1812
+  s_a81dcd80ab0c1b::t_279bb7756597ac 1706,1713-1714
+  s_a81dcd80ab0c1b::t_dcc105a26f685e 552
+  s_a81dcd80ab0c1b::t_0d001618b15181 1731-1732
+  s_a81dcd80ab0c1b::t_bee3d575545f6d 1749-1775,1778-1811,1813-1830
+  s_a81dcd80ab0c1b::t_c096de4880af71 1647
+THREAT_MODEL.md
+  s_a81dcd80ab0c1b::t_9d688ae5cc4ceb 1410,1478-1483,1495-1500
+  s_a81dcd80ab0c1b::t_d2eaab22f24a98 1484-1486
+  s_a81dcd80ab0c1b::t_e00b8ff6109e93 1487-1494
+docs/dev/riotbox-core.md
+  s_a81dcd80ab0c1b::t_d16df1eb18683f 69-71,92,96,99,110,202-203,205,209-210
+docs/dev/egress.md
+  s_a81dcd80ab0c1b::t_5c4c6213102326 17,229
+  s_a81dcd80ab0c1b::t_84605da611712c 808,810-811
+  s_a81dcd80ab0c1b::t_63f111bae082ad 16,18,21,207-228,231-237,275,279,283,331,362,367-369,389-392,434-436,438,441,475-476,599-602,743-745,752-753,769-771
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8c52854a34ba7a27ca17926c689ff6e38891b64a",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
