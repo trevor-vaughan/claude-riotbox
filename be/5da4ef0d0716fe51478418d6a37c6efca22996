@@ -1,0 +1,27 @@
+internal/egress/state/state_test.go
+  s_a81dcd80ab0c1b::t_8b1201e3f411e6 917,933,940,948,956
+internal/egress/state/accesslog.go
+  s_a81dcd80ab0c1b::t_04d2dca8aa82d0 1-248
+internal/egress/pod/pod_test.go
+  s_a81dcd80ab0c1b::t_0a63dde57f8831 814-821
+internal/egress/pod/pod.go
+  s_a81dcd80ab0c1b::t_5eb7015829f36c 576,580-586
+internal/egress/state/accesslog_test.go
+  s_a81dcd80ab0c1b::t_c2d25ad6e0255b 1-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "be5da4ef0d0716fe51478418d6a37c6efca22996",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
