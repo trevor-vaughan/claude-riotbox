@@ -256,8 +256,8 @@ Pi core tracks the latest release, like opencode and Claude Code: each image bui
 | Extension | Provides |
 |---|---|
 | `pi-subagents@0.90.0` | `subagent` tool — delegate work to child agents |
-| `@juicesharp/rpiv-ask-user-question@2.15.0` | `ask_user_question` tool — structured questions instead of guesses |
-| `@juicesharp/rpiv-todo@2.15.0` | `todo` tool and `/todos` |
+| `@juicesharp/rpiv-ask-user-question@2.16.0` | `ask_user_question` tool — structured questions instead of guesses |
+| `@juicesharp/rpiv-todo@2.16.0` | `todo` tool and `/todos` |
 
 Pi runs without approval prompts and trusts every project: a project's `.pi/` settings, extensions, skills, prompt templates and MCP servers load without a prompt. As with the other agents, the container is the security boundary.
 
