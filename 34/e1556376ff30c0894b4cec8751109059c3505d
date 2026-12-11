@@ -1,0 +1,20 @@
+README.md
+  s_5d6f688c9fc58e::t_87bcac94af9dcd 259
+  s_5d6f688c9fc58e::t_badfaa6d32c786 260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "34e1556376ff30c0894b4cec8751109059c3505d",
+  "prompts": {},
+  "sessions": {
+    "s_5d6f688c9fc58e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f4923b9-05c3-497d-98d9-93056e196bac",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
