@@ -1,0 +1,32 @@
+internal/egress/policy/template_test.go
+  s_a81dcd80ab0c1b::t_d0629dc6dcf289 37,39
+scripts/configs/egress.conf
+  s_a81dcd80ab0c1b::t_d0629dc6dcf289 1,42-47,85
+tests/egress-cli.venom.yml
+  s_a81dcd80ab0c1b::t_fd809b6d8429f1 1,23-25,42-47,306-405
+  s_a81dcd80ab0c1b::t_f10c9d47ad4539 406
+libexec/egress.sh
+  s_a81dcd80ab0c1b::t_d0629dc6dcf289 15-16,41-51,62,73,83,109-116,118,124-126,148-149,154,156-160,187-193
+libexec/egress-lib.sh
+  s_a81dcd80ab0c1b::t_d0629dc6dcf289 61-62,411-412,440,480-483,493
+tests/egress-launch.venom.yml
+  s_a81dcd80ab0c1b::t_fd809b6d8429f1 281-334
+scripts/configs/config
+  s_a81dcd80ab0c1b::t_ee4f5e107703d3 1,49-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e832b626a54b1a1b9ba8e15a2997c1db2979c092",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
