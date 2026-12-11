@@ -1,0 +1,25 @@
+internal/egress/envoyconfig/envoyconfig_test.go
+  s_a81dcd80ab0c1b::t_101bbdf161b0fe 560-580
+tests/egress-e2e.venom.yml
+  s_a81dcd80ab0c1b::t_da28f1c5dabe3c 159-196,635-661
+  s_a81dcd80ab0c1b::t_9d66e419d4b9c1 662
+tests/lib/egress-e2e-helpers.sh
+  s_a81dcd80ab0c1b::t_2dc87f98ddef4e 101,110-111,119,135-156
+  s_a81dcd80ab0c1b::t_4c34e2e1aabda1 157-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5e74ec11ba6847591337bb57a450d7b3b805910b",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
