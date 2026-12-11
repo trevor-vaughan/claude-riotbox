@@ -1,0 +1,39 @@
+cmd/riotbox-core/egresslog.go
+  s_a81dcd80ab0c1b::t_4cc54fedf789ec 24-87
+  s_a81dcd80ab0c1b::t_023a823199a8c3 21-23
+  s_a81dcd80ab0c1b::t_8e0cce0771238d 88-90
+  s_bad2262f711d88::t_1ceae80ea85a50 1-20,91-113
+cmd/riotbox-core/main.go
+  s_a81dcd80ab0c1b::t_d7a1857619f003 165,175,249,280-288,290,297-303
+  s_a81dcd80ab0c1b::t_447b1073f25286 131-138,304
+cmd/riotbox-core/run_internal_test.go
+  s_a81dcd80ab0c1b::t_d26a71659c7eb8 53-97
+cmd/riotbox-core/egresslog_test.go
+  s_a81dcd80ab0c1b::t_df79ec62cfa05b 68-69,181,185,190,216,223
+  s_a81dcd80ab0c1b::t_cde85111ae68a7 104
+  s_a81dcd80ab0c1b::t_5216476bf821cd 1-67,70-103,105-180,182-184,186-189,191-215,217-222,224-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e1fbd47c17c9fd2e4952b88f5681869f98afd77d",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_bad2262f711d88": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a9a0f4d24057941f0",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
