@@ -119,9 +119,9 @@ RUN bash -o pipefail -c '\
 #      curl -fsSL https://github.com/git-ai-project/git-ai/releases/download/v<VER>/SHA256SUMS \
 #        | grep -E 'git-ai-linux-(x64|arm64)$'
 #   3. Update GIT_AI_VERSION + GIT_AI_SHA256_AMD64 + GIT_AI_SHA256_ARM64 below
-ARG GIT_AI_VERSION=v1.7.6
-ARG GIT_AI_SHA256_AMD64=f6cda0cb43c1c9a3d68e7efe2d79577680ea6f382c31bf36a2162906f93f6c1c
-ARG GIT_AI_SHA256_ARM64=1326abd5547636e6b6b297ad79afc955e57e82361efac320d4f860147b95a87a
+ARG GIT_AI_VERSION=v1.7.7
+ARG GIT_AI_SHA256_AMD64=d24b14e6b4cb255e979c3017464bdcc442caf9e61d8eec4085ba7850999c0707
+ARG GIT_AI_SHA256_ARM64=7e33831830e6abdf5f05d02d38ae98faec990ab4d93b7f60dd96c764d0b20514
 RUN bash -o pipefail -c '\
     ARCH=$(uname -m | sed "s/x86_64/amd64/" | sed "s/aarch64/arm64/") && \
     case "${ARCH}" in \
@@ -874,7 +874,7 @@ RUN echo "LLM CLI tools cache key: ${LLM_TOOL_UPDATE}"
 # an image-wide ENV: in a session the canary is what catches a degraded ONNX
 # runtime before live traffic depends on it, which is the whole reason it
 # exists. tests/headroom.venom.yml pins both halves of that.
-ARG HEADROOM_VERSION=0.45.0
+ARG HEADROOM_VERSION=0.46.0
 # DL3001: the `kill` stops the smoke test's own background proxy, not a
 # service in the image.
 # hadolint ignore=DL3001
@@ -1038,7 +1038,7 @@ RUN bash -o pipefail -c '\
 #
 # The trailing npm cache strip is the one "Why every npm layer empties
 # /home/llm/.npm" explains.
-ARG PI_NODE=24.22.3
+ARG PI_NODE=24.24.0
 ENV RIOTBOX_PI_DIR=/home/llm/.riotbox/pi
 COPY --chown=llm:llm container/pi/ /tmp/riotbox-pi/
 RUN bash -o pipefail -c '\
@@ -1132,7 +1132,7 @@ RUN bash -o pipefail -c 'curl -fsSL https://claude.ai/install.sh | bash && claud
 # config" mkdir, and NPM_CONFIG_CACHE is pinned to it by the "Tool configs"
 # block. Dropping it from that mkdir list fails the first npm layer instead of
 # silently skipping the strip, which is the behaviour to keep.
-ARG CODEGRAPH_VERSION=1.6.4
+ARG CODEGRAPH_VERSION=1.6.7
 RUN npm install -g "@colbymchenry/codegraph@${CODEGRAPH_VERSION}" && \
     CODEGRAPH_NO_DOWNLOAD=1 codegraph version && \
     codegraph telemetry off && \
@@ -1374,8 +1374,8 @@ RUN bash -o pipefail -c '\
 #
 # The trailing npm cache strip is the one "Why every npm layer empties
 # /home/llm/.npm" explains. It runs last, after the probes.
-ARG CONTEXT_MODE_NODE=24.22.3
-ARG CONTEXT_MODE_VERSION=2.2.4
+ARG CONTEXT_MODE_NODE=24.24.0
+ARG CONTEXT_MODE_VERSION=2.2.12
 ENV RIOTBOX_CM_PLUGIN_DIR=/home/llm/.riotbox/context-mode-plugin
 COPY --chown=llm:llm container/context-mode-package-lock.json \
     /tmp/context-mode-package-lock.json
@@ -1590,7 +1590,7 @@ RUN bash /tmp/riotbox-opencode-smoke.sh /home/llm/.riotbox && \
 # opens can reach updates.yepanywhere.com (version check), push.yepanywhere.com
 # (push notifications), api.github.com (issue links) and the relay
 # (relay.yepanywhere.com, only if remote access is set up in its settings).
-ARG YEPANYWHERE_VERSION=0.14.0
+ARG YEPANYWHERE_VERSION=0.15.1
 COPY --chown=llm:llm container/yepanywhere-package-lock.json \
     /tmp/yepanywhere-package-lock.json
 RUN bash -o pipefail -c '\

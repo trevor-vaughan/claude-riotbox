@@ -88,8 +88,8 @@ RUN curl --proto '=https' --tlsv1.2 -sSfL \
 #
 # amd64 only: this image's venom download is already amd64-only, and upstream
 # names that asset git-ai-linux-x64.
-ARG GIT_AI_VERSION=v1.7.6
-ARG GIT_AI_SHA256_AMD64=f6cda0cb43c1c9a3d68e7efe2d79577680ea6f382c31bf36a2162906f93f6c1c
+ARG GIT_AI_VERSION=v1.7.7
+ARG GIT_AI_SHA256_AMD64=d24b14e6b4cb255e979c3017464bdcc442caf9e61d8eec4085ba7850999c0707
 RUN curl --proto '=https' --tlsv1.2 -sSfL \
         -o /tmp/git-ai \
         "https://github.com/git-ai-project/git-ai/releases/download/${GIT_AI_VERSION}/git-ai-linux-x64" && \
@@ -120,9 +120,9 @@ ENV RIOTBOX_REQUIRE_GIT_AI=1
 #     | grep -E 'linux-(x64|arm64)\.tar\.gz$'
 # Both arches are pinned, though venom above limits this image to amd64 today.
 # The .tar.gz is used rather than .tar.xz, which would need xz in the image.
-ARG CM_NODE_VERSION=24.22.3
-ARG CM_NODE_SHA256_AMD64=061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2
-ARG CM_NODE_SHA256_ARM64=261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8
+ARG CM_NODE_VERSION=24.24.0
+ARG CM_NODE_SHA256_AMD64=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
+ARG CM_NODE_SHA256_ARM64=b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8
 RUN bash -o pipefail -c '\
     set -e; \
     case "$(uname -m)" in \

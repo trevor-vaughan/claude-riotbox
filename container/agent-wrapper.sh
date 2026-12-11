@@ -49,14 +49,14 @@ fi
 # optimization layer, never a reason to lose a session.
 #
 # HEADROOM_MEMORY_DB_PATH puts headroom's memory into ~/.headroom, the
-# session's state-dir mount. Unset, headroom 0.45.0 keeps it in
+# session's state-dir mount. Unset, headroom 0.46.0 keeps it in
 # $PWD/.headroom (proxy/server.py) — in a session, the caller's checkout for
 # one project and the image's own /workspace, lost at exit, for a set. The
 # proxy keeps its per-project DBs in memories/ beside this file. Exported
 # rather than passed as --memory-db-path because the helper starts the proxy
 # and `headroom proxy` reads it as that option's env var. `headroom memory`
 # does not read it: it uses ./.headroom/memory.db when that exists, else
-# ~/.headroom/memory.db (cli/memory.py:36-50), which is this same file.
+# ~/.headroom/memory.db (cli/memory.py:37-51), which is this same file.
 if [[ "${RIOTBOX_HEADROOM:-0}" = "1" ]] && [[ -z "${RIOTBOX_HEADROOM_ACTIVE:-}" ]]; then
 	if ! declare -F "agent_${agent}_headroom_argv" >/dev/null; then
 		echo "WARNING: RIOTBOX_HEADROOM=1 but agent '${agent}' has no headroom support — running unwrapped." >&2
