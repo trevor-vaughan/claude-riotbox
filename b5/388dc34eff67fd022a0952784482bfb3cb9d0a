@@ -1,0 +1,19 @@
+libexec/egress-lib.sh
+  s_404b25515c3650::t_6267f1bf69d6a3 481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "df2a3262120124f2ff9d5ec2459e5c0dfb88e286",
+  "prompts": {},
+  "sessions": {
+    "s_404b25515c3650": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "290e7824-08d6-44c7-ae1f-e54e35a6104e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
