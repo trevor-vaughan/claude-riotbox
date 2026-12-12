@@ -1,0 +1,27 @@
+internal/egress/policy/conf.go
+  s_a81dcd80ab0c1b::t_c28fce556a08a8 109,119-120,260-264,279-281
+internal/egress/policy/resolve.go
+  s_a81dcd80ab0c1b::t_c28fce556a08a8 38,40-41,63-69,97-98,135-137,141-142,153,177-182,222,225-227,239-240
+  s_a81dcd80ab0c1b::t_39723b5fe63089 241
+internal/egress/policy/resolve_test.go
+  s_a81dcd80ab0c1b::t_e95f2853c10bec 150,154,157-165,182-216
+  s_a81dcd80ab0c1b::t_7cf9e936d9711a 217
+internal/egress/policy/conf_test.go
+  s_a81dcd80ab0c1b::t_e95f2853c10bec 124,129-138,202-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4e126fc45a453be42123ccb2d186a3327220ef4f",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
