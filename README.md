@@ -549,7 +549,7 @@ anything the agent can. See
 | `riotbox ctx-stats [args...]`         | Context Mode savings recorded across sessions, read on the host from the run ledger — see [Context Mode](#context-mode-opt-in)               |
 | `riotbox git-ai [args...]`            | Unified [git-ai](https://usegitai.com/) usage merged across every session store plus your own `~/.git-ai` — see [AI-authorship attribution](#ai-authorship-attribution-git-ai)                     |
 | `riotbox repair-notes [--all]`        | Reattach orphaned git-ai attribution notes to the commits that replaced them after a history rewrite — see [AI-authorship attribution](#ai-authorship-attribution-git-ai) |
-| `riotbox egress <list\|groups\|allow\|deny\|strict\|reload>` | Show or change a running `RIOTBOX_EGRESS=1` session's allowlist without restarting it — see [Egress proxy](#egress-proxy) |
+| `riotbox egress <list\|groups\|allow\|deny\|strict\|permissive\|log\|reload>` | Show or change a running `RIOTBOX_EGRESS=1` session's allowlist without restarting it, or see what its proxy allowed and refused — see [Egress proxy](#egress-proxy) |
 | `riotbox doctor`                      | Walks every preflight check; prints each result with a fix hint. Exits with the first failure's code (0 on full pass).                      |
 
 ## Pre-installed tools
@@ -1477,6 +1477,7 @@ Unless strict mode is on, the allowlist is the union of:
   ```ini
   strict                    # optional, before any section: only what the files list
   allow_plain = on          # optional: plain HTTP, port 80, to every allowed host
+  permissive = on           # optional: forward everything, log what would be refused (Permissive mode)
   [group mirrors]           # your own group: host, host:port or *.domain lines
   mirror.corp.example:8443
   [allow]                   # lines before any section are [allow] lines too
@@ -1643,7 +1644,7 @@ connections fail with `503`. Notes:
 restarting it:
 
 ```bash
-riotbox egress list                     # running sessions: start, owner, projects, log, strict, injected keys, allowlist
+riotbox egress list                     # running sessions: start, owner, projects, log, strict, permissive, injected keys, allowlist
 riotbox egress groups                   # every group, its hosts and where it is defined
 riotbox egress allow api.example.com    # allowed now
 riotbox egress allow @pypi              # every host of a group
@@ -1652,6 +1653,8 @@ riotbox egress allow --save x.example   # ...and record it in your egress.conf
 riotbox egress strict --enable          # only what egress.conf lists, from now on
 riotbox egress strict --disable         # off for this session, whatever egress.conf says
 riotbox egress strict --clear           # back to what egress.conf says
+riotbox egress permissive --enable      # forward everything, log what would be refused (see Permissive mode)
+riotbox egress log                      # what the proxy allowed, refused or would refuse, by host
 riotbox egress reload                   # re-read egress.conf into every running session
 ```
 
@@ -1695,21 +1698,23 @@ a session an older release started):
 
 ```text
 riotbox-proj-1a2b3c4d
-  started: 2026-10-24 14:03:11 CEST
-  owner:   PID 41235
-  project: /home/me/proj
-  log:     /home/me/.local/share/riotbox-egress/riotbox-proj-1a2b3c4d/log/access.log
-  strict:  off (default)
-  inject:  ANTHROPIC_API_KEY → api.anthropic.com
-  allow:   api.anthropic.com
+  started:    2026-10-24 14:03:11 CEST
+  owner:      PID 41235
+  project:    /home/me/proj
+  log:        /home/me/.local/share/riotbox-egress/riotbox-proj-1a2b3c4d/log/access.log
+  strict:     off (default)
+  permissive: off (default)
+  inject:     ANTHROPIC_API_KEY → api.anthropic.com
+  allow:      api.anthropic.com
 ```
 
 `strict:` says whether strict mode is on and where that comes from:
 `session`, `user conf`, `system conf` or `default` (`unknown` for a session
-an older release started). `inject:` names each key the proxy injects and
+an older release started). `permissive:` says the same of
+[permissive mode](#permissive-mode). `inject:` names each key the proxy injects and
 its host, never its value (see [API keys](#api-keys)). A project or
-injection record that cannot be read shows as `project: unreadable` or
-`inject:  unreadable`, with the reason on stderr.
+injection record that cannot be read shows as `project:    unreadable` or
+`inject:     unreadable`, with the reason on stderr.
 
 `reload` without `--session` reloads every running session.
 `riotbox egress --help` has the details; a command with wrong arguments
@@ -1723,6 +1728,8 @@ Each request is logged as a line of JSON in
 When a session ends, RiotBox removes its proxy and prints
 `egress: N denied request(s), see <log>` if anything was refused. A later
 egress launch deletes a session's logs once they have gone 7 days unused.
+`riotbox egress log` reads the log for you (see
+[Permissive mode](#permissive-mode)).
 
 If RiotBox itself is killed, its proxy is left behind until the next
 egress launch removes it; that cleanup never touches a session that is
@@ -1738,6 +1745,88 @@ before you allow it. Most clients drop the body for HTTPS (curl prints only
 (Claude, opencode and Pi) also says that such a failure is the allowlist,
 not the network, and to ask you to allow the host instead of looking for a
 way around it.
+
+### Permissive mode
+
+To find out what a task needs before you write its allowlist, run it in
+permissive mode: the proxy forwards every request the allowlist would
+refuse, and logs it as `would-deny`.
+
+> **Permissive mode does not stop exfiltration.** Everything the agent asks
+> for is forwarded: any internet host, your LAN, and your host's own network
+> addresses (`host.docker.internal`, for instance). Only host loopback stays
+> enforced: a `host.containers.internal` port the allowlist does not name is
+> still refused with `403`. Use it only for a task you would run without
+> `RIOTBOX_EGRESS` at all.
+
+Three ways to turn it on, the first that is set wins:
+
+1. The session itself: `RIOTBOX_EGRESS_PERMISSIVE` at launch, or
+   `riotbox egress permissive` while it runs.
+
+   ```bash
+   RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=1 riotbox run "<task>"
+   riotbox egress permissive --enable      # live: forward and log, from now on
+   riotbox egress permissive --disable     # live: enforce the allowlist again
+   riotbox egress permissive --clear       # back to what egress.conf says
+   ```
+
+   `RIOTBOX_EGRESS_PERMISSIVE` must be unset, empty, `1` or `0`; `0`
+   enforces the allowlist whatever `egress.conf` says, and any other value
+   stops the launch. A live `--enable` lasts until the session ends; the
+   next launch does not inherit it.
+2. `permissive = on` or `permissive = off` before the first section of your
+   `egress.conf` (or of the session's own, `RIOTBOX_EGRESS_CONF`). There is
+   no bare `permissive`. `riotbox egress permissive --save` writes it there,
+   and `--clear --save` removes it.
+3. The same line in `/etc/riotbox/egress.conf`.
+
+With none of them, permissive mode is off. Turning it on or off changes
+only new requests: connections already open stay open. Whenever a session
+is left permissive (at launch, and after `permissive`, `strict` or
+`reload`), RiotBox warns:
+
+```text
+WARNING: egress is permissive: the proxy forwards every internet request and only logs what the allowlist would deny; it does not stop exfiltration
+```
+
+Permissive and strict mode are independent: with both on, `would-deny`
+shows what strict mode would block. A provider host the allowlist does not
+cover gets no injected key (see [API keys](#api-keys)): its connection is
+forwarded as `would-deny` and the agent sends the placeholder. The agent is
+not told that the session is permissive.
+
+`riotbox egress log` sums up a session's requests by verdict and host,
+what was or would be refused first:
+
+```text
+VERDICT     COUNT  METHODS  LAST-SEEN                 AUTHORITY
+would-deny  2      CONNECT  2026-12-11T10:01:02.000Z  registry.example.org:443
+would-deny  1      GET      2026-12-11T10:00:02.000Z  mirror.example.org
+deny        1      CONNECT  2026-12-11T10:00:03.000Z  host.containers.internal:5432
+allow       2      CONNECT  2026-12-11T10:02:00.000Z  api.anthropic.com:443
+```
+
+- `allow`: an allowlist entry let it through; `deny`: refused with `403`;
+  `would-deny`: not allowed, forwarded because the session is permissive;
+  `-`: refused before routing (a malformed request).
+- `--would-deny` keeps only the `would-deny` and `deny` rows.
+- `--follow` prints one line per new request
+  (`TIME VERDICT METHOD AUTHORITY STATUS`) until you stop it or the session
+  ends.
+- `--session NAME` picks a session, and also reads a stopped one's log
+  while it is kept (7 days unused).
+
+When a permissive session ends, its teardown says how many requests would
+have been refused:
+
+```text
+egress: 3 request(s) would have been denied; see riotbox egress log --session riotbox-proj-1a2b3c4d
+```
+
+Turn what you see into `egress.conf` lines (or `riotbox egress allow
+--save`), then run the task again without permissive mode. Check each host
+before you allow it: the agent chose it.
 
 ### API keys
 

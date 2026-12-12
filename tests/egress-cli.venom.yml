@@ -1,4 +1,4 @@
-name: egress — riotbox egress list|groups|allow|deny|strict|reload
+name: egress — riotbox egress list|groups|allow|deny|strict|permissive|log|reload
 vars:
   root: "."
   egress_helpers: "{{.root}}/tests/lib/egress-test-helpers.sh"
@@ -20,7 +20,9 @@ testcases:
           rb --help | grep -q '^usage: riotbox egress list' || { echo "BAD: --help" >&2; exit 1; }
           for args in "" "bogus" "allow" "allow a.example b.example" "list --save" "list --session x" "allow --session= a.example" "allow --session" "reload --save" "allow --nope a.example" \
               "strict" "strict --enable --disable" "strict --enable --enable" "strict --enable a.example" "strict --clear --nope" \
-              "groups --save" "groups --session x" "groups x" "groups --enable" "list --clear" "reload --disable" "allow --enable a.example"; do
+              "groups --save" "groups --session x" "groups x" "groups --enable" "list --clear" "reload --disable" "allow --enable a.example" \
+              "permissive" "permissive --enable --disable" "permissive --enable extra" "strict --would-deny" "permissive --follow" "allow --would-deny a.example" "list --follow" \
+              "log --save" "log --enable" "log --clear" "log x" "log --session"; do
             # shellcheck disable=SC2086 # split on purpose
             rb ${args} >/dev/null 2>&1; rc=$?
             [ "${rc}" -eq 2 ] || { echo "BAD: 'egress ${args}' exited ${rc}, want 2" >&2; exit 1; }
@@ -37,6 +39,13 @@ testcases:
           err="$(rb groups x 2>&1 >/dev/null)"
           [[ "${err}" == *"ERROR: wrong arguments or options for groups"* ]] || { echo "BAD: groups x: ${err}" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress strict --enable|--disable|--clear' || { echo "BAD: help lacks strict" >&2; exit 1; }
+          err="$(rb permissive 2>&1 >/dev/null)"
+          [[ "${err}" == *"ERROR: permissive needs one of --enable, --disable and --clear"* ]] || { echo "BAD: bare permissive: ${err}" >&2; exit 1; }
+          err="$(rb permissive --enable extra 2>&1 >/dev/null)"
+          [[ "${err}" == *"ERROR: wrong arguments or options for permissive"* ]] || { echo "BAD: permissive extra: ${err}" >&2; exit 1; }
+          rb --help | grep -q '^       riotbox egress permissive --enable|--disable|--clear' || { echo "BAD: help lacks permissive" >&2; exit 1; }
+          bash "{{.root}}/bin/riotbox" --help | grep -q '^  egress <list|groups|allow|deny|strict|permissive|log|reload>' || { echo "BAD: top-level help lacks permissive and log" >&2; exit 1; }
+          rb --help | grep -q '^       riotbox egress log ' || { echo "BAD: help lacks log" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress groups$' || { echo "BAD: help lacks groups" >&2; exit 1; }
           echo OK
         assertions:
@@ -60,7 +69,7 @@ testcases:
           grep -qx 'example.org' "${XDG_CONFIG_HOME}/riotbox/egress.conf" || { echo "BAD: --save not written" >&2; exit 1; }
           bash "{{.root}}/bin/riotbox" egress deny example.org
           if grep -q '"example.org:443"' "${rds}"; then echo "BAD: deny not applied" >&2; exit 1; fi
-          bash "{{.root}}/bin/riotbox" egress list | grep -qx '  allow:   api.anthropic.com' || { echo "BAD: list" >&2; exit 1; }
+          bash "{{.root}}/bin/riotbox" egress list | grep -qx '  allow:      api.anthropic.com' || { echo "BAD: list" >&2; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0
@@ -106,17 +115,17 @@ testcases:
           export FAKE_GATEWAYS_JSON="[$(gw riotbox-proj-11111111 4242 1792811831),$(gw riotbox-proj-22222222 4343 1792815431),$(gw riotbox-old-33333333 4444 1792819031)]"
           TZ=UTC bash "{{.root}}/bin/riotbox" egress list >"${TMP}/out"
           cat "${TMP}/out"
-          for want in 'riotbox-proj-11111111' '  started: 2026-10-24 03:17:11 UTC' '  owner:   PID 4242' \
-              'riotbox-proj-22222222' '  started: 2026-10-24 04:17:11 UTC' '  owner:   PID 4343' \
-              "  project: ${HOME}/other" '  project: unknown'; do
+          for want in 'riotbox-proj-11111111' '  started:    2026-10-24 03:17:11 UTC' '  owner:      PID 4242' \
+              'riotbox-proj-22222222' '  started:    2026-10-24 04:17:11 UTC' '  owner:      PID 4343' \
+              "  project:    ${HOME}/other" '  project:    unknown'; do
             grep -qxF -- "${want}" "${TMP}/out" || { echo "BAD: list lacks: ${want}" >&2; exit 1; }
           done
-          [ "$(grep -cxF "  project: ${HOME}/proj" "${TMP}/out")" -eq 2 ] || { echo "BAD: proj not listed for both" >&2; exit 1; }
-          [ "$(grep -cxE '  strict:  (on|off) \((default|system conf|user conf|session)\)' "${TMP}/out")" -eq 3 ] || { echo "BAD: not every session lists its strict setting" >&2; exit 1; }
+          [ "$(grep -cxF "  project:    ${HOME}/proj" "${TMP}/out")" -eq 2 ] || { echo "BAD: proj not listed for both" >&2; exit 1; }
+          [ "$(grep -cxE '  strict:     (on|off) \((default|system conf|user conf|session)\)' "${TMP}/out")" -eq 3 ] || { echo "BAD: not every session lists its strict setting" >&2; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0
-          - 'result.systemout ShouldContainSubstring "  log:     "'
+          - 'result.systemout ShouldContainSubstring "  log:        "'
           - result.systemout ShouldContainSubstring OK
 
   - name: an invalid entry is refused with the reason
@@ -276,12 +285,12 @@ testcases:
           egress_running riotbox-proj-11111111
           rds="${EGRESS_ROOT}/riotbox-proj-11111111/config/rds.json"
           rb() { bash "{{.root}}/bin/riotbox" egress "$@"; }
-          rb list | grep -qxF '  strict:  off (default)' || { echo "BAD: list before" >&2; exit 1; }
+          rb list | grep -qxF '  strict:     off (default)' || { echo "BAD: list before" >&2; exit 1; }
           out="$(rb strict --enable 2>"${TMP}/err")"
           [ "${out}" = "egress: riotbox-proj-11111111: strict on (session)" ] || { echo "BAD: ${out}" >&2; exit 1; }
           grep -qF "WARNING: strict mode does not allow the agent's own API hosts (api.anthropic.com); add @agent" "${TMP}/err" || { echo "BAD: no lock-out warning" >&2; exit 1; }
           if grep -q '"pypi.org:443"' "${rds}"; then echo "BAD: strict not applied" >&2; exit 1; fi
-          rb list | grep -qxF '  strict:  on (session)' || { echo "BAD: list after enable" >&2; exit 1; }
+          rb list | grep -qxF '  strict:     on (session)' || { echo "BAD: list after enable" >&2; exit 1; }
           rb strict --disable 2>"${TMP}/err" >/dev/null
           [ ! -s "${TMP}/err" ] || { echo "BAD: disable printed: $(cat "${TMP}/err")" >&2; exit 1; }
           grep -q '"pypi.org:443"' "${rds}" || { echo "BAD: disable not applied" >&2; exit 1; }
@@ -289,7 +298,128 @@ testcases:
           out="$(rb strict --clear 2>"${TMP}/err")"
           [ "${out}" = "egress: riotbox-proj-11111111: strict on (user conf)" ] || { echo "BAD: clear: ${out}" >&2; exit 1; }
           [ ! -s "${TMP}/err" ] || { echo "BAD: clear warned: $(cat "${TMP}/err")" >&2; exit 1; }
-          rb list | grep -qxF '  strict:  on (user conf)' || { echo "BAD: list after clear" >&2; exit 1; }
+          rb list | grep -qxF '  strict:     on (user conf)' || { echo "BAD: list after clear" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: permissive turns on, off and back to the conf file's choice, live, and list shows where it comes from
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          egress_seed_session riotbox-proj-11111111 api.anthropic.com
+          egress_running riotbox-proj-11111111
+          rb() { bash "{{.root}}/bin/riotbox" egress "$@"; }
+          rb list | grep -qxF '  permissive: off (default)' || { echo "BAD: list before" >&2; exit 1; }
+          out="$(rb permissive --enable 2>"${TMP}/err")"
+          [ "${out}" = "egress: riotbox-proj-11111111: permissive on (session)" ] || { echo "BAD: ${out}" >&2; exit 1; }
+          grep -qF "WARNING: egress is permissive" "${TMP}/err" || { echo "BAD: no warning" >&2; exit 1; }
+          rb list | grep -qxF '  permissive: on (session)' || { echo "BAD: list after enable" >&2; exit 1; }
+          rb list | grep -qxF '  strict:     off (default)' || { echo "BAD: permissive --enable changed strict" >&2; exit 1; }
+          out="$(rb permissive --disable 2>"${TMP}/err")"
+          [ "${out}" = "egress: riotbox-proj-11111111: permissive off (session)" ] || { echo "BAD: disable: ${out}" >&2; exit 1; }
+          [ ! -s "${TMP}/err" ] || { echo "BAD: disable printed: $(cat "${TMP}/err")" >&2; exit 1; }
+          printf 'permissive = on\n' >"${XDG_CONFIG_HOME}/riotbox/egress.conf"
+          out="$(rb permissive --clear 2>/dev/null)"
+          [ "${out}" = "egress: riotbox-proj-11111111: permissive on (user conf)" ] || { echo "BAD: clear: ${out}" >&2; exit 1; }
+          rb list | grep -qxF '  permissive: on (user conf)' || { echo "BAD: list after clear" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: permissive --save writes, replaces and removes the setting in your egress.conf, and leaves strict alone
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          egress_seed_session riotbox-proj-11111111 api.anthropic.com
+          egress_running riotbox-proj-11111111
+          conf="${XDG_CONFIG_HOME}/riotbox/egress.conf"
+          printf '# mine\nstrict = on\n@agent\n' >"${conf}"
+          rb() { bash "{{.root}}/bin/riotbox" egress "$@"; }
+          rb permissive --enable --save >"${TMP}/out" 2>/dev/null
+          grep -qxF "egress: saved permissive = on to ${conf}" "${TMP}/out" || { echo "BAD: $(cat "${TMP}/out")" >&2; exit 1; }
+          grep -qxF 'strict = on' "${conf}" || { echo "BAD: strict lost: $(cat "${conf}")" >&2; exit 1; }
+          grep -qxF 'permissive = on' "${conf}" || { echo "BAD: not saved: $(cat "${conf}")" >&2; exit 1; }
+          rb permissive --disable --save >/dev/null 2>&1
+          grep -qxF 'permissive = off' "${conf}" || { echo "BAD: disable --save: $(cat "${conf}")" >&2; exit 1; }
+          rb permissive --clear --save >"${TMP}/out" 2>/dev/null
+          grep -qxF "egress: removed the permissive setting from ${conf}" "${TMP}/out" || { echo "BAD: $(cat "${TMP}/out")" >&2; exit 1; }
+          if grep -q permissive "${conf}"; then echo "BAD: not removed" >&2; exit 1; fi
+          grep -qxF 'strict = on' "${conf}" || { echo "BAD: strict lost on clear" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: strict --enable still sets strict, not permissive
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          egress_seed_session riotbox-proj-11111111 api.anthropic.com
+          egress_running riotbox-proj-11111111
+          rb() { bash "{{.root}}/bin/riotbox" egress "$@"; }
+          out="$(rb strict --enable 2>/dev/null)"
+          [ "${out}" = "egress: riotbox-proj-11111111: strict on (session)" ] || { echo "BAD: ${out}" >&2; exit 1; }
+          rb list | grep -qxF '  permissive: off (default)' || { echo "BAD: permissive changed" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: log summarises a session's access log, and --would-deny keeps only what was or would be refused
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          egress_seed_session riotbox-proj-11111111 api.anthropic.com
+          egress_running riotbox-proj-11111111
+          rb() { bash "{{.root}}/bin/riotbox" egress "$@"; }
+          logdir="${EGRESS_ROOT}/riotbox-proj-11111111/log"
+          mkdir -p "${logdir}"
+          {
+            echo '{"time":"2026-12-11T10:00:00.000Z","method":"CONNECT","authority":"ok.example:443","status":200,"verdict":"allow"}'
+            echo '{"time":"2026-12-11T10:00:01.000Z","method":"CONNECT","authority":"bad.example:443","status":200,"verdict":"would-deny"}'
+          } >"${logdir}/access.log"
+          out="$(rb log)"
+          [[ "${out}" == *"ok.example:443"* && "${out}" == *"bad.example:443"* ]] || { echo "BAD: log: ${out}" >&2; exit 1; }
+          out="$(rb log --session riotbox-proj-11111111 --would-deny)"
+          [[ "${out}" == *"bad.example:443"* && "${out}" != *"ok.example:443"* ]] || { echo "BAD: --would-deny: ${out}" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: log reads a stopped session's access log
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          egress_seed_session riotbox-proj-22222222 api.anthropic.com
+          logdir="${EGRESS_ROOT}/riotbox-proj-22222222/log"
+          mkdir -p "${logdir}"
+          echo '{"time":"2026-12-11T10:00:01.000Z","method":"CONNECT","authority":"gone.example:443","status":200,"verdict":"would-deny"}' >"${logdir}/access.log"
+          out="$(bash "{{.root}}/bin/riotbox" egress log --session riotbox-proj-22222222)"
+          [[ "${out}" == *"gone.example:443"* && "${out}" == *"would-deny"* ]] || { echo "BAD: ${out}" >&2; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0

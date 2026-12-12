@@ -51,6 +51,7 @@ exit 0
 `
 
 var _ = Describe("egress verbs", func() {
+	const permissiveWarning = "WARNING: egress is permissive: the proxy forwards every internet request and only logs what the allowlist would deny; it does not stop exfiltration\n"
 	var tmp, engine, root, sys, user, log string
 	var env []string
 
@@ -71,7 +72,7 @@ var _ = Describe("egress verbs", func() {
 		d, err := state.Open(root, name)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(d.Create()).To(Succeed())
-		Expect(d.WriteConfig(policy.Resolved{Entries: entries, StrictFrom: policy.SourceDefault})).To(Succeed())
+		Expect(d.WriteConfig(policy.Resolved{Entries: entries, StrictFrom: policy.SourceDefault, PermissiveFrom: policy.SourceDefault})).To(Succeed())
 		return d
 	}
 	gatewaysJSON := func(names ...string) string {
@@ -137,6 +138,27 @@ var _ = Describe("egress verbs", func() {
 			Expect(string(s.Err.Contents())).To(ContainSubstring("@pypi is already a group"))
 			Expect(log).NotTo(BeAnExistingFile())
 			Expect(filepath.Join(root, "s1")).NotTo(BeAnExistingFile())
+		})
+
+		It("writes --permissive to the session overlay before the first render", func() {
+			args := append(confArgs("egress-up"), "--permissive", "on",
+				"--image", "img", "--session-key", "k", "--owner-pid", "1", "--", "s1")
+			runEgressIn("\x00", args...)
+			Expect(log).To(BeAnExistingFile())
+			d, err := state.Open(root, "s1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("permissive = on\n")))
+		})
+
+		It("is a usage error when --permissive is not on or off, before touching the engine", func() {
+			for _, v := range []string{"bogus", "clear", ""} {
+				args := append(confArgs("egress-up"), "--permissive", v,
+					"--image", "img", "--session-key", "k", "--owner-pid", "1", "--", "s1")
+				s := runEgressIn("\x00", args...)
+				Expect(s.ExitCode()).To(Equal(2), v)
+				Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress-up: --permissive must be on or off, not " + display.Quote(v) + "\n"))
+				Expect(log).NotTo(BeAnExistingFile())
+			}
 		})
 
 		It("is a usage error when --owner-pid is not a process ID", func() {
@@ -540,6 +562,7 @@ var _ = Describe("egress verbs", func() {
 			Entry("egress-allow", "egress-allow", "x.example"),
 			Entry("egress-deny", "egress-deny", "x.example"),
 			Entry("egress-strict", "egress-strict", "on"),
+			Entry("egress-permissive", "egress-permissive", "on"),
 		)
 
 		It("refuses an empty --session as a usage error", func() {
@@ -895,7 +918,7 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(ContainSubstring("  log:     " + d.AccessLog() + "\n  conf:    " + own + "\n  strict:  "))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  log:        " + d.AccessLog() + "\n  conf:       " + own + "\n  strict:     "))
 		})
 
 		It("says when no session runs", func() {
@@ -906,7 +929,7 @@ var _ = Describe("egress verbs", func() {
 
 		It("prints each running session's start, owner, projects, log and applied allowlist", func() {
 			d := seed("s1", policy.Entry{Host: "a.example", Port: 443}, policy.Entry{Host: "b.example", Port: 8443})
-			Expect(d.WriteConfig(policy.Resolved{Entries: []policy.Entry{{Host: "a.example", Port: 443}, {Host: "b.example", Port: 8443}}, Strict: true, StrictFrom: policy.SourceUser})).To(Succeed())
+			Expect(d.WriteConfig(policy.Resolved{Entries: []policy.Entry{{Host: "a.example", Port: 443}, {Host: "b.example", Port: 8443}}, Strict: true, StrictFrom: policy.SourceUser, Permissive: true, PermissiveFrom: policy.SourceSession})).To(Succeed())
 			Expect(d.WriteProjects([]string{"/home/u/b", "/home/u/a"})).To(Succeed())
 			seed("s2")
 			env = append(env, "TZ=UTC", "FAKE_GATEWAYS=["+
@@ -917,20 +940,22 @@ var _ = Describe("egress verbs", func() {
 			d2, err := state.Open(root, "s2")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(s.Out.Contents())).To(Equal("s1\n" +
-				"  started: 2026-10-24 03:17:11 UTC\n" +
-				"  owner:   PID 42\n" +
-				"  project: /home/u/b\n" +
-				"  project: /home/u/a\n" +
-				"  log:     " + d.AccessLog() + "\n" +
-				"  strict:  on (user conf)\n" +
-				"  allow:   a.example\n" +
-				"  allow:   b.example:8443\n" +
+				"  started:    2026-10-24 03:17:11 UTC\n" +
+				"  owner:      PID 42\n" +
+				"  project:    /home/u/b\n" +
+				"  project:    /home/u/a\n" +
+				"  log:        " + d.AccessLog() + "\n" +
+				"  strict:     on (user conf)\n" +
+				"  permissive: on (session)\n" +
+				"  allow:      a.example\n" +
+				"  allow:      b.example:8443\n" +
 				"s2\n" +
-				"  started: 2026-10-24 03:18:20 UTC\n" +
-				"  owner:   PID 43\n" +
-				"  project: unknown\n" +
-				"  log:     " + d2.AccessLog() + "\n" +
-				"  strict:  off (default)\n"))
+				"  started:    2026-10-24 03:18:20 UTC\n" +
+				"  owner:      PID 43\n" +
+				"  project:    unknown\n" +
+				"  log:        " + d2.AccessLog() + "\n" +
+				"  strict:     off (default)\n" +
+				"  permissive: off (default)\n"))
 		})
 
 		It("names each injected key's variable and host, never its value, between strict and allow", func() {
@@ -942,11 +967,11 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(Equal("s1\n  started: unknown\n  owner:   unknown\n  project: unknown\n" +
-				"  log:     " + d.AccessLog() + "\n  strict:  off (default)\n" +
-				"  inject:  ANTHROPIC_API_KEY → api.anthropic.com\n" +
-				"  inject:  OPENAI_API_KEY → api.openai.com\n" +
-				"  allow:   api.anthropic.com\n"))
+			Expect(string(s.Out.Contents())).To(Equal("s1\n  started:    unknown\n  owner:      unknown\n  project:    unknown\n" +
+				"  log:        " + d.AccessLog() + "\n  strict:     off (default)\n  permissive: off (default)\n" +
+				"  inject:     ANTHROPIC_API_KEY → api.anthropic.com\n" +
+				"  inject:     OPENAI_API_KEY → api.openai.com\n" +
+				"  allow:      api.anthropic.com\n"))
 			Expect(string(s.Out.Contents())).NotTo(ContainSubstring("s3cret"))
 		})
 
@@ -956,7 +981,7 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(ContainSubstring("  log:     " + d.AccessLog() + "\n  conf:    unreadable\n  strict:  "))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  log:        " + d.AccessLog() + "\n  conf:       unreadable\n  strict:     "))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress: s1: "))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("does not hold an absolute path"))
 		})
@@ -967,7 +992,7 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(ContainSubstring("  strict:  off (default)\n  inject:  unreadable\n"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  strict:     off (default)\n  permissive: off (default)\n  inject:     unreadable\n"))
 			Expect(string(s.Out.Contents())).NotTo(ContainSubstring("\x1b"))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress: s1: "))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("injected:1: not a variable, a host and a header"))
@@ -978,7 +1003,7 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(Equal("s1\n  started: unknown\n  owner:   unknown\n  project: unknown\n  log:     " + d.AccessLog() + "\n  strict:  off (default)\n"))
+			Expect(string(s.Out.Contents())).To(Equal("s1\n  started:    unknown\n  owner:      unknown\n  project:    unknown\n  log:        " + d.AccessLog() + "\n  strict:     off (default)\n  permissive: off (default)\n"))
 		})
 
 		It("quotes a project path holding a control character", func() {
@@ -988,7 +1013,7 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(ContainSubstring("  project: " + display.Quote(dir) + "\n"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  project:    " + display.Quote(dir) + "\n"))
 			Expect(string(s.Out.Contents())).NotTo(ContainSubstring("\x1b"))
 		})
 
@@ -999,8 +1024,8 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1", "s2"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(ContainSubstring("s1\n  started: unknown\n  owner:   unknown\n  project: unreadable\n"))
-			Expect(string(s.Out.Contents())).To(ContainSubstring("s2\n  started: unknown\n  owner:   unknown\n  project: unknown\n"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("s1\n  started:    unknown\n  owner:      unknown\n  project:    unreadable\n"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("s2\n  started:    unknown\n  owner:      unknown\n  project:    unknown\n"))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress: s1: reading "))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("projects.json"))
 		})
@@ -1011,7 +1036,7 @@ var _ = Describe("egress verbs", func() {
 			env = append(env, gatewaysJSON("s1"))
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-			Expect(string(s.Out.Contents())).To(ContainSubstring("  strict:  unknown\n"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  strict:     unknown\n"))
 		})
 
 		DescribeTable("says strict unknown, not what the file holds, when the recorded setting is not one strict mode writes",
@@ -1021,7 +1046,7 @@ var _ = Describe("egress verbs", func() {
 				env = append(env, gatewaysJSON("s1"))
 				s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
-				Expect(string(s.Out.Contents())).To(ContainSubstring("  strict:  unknown\n"))
+				Expect(string(s.Out.Contents())).To(ContainSubstring("  strict:     unknown\n"))
 				Expect(string(s.Out.Contents())).NotTo(ContainSubstring("\x1b"))
 			},
 			Entry("an unknown source", "on (agent)\n"),
@@ -1029,6 +1054,31 @@ var _ = Describe("egress verbs", func() {
 			Entry("trailing text", "on (default) extra\n"),
 			Entry("two lines", "on (default)\noff (default)\n"),
 			Entry("a control character", "\x1b[31mon (default)\n"),
+		)
+
+		It("says permissive unknown for a session started before permissive mode existed", func() {
+			d := seed("s1")
+			Expect(os.Remove(filepath.Join(d.Path(), "applied-permissive"))).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  strict:     off (default)\n  permissive: unknown\n"))
+		})
+
+		DescribeTable("says permissive unknown, not what the file holds, when the recorded setting is not one permissive mode writes",
+			func(recorded string) {
+				d := seed("s1")
+				Expect(os.WriteFile(filepath.Join(d.Path(), "applied-permissive"), []byte(recorded), 0o600)).To(Succeed())
+				env = append(env, gatewaysJSON("s1"))
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root)
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				Expect(string(s.Out.Contents())).To(ContainSubstring("  permissive: unknown\n"))
+				Expect(string(s.Out.Contents())).NotTo(ContainSubstring("\x1b"))
+			},
+			Entry("an unknown source", "on (agent)\n"),
+			Entry("an unknown state", "maybe (default)\n"),
+			Entry("garbage", "garbage\n"),
+			Entry("a control character", "\x1b[31mon (session)\n"),
 		)
 	})
 
@@ -1095,6 +1145,19 @@ var _ = Describe("egress verbs", func() {
 			Expect(s.ExitCode()).To(Equal(1))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("no egress session named s1 is running"))
 			Expect(string(s.Out.Contents())).NotTo(ContainSubstring("reloaded"))
+		})
+
+		It("warns when it leaves a session permissive, and only then", func() {
+			seed("s1")
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("permissive"))
+			Expect(os.MkdirAll(filepath.Dir(user), 0o700)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("permissive = on\n"), 0o600)).To(Succeed())
+			s = runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Err.Contents())).To(ContainSubstring(permissiveWarning))
 		})
 
 		It("refuses a named session that is not running", func() {
@@ -1194,6 +1257,17 @@ var _ = Describe("egress verbs", func() {
 			Expect(string(s.Err.Contents())).To(ContainSubstring("WARNING: strict mode does not allow the agent's own API hosts (api.agent.example); add @agent\n"))
 		})
 
+		It("warns when it leaves the session permissive, and only then", func() {
+			s := runEgress(append(confArgs("egress-strict"), "--", "off")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("permissive"))
+			Expect(os.MkdirAll(filepath.Dir(user), 0o700)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("permissive = on\n"), 0o600)).To(Succeed())
+			s = runEgress(append(confArgs("egress-strict"), "--", "off")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Err.Contents())).To(ContainSubstring(permissiveWarning))
+		})
+
 		It("is a usage error with more than one positional", func() {
 			s := runEgress(append(confArgs("egress-strict"), "--", "on", "off")...)
 			Expect(s.ExitCode()).To(Equal(2))
@@ -1237,6 +1311,121 @@ var _ = Describe("egress verbs", func() {
 			d, err := state.Open(root, "s1")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(d.SessionConf()).NotTo(BeAnExistingFile())
+		})
+	})
+
+	Describe("egress-permissive", func() {
+		var d state.Dir
+		var rds string
+		BeforeEach(func() {
+			d = seed("s1")
+			rds = filepath.Join(d.ConfigDir(), "rds.json")
+			env = append(env, gatewaysJSON("s1"))
+		})
+
+		It("turns permissive mode on in the session, live, and warns", func() {
+			s := runEgress(append(confArgs("egress-permissive"), "--", "on")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: permissive on (session)\n"))
+			Expect(string(s.Err.Contents())).To(ContainSubstring(permissiveWarning))
+			Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("permissive = on\n")))
+			Expect(os.ReadFile(rds)).To(ContainSubstring(`"would-deny"`))
+			Expect(d.AppliedPermissive()).To(Equal("on (session)"))
+		})
+
+		It("turns it off again without a warning", func() {
+			Expect(runEgress(append(confArgs("egress-permissive"), "--", "on")...).ExitCode()).To(Equal(0))
+			s := runEgress(append(confArgs("egress-permissive"), "--", "off")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: permissive off (session)\n"))
+			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("WARNING"))
+			Expect(os.ReadFile(rds)).NotTo(ContainSubstring(`"would-deny"`))
+			Expect(d.AppliedPermissive()).To(Equal("off (session)"))
+		})
+
+		It("clears the session's choice so the conf files decide, warning when they leave it permissive", func() {
+			Expect(os.MkdirAll(filepath.Dir(user), 0o700)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("permissive = on\n"), 0o600)).To(Succeed())
+			s := runEgress(append(confArgs("egress-permissive"), "--", "off")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("WARNING"))
+			s = runEgress(append(confArgs("egress-permissive"), "--", "clear")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: permissive on (user conf)\n"))
+			Expect(string(s.Err.Contents())).To(ContainSubstring(permissiveWarning))
+			Expect(os.ReadFile(d.SessionConf())).To(BeEmpty())
+		})
+
+		It("is a usage error for anything but on, off or clear, or an empty --session", func() {
+			s := runEgress(append(confArgs("egress-permissive"), "--", "maybe")...)
+			Expect(s.ExitCode()).To(Equal(2))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress-permissive: maybe is not on, off or clear\n"))
+			for _, arg := range []string{"enable", "ON", ""} {
+				s := runEgress(append(confArgs("egress-permissive"), "--", arg)...)
+				Expect(s.ExitCode()).To(Equal(2), arg)
+			}
+			s = runEgress(confArgs("egress-permissive")...)
+			Expect(s.ExitCode()).To(Equal(2))
+			s = runEgress(append(confArgs("egress-permissive"), "--", "on", "off")...)
+			Expect(s.ExitCode()).To(Equal(2))
+			s = runEgress(append(confArgs("egress-permissive"), "--session", "", "--", "on")...)
+			Expect(s.ExitCode()).To(Equal(2))
+			Expect(d.SessionConf()).NotTo(BeAnExistingFile())
+		})
+
+		It("saves the setting to the conf file, replacing it, and removes it on clear", func() {
+			s := runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "on")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: permissive on (session)\negress: saved permissive = on to " + user + "\n"))
+			Expect(os.ReadFile(user)).To(Equal([]byte("permissive = on\n")))
+			s = runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "off")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(os.ReadFile(user)).To(Equal([]byte("permissive = off\n")))
+			s = runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "clear")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(HaveSuffix("egress: removed the permissive setting from " + user + "\n"))
+			Expect(os.ReadFile(user)).To(BeEmpty())
+			s = runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "clear")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(HaveSuffix("egress: " + user + " has no permissive setting\n"))
+		})
+
+		It("saves the setting to the session's own egress.conf when --save-to names the user conf", func() {
+			own := filepath.Join(tmp, "own.conf")
+			Expect(os.WriteFile(own, nil, 0o600)).To(Succeed())
+			Expect(d.WriteOwnConf(own)).To(Succeed())
+			s := runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "on")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(HaveSuffix("egress: saved permissive = on to " + own + "\n"))
+			Expect(os.ReadFile(own)).To(Equal([]byte("permissive = on\n")))
+			Expect(user).NotTo(BeAnExistingFile())
+		})
+
+		It("puts session.conf back as it was when the engine fails after the change was applied", func() {
+			overlay := []byte("-a.example\nb.example\n")
+			Expect(os.WriteFile(d.SessionConf(), overlay, 0o600)).To(Succeed())
+			Expect(os.WriteFile(engine, []byte(failingPSEngineScript), 0o755)).To(Succeed())
+			env = append(env, "FAKE_PS_COUNT="+filepath.Join(tmp, "ps-count"))
+			s := runEgress(append(confArgs("egress-permissive"), "--", "on")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("permissive on was not applied: could not check that s1 is still running"))
+			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("WARNING"))
+			Expect(string(s.Out.Contents())).To(BeEmpty())
+			Expect(os.ReadFile(d.SessionConf())).To(Equal(overlay))
+			Expect(os.ReadFile(rds)).NotTo(ContainSubstring(`"would-deny"`))
+			Expect(d.AppliedPermissive()).To(Equal("off (default)"))
+		})
+
+		It("neither applies nor saves when the conf file to save to is broken", func() {
+			Expect(os.MkdirAll(filepath.Dir(user), 0o700)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("[bogus]\n"), 0o600)).To(Succeed())
+			s := runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "on")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("permissive on was not applied: " + user + `:1: unknown section "[bogus]"`))
+			Expect(string(s.Out.Contents())).To(BeEmpty())
+			Expect(os.ReadFile(user)).To(Equal([]byte("[bogus]\n")))
+			Expect(d.SessionConf()).NotTo(BeAnExistingFile())
+			Expect(os.ReadFile(rds)).NotTo(ContainSubstring(`"would-deny"`))
 		})
 	})
 

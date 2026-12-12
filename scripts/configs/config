@@ -1,4 +1,4 @@
-# riotbox-config-version: 9
+# riotbox-config-version: 10
 # ~/.config/riotbox/config — Persistent defaults for riotbox.
 #
 # This file is *sourced* as a bash script by the launcher, so each setting is
@@ -45,6 +45,12 @@
 # you list; with `strict` in egress.conf, only what you list. Podman only.
 # Change a running session with `riotbox egress`. See README "Egress proxy".
 # : "${RIOTBOX_EGRESS:=1}"
+#
+# RIOTBOX_EGRESS_PERMISSIVE=1 — with RIOTBOX_EGRESS=1, forward everything
+# and only log what the allowlist would deny (riotbox egress log). No
+# protection against exfiltration; for finding out what a task needs.
+# 0 forces enforcement over egress.conf's permissive = on.
+# : "${RIOTBOX_EGRESS_PERMISSIVE:=1}"
 #
 # The Envoy image, pinned by digest. Override only to try another Envoy.
 # : "${RIOTBOX_EGRESS_IMAGE:=docker.io/envoyproxy/envoy:distroless-v1.40.1@sha256:48a8c5ec92d9775d5483e32fbb2d6775439bdf957c1602d47afb90644526c093}"

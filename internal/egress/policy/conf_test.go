@@ -111,6 +111,20 @@ var _ = Describe("ParseFile", func() {
 		Entry("absent", "a.example\n", policy.StrictUnset, 0),
 	)
 
+	DescribeTable("reads the permissive setting",
+		func(text string, want policy.PermissiveSetting, line int) {
+			c, err := policy.ParseFile("x", []byte(text))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(c.Permissive).To(Equal(want))
+			Expect(c.PermissiveLine).To(Equal(line))
+		},
+		Entry("unset", "a.example\n", policy.PermissiveUnset, 0),
+		Entry("on", "permissive = on\n", policy.PermissiveOn, 1),
+		Entry("off, without spaces", "permissive=off\n", policy.PermissiveOff, 1),
+		Entry("beside strict and allow_plain", "strict\nallow_plain = on\npermissive = on\n", policy.PermissiveOn, 3),
+		Entry("twice: the last one counts", "permissive = on\npermissive = off\n", policy.PermissiveOff, 2),
+	)
+
 	DescribeTable("reads the allow_plain setting",
 		func(text string, want policy.PlainSetting, line int) {
 			c, err := policy.ParseFile("x", []byte(text))
@@ -174,6 +188,9 @@ var _ = Describe("ParseFile", func() {
 		Entry("an allow_plain value that is not on or off", "allow_plain = yes\n", `x:1: allow_plain must be on or off, not "yes"`),
 		Entry("allow_plain as a bare word", "allow_plain\n", `x:1: invalid egress entry "allow_plain"`),
 		Entry("allow_plain in an allow section", "[allow]\nallow_plain = on\n", "x:2: the allow_plain setting must come before the first [section]"),
+		Entry("a permissive value that is not on or off", "permissive = yes\n", `x:1: permissive must be on or off, not "yes"`),
+		Entry("permissive as a bare word", "permissive\n", `x:1: invalid egress entry "permissive"`),
+		Entry("permissive in an allow section", "[allow]\npermissive = on\n", "x:2: the permissive setting must come before the first [section]"),
 		Entry("an invalid entry", "a.example\n10.0.0.1\n", `x:2: invalid egress entry "10.0.0.1": `),
 		Entry("an invalid group reference", "@Bad\n", `x:1: invalid group name "Bad"`),
 		Entry("an invalid group member", "[group a]\n10.0.0.1\n", `x:2: invalid egress entry "10.0.0.1": `),
@@ -210,20 +227,24 @@ var _ = Describe("ParseList", func() {
 		Entry("a group reference", "@npm\n", "agent.conf:1: only host entries are allowed here, not @npm"),
 		Entry("a setting", "strict\n", "agent.conf:1: a setting is not allowed here"),
 		Entry("allow_plain", "allow_plain = on\n", "agent.conf:1: a setting is not allowed here"),
+		Entry("permissive", "permissive = on\n", "agent.conf:1: a setting is not allowed here"),
 		Entry("a group", "[group a]\na.example\n", "agent.conf:1: a section is not allowed here"),
 		Entry("an [inject] row", "[inject]\nK a.k.example x-api-key\n", "agent.conf:2: a section is not allowed here"),
 		Entry("an invalid entry", "10.0.0.1\n", `agent.conf:1: invalid egress entry "10.0.0.1"`),
 	)
 })
 
-var _ = Describe("IsStrictLine", func() {
-	DescribeTable("tells a strict setting line",
-		func(line string, want bool) { Expect(policy.IsStrictLine(line)).To(Equal(want)) },
-		Entry("bare", "strict", true),
-		Entry("on", "strict = on", true),
-		Entry("a bad value is still a strict line", "strict=bogus", true),
-		Entry("a host that starts with strict", "strict.example.com", false),
-		Entry("another setting", "mode = on", false),
-		Entry("an empty line", "", false),
+var _ = Describe("IsSettingLine", func() {
+	DescribeTable("tells a setting line for a key",
+		func(line, key string, want bool) { Expect(policy.IsSettingLine(line, key)).To(Equal(want)) },
+		Entry("strict, bare", "strict", "strict", true),
+		Entry("strict = off", "strict = off", "strict", true),
+		Entry("a bad value is still a strict line", "strict=bogus", "strict", true),
+		Entry("permissive = on", "permissive = on", "permissive", true),
+		Entry("permissive is not strict", "permissive = on", "strict", false),
+		Entry("an entry", "a.example", "permissive", false),
+		Entry("a host that starts with strict", "strict.example.com", "strict", false),
+		Entry("another setting", "mode = on", "strict", false),
+		Entry("an empty line", "", "strict", false),
 	)
 })

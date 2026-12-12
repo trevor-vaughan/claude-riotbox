@@ -34,9 +34,9 @@ var _ = Describe("the shipped egress.conf template", func() {
 		Expect(c.Strict).To(Equal(policy.StrictUnset))
 	})
 
-	It("is version 5", func() {
+	It("is version 7", func() {
 		first, _, _ := strings.Cut(string(data), "\n")
-		Expect(first).To(Equal("# riotbox-config-version: 6"))
+		Expect(first).To(Equal("# riotbox-config-version: 7"))
 	})
 
 	It("parses and resolves every example once uncommented", func() {

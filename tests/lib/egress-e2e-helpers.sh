@@ -98,7 +98,7 @@ e2e_core() {
 	local verb="$1"
 	shift
 	case "${verb}" in
-	egress-allow | egress-deny | egress-strict | egress-reload)
+	egress-allow | egress-deny | egress-strict | egress-permissive | egress-reload)
 		"${E2E_CORE}" "${verb}" --engine podman --state-root "${E2E_ROOT}" \
 			--system-conf "${E2E_TMP}/none" --user-conf "${E2E_TMP}/user.conf" "$@"
 		;;
@@ -107,7 +107,8 @@ e2e_core() {
 }
 
 # e2e_up <name> <owner-pid> [host...]
-#   Start session <name>'s proxy, allowing the hosts as the agent's.
+#   Start session <name>'s proxy, allowing the hosts as the agent's, with
+#   --permissive "${E2E_PERMISSIVE}" when that is set (on or off).
 #   Sets E2E_FLAGS to the agent's engine flags.
 e2e_up() {
 	local name="$1" owner="$2" out
@@ -115,6 +116,7 @@ e2e_up() {
 	E2E_SESSIONS+=("${name}")
 	out="$(printf '%s\n' "$@" | e2e_core egress-up --system-conf "${E2E_TMP}/none" \
 		--user-conf "${E2E_TMP}/user.conf" --os-dir "${E2E_OS_DIR}" --image "${RIOTBOX_EGRESS_IMAGE}" \
+		${E2E_PERMISSIVE:+--permissive "${E2E_PERMISSIVE}"} \
 		--session-key e2e --owner-pid "${owner}" -- "${name}")" || return 1
 	mapfile -t E2E_FLAGS <<<"${out}"
 }
@@ -128,6 +130,30 @@ e2e_int_gateway() {
 	python3 -c '
 import json, sys
 print(json.load(sys.stdin)[0]["subnets"][0].get("gateway") or "")' <<<"${json}"
+}
+
+# e2e_logged <name> <authority> <verdict>
+#   Succeed once session <name>'s access log records a request to
+#   <authority> with <verdict>, polling for up to 10 s: Envoy flushes its
+#   access log about once a second. Prints the log when it never does.
+e2e_logged() {
+	local log="${E2E_ROOT}/$1/log/access.log"
+	for _ in $(seq 10); do
+		python3 -c '
+import json, sys
+for line in open(sys.argv[1]):
+    try:
+        r = json.loads(line)
+    except ValueError:
+        continue
+    if r.get("authority") == sys.argv[2] and r.get("verdict") == sys.argv[3]:
+        sys.exit(0)
+sys.exit(1)' "${log}" "$2" "$3" 2>/dev/null && return 0
+		sleep 1
+	done
+	echo "BAD: no ${3} record for ${2} in ${log}:" >&2
+	cat "${log}" >&2 || :
+	return 1
 }
 
 # e2e_agent <podman run args>... — run a throwaway agent container in the

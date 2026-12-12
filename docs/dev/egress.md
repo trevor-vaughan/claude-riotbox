@@ -13,11 +13,12 @@ runs, and the invariants a change must keep.
 | Path | What it does |
 |---|---|
 | `libexec/egress-lib.sh` | The launch side: the gates (`egress_gate`, `egress_gate_mounts`, `egress_gate_env`, `egress_guard_conf`), start (`egress_start`), the teardown trap, and the pinned image (`RIOTBOX_EGRESS_DEFAULT_IMAGE`) |
-| `libexec/egress.sh` | `riotbox egress list\|groups\|allow\|deny\|strict\|reload`: parses the command line and calls the core; `--save` always passes the user `egress.conf` as `--save-to` |
-| `cmd/riotbox-core/egress.go` | The nine `egress-*` verbs (see [riotbox-core.md](riotbox-core.md#egress-verbs)) |
+| `libexec/egress.sh` | `riotbox egress list\|groups\|allow\|deny\|strict\|permissive\|log\|reload`: parses the command line and calls the core; `--save` always passes the user `egress.conf` as `--save-to` |
+| `cmd/riotbox-core/egress.go` | Ten of the eleven `egress-*` verbs (see [riotbox-core.md](riotbox-core.md#egress-verbs)) |
+| `cmd/riotbox-core/egresslog.go` | `egress-log`: the access-log summary and `--follow` |
 | `internal/egress/policy` | Entry grammar (`policy.go`), `egress.conf` grammar (`conf.go`), built-in groups and OS group validation (`groups.go`), resolution (`resolve.go`) |
 | `internal/egress/envoyconfig` | Entries and intercepts → Envoy's four JSON files, including the 403 rewrite and the credential hosts' TLS interception; `RenderCredential`, the SDS file of one key |
-| `internal/egress/state` | One session's host directory: config files, overlay, logs, lock, the stale-dir rule, the injection's secrets, CA certificate and record, and the OS plugins (`os.go`: `LoadOS`, `os.conf`) |
+| `internal/egress/state` | One session's host directory: config files, overlay, logs, lock, the stale-dir rule, the injection's secrets, CA certificate and record, the OS plugins (`os.go`: `LoadOS`, `os.conf`), and the access-log reader (`accesslog.go`: `CountDenied`, `ReadAccessLog`, `Summarize`, `Follower`) |
 | `internal/egress/pod` | The engine side: create, wait for readiness, remove, list running sessions, sweep orphans |
 | `internal/egress/inject` | Credential injection: the provider table (`providers.go`), `egress-up`'s stdin framing (`input.go`), the inject/pass-through decision and notice (`plan.go`), the per-session CA and leaves (`certs.go`) |
 | `internal/egress/hostlink` | Host loopback: the ports file (`RenderPorts`, `ParsePorts`), the relay (`relay.go`) and the agent's listeners (`listener.go`) |
@@ -203,10 +204,39 @@ minutes would cut a quiet model stream).
      total of single-port domains at `envoyconfig.MaxDomains` (65536).
      `Dir.WriteConfig` and `Dir.Reload` call it and refuse an allowlist over
      the cap; the `Render*` functions do not check it.
+   - **Route names are verdicts** (`envoyconfig.Verdict*`): `allow` for a
+     route that forwards because an entry allows it, `deny` for a `403`
+     `direct_response`, `would-deny` for a refusal forwarded in permissive
+     mode. The access log records `"verdict": "%ROUTE_NAME%"`; a request
+     Envoy refuses before routing (a malformed request's `400`) logs
+     `null`, which `egress-log` shows as `-` (verified on Envoy 1.40.1, for
+     CONNECT, plain and `direct_response` routes). The log format is in
+     `lds.json` and does not depend on the mode, so `lds.json` stays
+     byte-identical across policies (a spec pins it).
+   - **Permissive** (`routeConfig`'s `permissive`) swaps each internet
+     refusal (the `allowed`, `plain`, `allowed-plain`, `ports-*` and
+     intercept vhosts' refusals and the catch-all `*`) for a route of the
+     same match that forwards, named `would-deny`: a CONNECT through
+     `connectRoute("egress")`, anything else through `plainRoute()`. Only
+     `rds.json` changes, so toggling is a live RDS reload that keeps open
+     tunnels. `hostlinkVHosts` keeps its `403`s, and in permissive mode it
+     is emitted even when no entry names or covers
+     `host.containers.internal`: otherwise the `*` host would forward the
+     name, bare or with any port, to the DFP cluster, that is to the host's
+     network address. Any other name or IP literal is forwarded, so a
+     permissive session reaches what a session without `RIOTBOX_EGRESS`
+     does (the LAN, the host's non-loopback addresses). `localReply` is
+     unchanged. `Check` takes no mode and counts the same in both: with no
+     entry for the name, permissive adds only the bare name and
+     `host.containers.internal:*`, which are not single-port domains.
 6. **Logs are untrusted.** The proxy can write anything into `log/`. The host
-   opens those files refusing links and non-regular files, and reads at most
-   1 MiB per line or tail (`state.CountDenied`, `Dir.EnvoyLogTail`); the
-   lines it prints are reduced to printable ASCII.
+   opens those files refusing links and non-regular files (`openUntrusted`),
+   and reads at most 1 MiB per line or tail (`state.CountDenied`,
+   `state.ReadAccessLog`, `state.Follower`, `Dir.EnvoyLogTail`); the lines
+   it prints are reduced to printable ASCII. `egress-log` also cuts each
+   field to 256 bytes (`maxLogField`) and shows a verdict that is not one
+   of the three as `?`. The follower skips a line over 1 MiB through its
+   newline; `ReadAccessLog` and `CountDenied` fail on one.
 7. **Names, not addresses.** An allowed name can resolve to a private or
    loopback address (DNS rebinding, a wildcard over someone else's DNS);
    Envoy would connect to it, so the agent reaches anything Envoy's rootless
@@ -244,14 +274,15 @@ mode 0700 (`state.Dir.Create` refuses a link in place of the session,
 | Entry | What |
 |---|---|
 | `config/` | `bootstrap.json` (LDS and CDS from files), `cds.json` (cluster `egress`, a dynamic forward proxy), `lds.json` (the CONNECT listener, which loads its routes from `rds.json`), `rds.json` (the allowlist). Mounted read-only into Envoy |
-| `log/` | `access.log` (one JSON line per request) and `envoy.log` (Envoy's `--log-path`). Mounted read-write; emptied at each start |
+| `log/` | `access.log` (one JSON line per request, with its `verdict`) and `envoy.log` (Envoy's `--log-path`). Mounted read-write; emptied at each start. `egress-log` reads `access.log` while the state dir exists, so after the session stops too, until the sweep removes it |
 | `agent.conf` | The active agent's `egress_hosts` output, saved at start |
 | `os.conf` | The OS plugins' groups, loaded from `egress-up --os-dir` at start and saved as `[group]` sections; later commands read them from here. Absent for a session an older release started: it has no OS groups |
 | `projects.json` | The launch's project dirs (`egress-up --project`), a JSON list so any path reads back whole; `riotbox egress list` shows them. Absent for a session an older release started, which `list` shows as `unknown` |
-| `session.conf` | The overlay `riotbox egress allow\|deny\|strict` writes, in the `egress.conf` grammar: an optional `strict = on\|off` line, then one entry or `@group` line per change, the latest last. No sections |
+| `session.conf` | The overlay `riotbox egress allow\|deny\|strict\|permissive` writes, in the `egress.conf` grammar: an optional `strict = on\|off` line, an optional `permissive = on\|off` line, then one entry or `@group` line per change, the latest last. No sections. `Up` always sets or removes the permissive line from `egress-up --permissive` before the first render, so a reused state dir's stale line never carries into a new launch |
 | `own-conf` | The absolute path of the session's own egress.conf (`egress-up --own-conf`, from `RIOTBOX_EGRESS_CONF`), one line. `Dir.sources` reads that file, which must exist, in place of `--user-conf`, so every verb uses it. Absent for a session without one; `Up` removes it from a reused state dir |
 | `applied.conf` | The allowlist last written to `rds.json`; `riotbox egress list` shows this |
 | `applied-strict` | The strict setting last applied, as `list` shows it (`on (user conf)`); absent for a session an older release started, which `list` shows as `unknown`, as it does any value it does not recognise |
+| `applied-permissive` | The permissive setting last applied, likewise (`PermissiveLabel`, checked by `knownLabel`) |
 | `secrets/` | Only in sessions an earlier build started: the secrets dir now lives on the runtime tmpfs (below). `RemoveSecrets`, and so `egress-down` and the sweep, still delete it |
 | `ca.crt` | The session CA's certificate (0600; the agent runs as the owning uid), mounted read-only into the agent at `/run/riotbox-egress/ca.crt`. Its key is never written |
 | `injected` | One `VARIABLE host header` line per injected key, never a value. `WriteConfig` and `Reload` render the interception from it; `list` prints it |
@@ -299,7 +330,7 @@ bind mount.
 skipped, a trailing CR is ignored. A preamble, then sections:
 
 - **Preamble**: the setting `strict`, `strict = on` or `strict = off`, the
-  setting `allow_plain = on` or `allow_plain = off` (no bare form), each
+  settings `allow_plain = on|off` and `permissive = on|off` (no bare form), each
   with blanks around `=` optional and values lowercase, and `[allow]` lines. A
   file with no sections, as every `egress.conf` was before sections
   existed, is all preamble, so it parses unchanged.
@@ -330,13 +361,14 @@ any other scheme.
 
 Every error is `file:line: reason`: an unknown section; an unknown setting
 or a `strict` value other than `on`/`off`; an `allow_plain` value other
-than `on`/`off`; a setting after the first
+than `on`/`off`, likewise for `permissive`; a setting after the first
 section; an empty group; a group defined twice in one file; `-` or `@` in a
 group; `[group agent]`; an invalid entry or group name. An `@name` that no
 group defines is caught by resolution, which knows every file's groups.
 `agent.conf` and `applied.conf` are plain host lists (`policy.ParseList`:
-the same grammar, entries only: `ParseList` also refuses `[inject]` and both
-settings).
+the same grammar, entries only: `ParseList` also refuses `[inject]` and
+every setting). `os.conf` holds `[group]` sections only and refuses every
+setting too (`Dir.OSGroups`).
 
 ## Resolution
 
@@ -356,7 +388,10 @@ settings).
 2. **Strict**: `session.conf`'s setting, else the user file's, else the
    system file's, else off (`StrictFrom` records which). `allow_plain` layers
    the same way, but only the user and system files may set it; the overlay
-   is refused.
+   is refused. `permissive` layers like strict, overlay included
+   (`PermissiveFrom`), and changes no entry: it decides only whether the
+   result is enforced. The two are independent; with both on, `would-deny`
+   shows what strict mode refuses.
 3. **Conf merge**: every addition of the two files, plus `@registries` and
    `@agent` unless strict is on, minus every removal in either file (a
    removal wins whichever file it is in; `-@g` removes each member). A
@@ -398,12 +433,14 @@ groups are decided per session at launch and at every
 any `@agent` host: by `Up` once the proxy is ready (so it sits next to
 `egress_start`'s `egress: session …` line), and by `egress-strict` whenever
 the change leaves the session strict, including `clear` falling back to a
-strict conf file. It is never a refusal.
+strict conf file. It is never a refusal. `Resolved.PermissiveWarning` is
+printed likewise whenever a session is left permissive: by `Up`, and by
+`egress-permissive`, `egress-strict` and `egress-reload`.
 
-`riotbox egress allow|deny|strict` holds the session lock around
+`riotbox egress allow|deny|strict|permissive` holds the session lock around
 (`applyChange`): checking that the conf files resolve (and, for `@g`, that
 the group exists), changing the overlay, reloading (`rds.json`,
-`applied.conf`, `applied-strict`), and checking that the session still
+`applied.conf`, `applied-strict`, `applied-permissive`), and checking that the session still
 runs. If the reload or the check fails, it restores the overlay and reloads
 again, so a rejected change does not linger.
 
@@ -437,6 +474,8 @@ exits 2; the bash CLI always passes the user file. When it names
   one `strict = on|off` line where the first was (keeping its comment), or
   after the file's leading comment and blank lines; `clear` only drops
   them. A missing file is created only to set a value.
+  `state.SavePermissive` does the same for `permissive` (both are
+  `saveSettingLines`).
 
 ## Host loopback
 
@@ -558,6 +597,10 @@ section alone, with a warning. `egress_prompt_apply` refuses a `RIOTBOX_EGRESS_S
 not a session name, since the name is printed into the prompt. Every
 failure is a warning and returns 1; the session still starts and the 403
 still explains itself.
+
+In permissive mode the agent sees no 403 for internet hosts, only for host
+loopback, and neither the prompt nor any 403 text tells it the session is
+permissive: it behaves as it would under enforcement.
 
 ## Credential injection
 
@@ -699,14 +742,17 @@ outside the CA's list. `ANTHROPIC_AUTH_TOKEN` is not a row: see
   every forwarded variable unset (`env -u`) but `XDG_RUNTIME_DIR` and
   `HOME`, which it needs, since it runs before the placeholders replace the
   keys, sets
-  the EXIT trap, then `egress-up`: create the state dir, save `agent.conf`
+  the EXIT trap, then `egress-up` (with `--permissive on|off` for
+  `RIOTBOX_EGRESS_PERMISSIVE=1|0`; `egress_gate` refuses any other
+  non-empty value before any side effect): create the state dir, save `agent.conf`
   and `projects.json` (from `PROJECT_DIRS`, one `--project` each), write the
   injection (see [Credential injection](#credential-injection); a failure
   stops the launch before any engine call), write the config, empty the logs, pull the image if absent, create the
   networks and Envoy, wait for readiness, and print the agent's
   flags. A failed step removes what was created. Once it succeeds,
   `egress_start` prints the session's name on stderr, the name
-  `riotbox egress --session` takes. `launch.sh` then runs `egress_gate_env`.
+  `riotbox egress --session` takes. A permissive session's warning prints
+  beside it. `launch.sh` then runs `egress_gate_env`.
 - **Readiness**: `egress-up` polls `envoy.log` for
   `all dependencies initialized. starting workers` (logged once CDS, LDS and
   the listener's RDS are loaded), checking each time that the container still
@@ -722,7 +768,11 @@ outside the CA's list. `ANTHROPIC_AUTH_TOKEN` is not a row: see
   access log), force-removes the agent's container (if it still runs) and
   Envoy's, then each network if it exists
   (`network rm --ignore` is missing from older podman), then the secrets
-  dir, and reports denials.
+  dir, and reports denials: `egress: N denied request(s), see <log>` for
+  the `deny` verdicts (a record with no verdict counts when it is a 403; an
+  upstream's 403 on a forwarded request does not), and `egress: N request(s)
+  would have been denied; see riotbox egress log --session NAME` for the
+  `would-deny` lines.
   It carries on past a failed step and is safe to repeat.
 - **Sweep** (`egress-sweep`, each egress launch): finds sessions by their
   networks and tears down those whose owner PID is dead *in the sweeper's own PID
@@ -759,8 +809,10 @@ the gate refuses.
 | Ginkgo | `internal/egress/state/os_test.go`, `internal/egress/policy/os_test.go` | loading OS plugins, their refusals, `os.conf`, their place in the group table |
 | Venom | `tests/egress-manifests.venom.yml` | every registered agent declares well-formed `egress_hosts` |
 | Venom | `tests/egress-prompt.venom.yml` | the prompt section: both forms, append once, strip, CRLF, unmatched markers, links, FIFOs, failures, each agent's `container_setup` |
-| Ginkgo (`e2e` label) and Venom, real podman | `task test:egress-e2e`; a step of CI's `test` job on the host runner | the boundary, live reload with an open tunnel, teardown, sweep, strict mode and a live `allow @pypi`, both 403 texts, `RIOTBOX_EGRESS_SESSION` in the agent, `envoy --mode validate` on a static rendering, each distro's package manager through its own group (and not without it) |
+| Ginkgo (`e2e` label) and Venom, real podman | `task test:egress-e2e`; a step of CI's `test` job on the host runner | the boundary, live reload with an open tunnel, teardown, sweep, strict mode and a live `allow @pypi`, permissive mode (an unlisted host forwarded and logged `would-deny`, an allowed one `allow`, a live `--disable` refusing with 403 while an open tunnel stays up, an unlisted host-loopback port still refused), both 403 texts, `RIOTBOX_EGRESS_SESSION` in the agent, `envoy --mode validate` on a static rendering (and on a permissive one with every kind of virtual host), each distro's package manager through its own group (and not without it) |
 | Ginkgo | `internal/egress/inject`, `internal/egress/state/injection_test.go`, `internal/egress/state/runtime_test.go`, `internal/egress/envoyconfig/intercept_test.go` | the provider table (against the agents' `env_vars`), stdin framing, the decision and notice, the CA's constraints and validity, the runtime dir's resolution (each fallback, owner, mode, tmpfs, failure), the secrets layout on it and that the CA key is written nowhere, the interception's JSON shape and that no config file or access log holds a key |
+| Ginkgo | `internal/egress/envoyconfig/permissive_test.go`, `internal/egress/state/accesslog_test.go`, `cmd/riotbox-core/egresslog_test.go`, `internal/egress/policy`, `internal/egress/pod/pod_test.go` | permissive: the setting's grammar and precedence, every route named, each internet refusal forwarded as `would-deny` with its match kept, host loopback refused with or without an entry, `lds.json` independent of the mode; the access-log reader on well-formed and hostile logs (grouping, order, filter, ASCII, field and line caps, links, truncation under `--follow`); `Up` setting and clearing the overlay line; teardown's would-deny count |
+| Venom, fake engine | `tests/egress-cli.venom.yml`, `tests/egress-launch.venom.yml` (permissive cases) | `riotbox egress permissive` live and with `--save`, `riotbox egress log` (summary, `--would-deny`, a stopped session), `RIOTBOX_EGRESS_PERMISSIVE` reaching `egress-up` and a bad value refused before anything starts |
 | Ginkgo, fake engine | `internal/egress/pod`, `cmd/riotbox-core/egress_test.go` | `Up` refusing keys without a runtime dir before creating anything, `egress-up` failing so with the actionable message and starting without keys, the secrets mount from the runtime dir, `Down` and the sweep cleaning runtime and legacy secrets, the proxy's `--ulimit core=0` |
 | Venom, fake engine | `tests/egress-launch.venom.yml` (injection cases) | the key is in no engine argv, environment (the sweep's included) or the agent's env; the placeholder is, and equals `EGRESS_PLACEHOLDER`; the pass-through notice; no key → nothing intercepted and no runtime dir needed; the `RIOTBOX_EXTRA_ARGS` env and `--pid` refusals; the runtime secrets dir refused as a mount |
 | Venom | `tests/egress-trust.venom.yml` | the combined bundle, its failures, and that the entrypoint applies it before the agents |

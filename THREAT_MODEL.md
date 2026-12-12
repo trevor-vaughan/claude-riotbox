@@ -1407,7 +1407,7 @@ Envoy proxy that allows HTTPS CONNECT to an allowlist of `host:port` pairs
 (unless strict mode is on, the built-in `@registries` group and the active
 agent's API hosts; the system and user `egress.conf`, which can name
 built-in or user-defined host groups; and a live per-session overlay) and answers everything else
-`403`, plain HTTP included. Design and evidence: `docs/dev/egress.md`,
+`403`, plain HTTP included, unless the session is permissive (below). Design and evidence: `docs/dev/egress.md`,
 `docs/dev/decisions/egress-proxy.md`. In the data flow diagram this is the
 egress proxy; without the flag the agent's HTTPS goes out directly.
 
@@ -1475,6 +1475,29 @@ egress proxy; without the flag the agent's HTTPS goes out directly.
   `mcp-proxy.anthropic.com`, which carries the connectors the user added
   on claude.ai, so a session can read and act on those accounts (mail,
   files, calendars); `-mcp-proxy.anthropic.com` in `egress.conf` removes it.
+- **Permissive mode removes the internet boundary, by design.** With
+  `permissive = on` in either `egress.conf`, `RIOTBOX_EGRESS_PERMISSIVE=1`
+  at launch, or `riotbox egress permissive --enable`, Envoy forwards every
+  request the allowlist would refuse and logs it as `would-deny`. It
+  provides no exfiltration control: any internet host, DNS-rebound names
+  and arbitrary upstreams are reachable. Its reach is that of a session
+  without `RIOTBOX_EGRESS`: the LAN and the host's non-loopback addresses
+  (`host.docker.internal`, the network gateway's address), IP literals
+  included; a name the hostlink routes do not match, such as one with a
+  trailing dot, is forwarded like any other. What still holds: host
+  loopback stays enforced (`host.containers.internal`, bare or with any
+  port, is refused with `403` on every port the allowlist does not name,
+  even when no entry names the host); the agent still has no `NET_ADMIN`,
+  no resolver and no route but Envoy, so every request is logged; and the
+  agent cannot turn the mode on. The setting lives in the two
+  `egress.conf` files or the session overlay, which is in the masked
+  state root (Policy integrity); `os.conf` and the plain lists refuse it. A provider
+  host the allowlist does not cover is tunnelled, not intercepted, so no
+  key is injected there. The agent is not told the session is permissive,
+  and a warning prints at launch and at every change that leaves it so.
+  The access log is untrusted: `riotbox egress log` opens it without
+  following links, reads at most 1 MiB per line, and prints only printable
+  ASCII, at most 256 bytes per field.
 - **Denial text.** Every 403 the proxy sends carries a `text/plain` body and
   an `x-riotbox-egress: denied <authority>` header; a refused CONNECT's body
   names the session and the `riotbox egress allow` command, and the agent's

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Where a group's definition, or the strict setting, comes from.
+// Where a group's definition, or the strict or permissive setting, comes from.
 const (
 	SourceBuiltin = "built-in"
 	SourceOS      = "os"
@@ -33,6 +33,9 @@ type Resolved struct {
 	Groups     map[string]Group // the table @ references resolved against
 	Inject     []InjectRow      // the surviving [inject] rows (fileRows)
 	AllowPlain bool             // a file's allow_plain = on: each tunnel host is also allowed as http://host
+
+	Permissive     bool   // forward what the allowlist does not allow, logging it as would-deny
+	PermissiveFrom string // SourceSession, SourceUser, SourceSystem or SourceDefault
 }
 
 // Resolve computes a session's allowlist (docs/dev/egress.md#resolution):
@@ -54,6 +57,9 @@ type Resolved struct {
 //     entry, lifts the removal). It runs last, so a live allow or deny of
 //     a host also covers its plain HTTP.
 //
+// The permissive setting layers as strict does (overlay, user, system, off);
+// it changes no entry, only whether the proxy enforces them.
+//
 // It fails, naming the file and line, on an @ reference to no group, on a
 // group or an [inject] row or allow_plain in the overlay, on two [inject] rows for one
 // host (Providers), and on a file removal of an [inject] row's host, which
@@ -71,13 +77,16 @@ func Resolve(s Sources) (Resolved, error) {
 	if _, err := Providers(s.System, s.User); err != nil {
 		return Resolved{}, err
 	}
-	r := Resolved{Groups: Groups(s.Agent, s.OS, s.System, s.User), StrictFrom: SourceDefault}
+	r := Resolved{Groups: Groups(s.Agent, s.OS, s.System, s.User), StrictFrom: SourceDefault, PermissiveFrom: SourceDefault}
 	for _, f := range []struct {
 		conf   Conf
 		source string
 	}{{s.System, SourceSystem}, {s.User, SourceUser}, {s.Overlay, SourceSession}} {
 		if f.conf.Strict != StrictUnset {
 			r.Strict, r.StrictFrom = f.conf.Strict == StrictOn, f.source
+		}
+		if f.conf.Permissive != PermissiveUnset {
+			r.Permissive, r.PermissiveFrom = f.conf.Permissive == PermissiveOn, f.source
 		}
 	}
 	for _, c := range []Conf{s.System, s.User} {
@@ -187,6 +196,25 @@ func (r Resolved) StrictLabel() string {
 		state = "on"
 	}
 	return state + " (" + r.StrictFrom + ")"
+}
+
+// PermissiveLabel is the permissive setting as riotbox egress list shows
+// it, e.g. "on (session)" or "off (default)".
+func (r Resolved) PermissiveLabel() string {
+	state := "off"
+	if r.Permissive {
+		state = "on"
+	}
+	return state + " (" + r.PermissiveFrom + ")"
+}
+
+// PermissiveWarning is what to print whenever a session is left
+// permissive; "" when it is not. It is a warning, not a refusal.
+func (r Resolved) PermissiveWarning() string {
+	if !r.Permissive {
+		return ""
+	}
+	return "WARNING: egress is permissive: the proxy forwards every internet request and only logs what the allowlist would deny; it does not stop exfiltration"
 }
 
 // Allows reports whether entries let e through: e itself is listed, or another

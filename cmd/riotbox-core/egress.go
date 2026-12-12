@@ -44,6 +44,7 @@ func egressFailed(stderr io.Writer, err error) int {
 // provider keys among them the proxy injects (inject.Decide, over the table
 // policy.Providers makes of inject.Providers and the conf files' [inject]
 // rows), and the keys that still enter the container are named on stderr.
+// --permissive sets the session's permissive setting before the first render.
 func egressUp(a parsedArgs, stdout, stderr io.Writer) int {
 	pid, err := strconv.Atoi(a.opts["--owner-pid"])
 	if err != nil || pid <= 0 {
@@ -53,6 +54,17 @@ func egressUp(a parsedArgs, stdout, stderr io.Writer) int {
 	own := a.opts["--own-conf"]
 	if own != "" && !filepath.IsAbs(own) {
 		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-up: --own-conf must be an absolute path, not %s\n", display.Quote(own))
+		return badUsage(stderr)
+	}
+	var permissive policy.PermissiveSetting
+	switch v, given := a.opts["--permissive"]; {
+	case !given:
+	case v == "on":
+		permissive = policy.PermissiveOn
+	case v == "off":
+		permissive = policy.PermissiveOff
+	default:
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-up: --permissive must be on or off, not %s\n", display.Quote(v))
 		return badUsage(stderr)
 	}
 	dir, err := state.Open(a.opts["--state-root"], a.args[0])
@@ -122,6 +134,7 @@ func egressUp(a parsedArgs, stdout, stderr io.Writer) int {
 		UserConf:    a.opts["--user-conf"],
 		OwnConf:     own,
 		OSDir:       a.opts["--os-dir"],
+		Permissive:  permissive,
 		Credentials: plan.Inject,
 	})
 	if err != nil {
@@ -159,7 +172,7 @@ func egressSweep(a parsedArgs, _, stderr io.Writer) int {
 
 // egressList prints each running session with when it started, the
 // launch that owns it, its project dirs, its log, its own egress.conf if it
-// has one, its strict setting, the keys its proxy injects and the allowlist
+// has one, its strict and permissive settings, the keys its proxy injects and the allowlist
 // its proxy enforces. What the engine or an older session did not record is
 // "unknown".
 func egressList(a parsedArgs, stdout, stderr io.Writer) int {
@@ -190,8 +203,19 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 		if err != nil {
 			return egressFailed(stderr, err)
 		}
-		if !knownStrictLabel(strict) {
+		if !knownLabel(strict, func(on bool, from string) string {
+			return policy.Resolved{Strict: on, StrictFrom: from}.StrictLabel()
+		}) {
 			strict = "unknown"
+		}
+		permissive, err := dir.AppliedPermissive()
+		if err != nil {
+			return egressFailed(stderr, err)
+		}
+		if !knownLabel(permissive, func(on bool, from string) string {
+			return policy.Resolved{Permissive: on, PermissiveFrom: from}.PermissiveLabel()
+		}) {
+			permissive = "unknown"
 		}
 		injected, injectedErr := dir.Injected()
 		if injectedErr != nil {
@@ -210,46 +234,48 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 		if s.OwnerPID != 0 {
 			owner = "PID " + strconv.Itoa(s.OwnerPID)
 		}
-		fmt.Fprintf(&b, "%s\n  started: %s\n  owner:   %s\n", s.Name, started, owner)
+		fmt.Fprintf(&b, "%s\n  started:    %s\n  owner:      %s\n", s.Name, started, owner)
 		switch {
 		case projectsErr != nil:
-			b.WriteString("  project: unreadable\n")
+			b.WriteString("  project:    unreadable\n")
 		case len(projects) == 0:
-			b.WriteString("  project: unknown\n")
+			b.WriteString("  project:    unknown\n")
 		}
 		for _, p := range projects {
-			fmt.Fprintf(&b, "  project: %s\n", display.Quote(p))
+			fmt.Fprintf(&b, "  project:    %s\n", display.Quote(p))
 		}
-		fmt.Fprintf(&b, "  log:     %s\n", display.Quote(dir.AccessLog()))
+		fmt.Fprintf(&b, "  log:        %s\n", display.Quote(dir.AccessLog()))
 		switch {
 		case ownErr != nil:
-			b.WriteString("  conf:    unreadable\n")
+			b.WriteString("  conf:       unreadable\n")
 		case own != "":
-			fmt.Fprintf(&b, "  conf:    %s\n", display.Quote(own))
+			fmt.Fprintf(&b, "  conf:       %s\n", display.Quote(own))
 		}
-		fmt.Fprintf(&b, "  strict:  %s\n", strict)
+		fmt.Fprintf(&b, "  strict:     %s\n", strict)
+		fmt.Fprintf(&b, "  permissive: %s\n", permissive)
 		if injectedErr != nil {
-			b.WriteString("  inject:  unreadable\n")
+			b.WriteString("  inject:     unreadable\n")
 		}
 		for _, x := range injected {
-			fmt.Fprintf(&b, "  inject:  %s → %s\n", x.Env, x.Host)
+			fmt.Fprintf(&b, "  inject:     %s → %s\n", x.Env, x.Host)
 		}
 		for _, e := range entries {
-			fmt.Fprintf(&b, "  allow:   %s\n", e)
+			fmt.Fprintf(&b, "  allow:      %s\n", e)
 		}
 	}
 	_, err = io.WriteString(stdout, b.String())
 	return written(err, stderr)
 }
 
-// knownStrictLabel reports whether label is one policy.Resolved.StrictLabel
-// writes. applied-strict sits in a state dir another process can write, so
-// anything else (empty for an older session, garbage, terminal escapes) is
-// shown as unknown rather than printed.
-func knownStrictLabel(label string) bool {
+// knownLabel reports whether label is one that labelOf(on, from) writes for
+// some setting and source. applied-strict and applied-permissive sit in a
+// state dir another process can write, so anything else (empty for an
+// older session, garbage, terminal escapes) is shown as unknown rather than
+// printed.
+func knownLabel(label string, labelOf func(on bool, from string) string) bool {
 	for _, from := range []string{policy.SourceSession, policy.SourceUser, policy.SourceSystem, policy.SourceDefault} {
 		for _, on := range []bool{true, false} {
-			if label == (policy.Resolved{Strict: on, StrictFrom: from}).StrictLabel() {
+			if label == labelOf(on, from) {
 				return true
 			}
 		}
@@ -564,6 +590,9 @@ func egressReload(a parsedArgs, stdout, stderr io.Writer) int {
 			continue
 		}
 		warnNoRelay(dir, r, stderr)
+		if w := r.PermissiveWarning(); w != "" {
+			_, _ = fmt.Fprintln(stderr, w)
+		}
 		if _, err := fmt.Fprintf(stdout, "egress: %s: reloaded, %d allowed\n", dir.Name(), len(r.Entries)); err != nil {
 			return written(err, stderr)
 		}
@@ -629,6 +658,9 @@ func egressStrict(a parsedArgs, stdout, stderr io.Writer) int {
 	if w := r.LockoutWarning(); w != "" {
 		_, _ = fmt.Fprintln(stderr, w)
 	}
+	if w := r.PermissiveWarning(); w != "" {
+		_, _ = fmt.Fprintln(stderr, w)
+	}
 	warnNoRelay(dir, r, stderr)
 	changed := false
 	if save {
@@ -649,6 +681,73 @@ func egressStrict(a parsedArgs, stdout, stderr io.Writer) int {
 		_, err = fmt.Fprintf(stdout, "egress: removed the strict setting from %s\n", display.Quote(saveTo))
 	default:
 		_, err = fmt.Fprintf(stdout, "egress: %s has no strict setting\n", display.Quote(saveTo))
+	}
+	return written(err, stderr)
+}
+
+// egressPermissive sets ("on", "off") or clears ("clear") the permissive
+// setting of a running session's overlay, live; with --save-to it also
+// sets or removes the setting in that conf file. It warns whenever the
+// session is left permissive. Only rds.json changes, so open tunnels stay
+// open either way.
+func egressPermissive(a parsedArgs, stdout, stderr io.Writer) int {
+	sessionName, ok := sessionOption(a, "egress-permissive", stderr)
+	if !ok {
+		return 2
+	}
+	saveTo, save, ok := saveToOption(a, "egress-permissive", stderr)
+	if !ok {
+		return 2
+	}
+	var setting policy.PermissiveSetting
+	switch a.args[0] {
+	case "on":
+		setting = policy.PermissiveOn
+	case "off":
+		setting = policy.PermissiveOff
+	case "clear":
+		setting = policy.PermissiveUnset
+	default:
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-permissive: %s is not on, off or clear\n", display.Quote(a.args[0]))
+		return badUsage(stderr)
+	}
+	m := pod.NewManager(a.opts["--engine"], stderr)
+	dir, err := m.Target(a.opts["--state-root"], sessionName)
+	if err != nil {
+		return egressFailed(stderr, err)
+	}
+	if save {
+		if saveTo, err = saveTarget(dir, saveTo, a.opts["--user-conf"]); err != nil {
+			return egressFailed(stderr, err)
+		}
+	}
+	r, err := applyChange(m, dir, "permissive "+a.args[0], func(policy.Resolved) error { return dir.SetOverlayPermissive(setting) },
+		a.opts["--system-conf"], a.opts["--user-conf"], stderr)
+	if err != nil {
+		return egressFailed(stderr, err)
+	}
+	if w := r.PermissiveWarning(); w != "" {
+		_, _ = fmt.Fprintln(stderr, w)
+	}
+	changed := false
+	if save {
+		if changed, err = state.SavePermissive(saveTo, setting, stderr); err != nil {
+			return egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err))
+		}
+	}
+	if _, err := fmt.Fprintf(stdout, "egress: %s: permissive %s\n", dir.Name(), r.PermissiveLabel()); err != nil {
+		return written(err, stderr)
+	}
+	if !save {
+		return 0
+	}
+	switch {
+	case setting != policy.PermissiveUnset:
+		_, err = fmt.Fprintf(stdout, "egress: saved %s to %s\n", setting, display.Quote(saveTo))
+	case changed:
+		_, err = fmt.Fprintf(stdout, "egress: removed the permissive setting from %s\n", display.Quote(saveTo))
+	default:
+		_, err = fmt.Fprintf(stdout, "egress: %s has no permissive setting\n", display.Quote(saveTo))
 	}
 	return written(err, stderr)
 }

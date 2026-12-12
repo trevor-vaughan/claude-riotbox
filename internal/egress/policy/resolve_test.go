@@ -146,6 +146,34 @@ var _ = Describe("Resolve", func() {
 		Entry("nothing", "", "", "", "off (default)"),
 	)
 
+	DescribeTable("layers permissive: the overlay, else the user file, else the system file, else off",
+		func(system, user, overlay string, want bool, label string) {
+			r, err := policy.Resolve(policy.Sources{System: conf("system", system), User: conf("user", user), Overlay: conf("session", overlay)})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.Permissive).To(Equal(want))
+			Expect(r.PermissiveLabel()).To(Equal(label))
+		},
+		Entry("default", "", "", "", false, "off (default)"),
+		Entry("system on", "permissive = on\n", "", "", true, "on (system conf)"),
+		Entry("user off over system on", "permissive = on\n", "permissive = off\n", "", false, "off (user conf)"),
+		Entry("session on over user off", "", "permissive = off\n", "permissive = on\n", true, "on (session)"),
+		Entry("session off over system on", "permissive = on\n", "", "permissive = off\n", false, "off (session)"),
+	)
+
+	It("keeps permissive and strict independent", func() {
+		r, err := policy.Resolve(policy.Sources{User: conf("user", "strict\npermissive = on\n")})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Strict).To(BeTrue())
+		Expect(r.Permissive).To(BeTrue())
+		Expect(r.Entries).To(BeEmpty())
+	})
+
+	It("warns only when permissive", func() {
+		Expect(policy.Resolved{}.PermissiveWarning()).To(BeEmpty())
+		Expect(policy.Resolved{Permissive: true}.PermissiveWarning()).To(Equal(
+			"WARNING: egress is permissive: the proxy forwards every internet request and only logs what the allowlist would deny; it does not stop exfiltration"))
+	})
+
 	It("allows only what the files list when strict is on: not even @registries or @agent", func() {
 		r, err := policy.Resolve(policy.Sources{Agent: agent, User: conf("user", "strict\na.example\n")})
 		Expect(err).NotTo(HaveOccurred())

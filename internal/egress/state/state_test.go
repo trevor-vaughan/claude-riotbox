@@ -3,6 +3,7 @@ package state_test
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/trevor-vaughan/claude-riotbox/internal/display"
+	"github.com/trevor-vaughan/claude-riotbox/internal/egress/envoyconfig"
 	"github.com/trevor-vaughan/claude-riotbox/internal/egress/policy"
 	"github.com/trevor-vaughan/claude-riotbox/internal/egress/state"
 )
@@ -331,6 +333,14 @@ var _ = Describe("Dir", func() {
 			Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("@npm\n")))
 		})
 
+		It("records the permissive setting in the overlay, beside strict, and clears it", func() {
+			Expect(d.SetOverlayStrict(policy.StrictOn)).To(Succeed())
+			Expect(d.SetOverlayPermissive(policy.PermissiveOn)).To(Succeed())
+			Expect(os.ReadFile(d.SessionConf())).To(BeEquivalentTo("strict = on\npermissive = on\n"))
+			Expect(d.SetOverlayPermissive(policy.PermissiveUnset)).To(Succeed())
+			Expect(os.ReadFile(d.SessionConf())).To(BeEquivalentTo("strict = on\n"))
+		})
+
 		It("leaves an overlay it cannot read as it was, and says why", func() {
 			Expect(os.WriteFile(d.SessionConf(), []byte("[bogus]\n"), 0o600)).To(Succeed())
 			Expect(d.SetOverlay(policy.Item{Group: "npm"})).To(MatchError(ContainSubstring("unknown section")))
@@ -345,6 +355,20 @@ var _ = Describe("Dir", func() {
 		It("has applied nothing before any config is written", func() {
 			Expect(d.Applied()).To(BeEmpty())
 			Expect(d.AppliedStrict()).To(BeEmpty())
+		})
+
+		It("reads an absent applied-permissive as empty", func() {
+			Expect(d.AppliedPermissive()).To(BeEmpty())
+		})
+
+		It("records the permissive label it applied, and renders would-deny when permissive", func() {
+			r := policy.Resolved{Permissive: true, PermissiveFrom: policy.SourceSession, StrictFrom: policy.SourceDefault}
+			Expect(d.WriteConfig(r)).To(Succeed())
+			Expect(d.AppliedPermissive()).To(Equal("on (session)"))
+			Expect(perm(filepath.Join(d.Path(), "applied-permissive"))).To(Equal(os.FileMode(0o600)))
+			rds, err := os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).To(ContainSubstring(`"name": "would-deny"`))
 		})
 
 		It("writes the four Envoy files, 0600, and records what was applied", func() {
@@ -856,6 +880,24 @@ var _ = Describe("SaveStrict", func() {
 	})
 })
 
+var _ = Describe("SavePermissive", func() {
+	DescribeTable("edits the preamble",
+		func(before string, s policy.PermissiveSetting, after string, changed bool) {
+			path := filepath.Join(GinkgoT().TempDir(), "egress.conf")
+			Expect(os.WriteFile(path, []byte(before), 0o600)).To(Succeed())
+			got, err := state.SavePermissive(path, s, io.Discard)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(Equal(changed))
+			Expect(os.ReadFile(path)).To(BeEquivalentTo(after))
+		},
+		Entry("adds after the leading comment", "# hi\n\na.example\n", policy.PermissiveOn, "# hi\n\npermissive = on\na.example\n", true),
+		Entry("replaces in place, keeping the comment, and leaves strict alone", "strict\npermissive = off # x\n", policy.PermissiveOn, "strict\npermissive = on # x\n", true),
+		Entry("clears", "permissive = on\na.example\n", policy.PermissiveUnset, "a.example\n", true),
+		Entry("clearing nothing changes nothing", "a.example\n", policy.PermissiveUnset, "a.example\n", false),
+		Entry("ignores a line in a section", "[allow]\na.example\n", policy.PermissiveOn, "permissive = on\n[allow]\na.example\n", true),
+	)
+})
+
 var _ = Describe("CountDenied", func() {
 	var path string
 
@@ -872,7 +914,7 @@ var _ = Describe("CountDenied", func() {
 
 	It("names a terminated line it cannot read", func() {
 		Expect(os.WriteFile(path, []byte(`{"status":403}`+"\n"+`{"status":`+"\n"), 0o600)).To(Succeed())
-		_, err := state.CountDenied(path)
+		_, _, err := state.CountDenied(path)
 		Expect(err).To(MatchError(HavePrefix(path + ":2: ")))
 	})
 
@@ -888,14 +930,14 @@ var _ = Describe("CountDenied", func() {
 
 	It("names a line whose status is not an integer", func() {
 		Expect(os.WriteFile(path, []byte(`{"status":"403"}`+"\n"), 0o600)).To(Succeed())
-		_, err := state.CountDenied(path)
+		_, _, err := state.CountDenied(path)
 		Expect(err).To(MatchError(HavePrefix(path + ":1: ")))
 	})
 
 	It("refuses a line over 1 MiB rather than buffering it", func() {
 		long := `{"status":403,"pad":"` + strings.Repeat("a", 1<<20) + `"}` + "\n"
 		Expect(os.WriteFile(path, []byte(long), 0o600)).To(Succeed())
-		_, err := state.CountDenied(path)
+		_, _, err := state.CountDenied(path)
 		Expect(err).To(MatchError(HavePrefix(path + ":1: ")))
 	})
 
@@ -903,7 +945,7 @@ var _ = Describe("CountDenied", func() {
 		target := filepath.Join(GinkgoT().TempDir(), "target")
 		Expect(os.WriteFile(target, []byte(`{"status":403}`+"\n"), 0o600)).To(Succeed())
 		Expect(os.Symlink(target, path)).To(Succeed())
-		_, err := state.CountDenied(path)
+		_, _, err := state.CountDenied(path)
 		Expect(err).To(MatchError(ContainSubstring(path)))
 	})
 
@@ -911,7 +953,7 @@ var _ = Describe("CountDenied", func() {
 		Expect(syscall.Mkfifo(path, 0o600)).To(Succeed())
 		errc := make(chan error, 1)
 		go func() {
-			_, err := state.CountDenied(path)
+			_, _, err := state.CountDenied(path)
 			errc <- err
 		}()
 		var err error

@@ -71,6 +71,14 @@ const SystemCABundle = "/etc/ssl/certs/ca-certificates.crt"
 // and the authority the client asked for.
 const DeniedHeader = "x-riotbox-egress"
 
+// The verdicts: each route's name, which the access log records as
+// "verdict" (%ROUTE_NAME%). A request refused before routing logs null.
+const (
+	VerdictAllow     = "allow"      // an allowlist entry lets it through
+	VerdictDeny      = "deny"       // refused with 403
+	VerdictWouldDeny = "would-deny" // not allowed, forwarded because the session is permissive
+)
+
 const (
 	typeListener   = "type.googleapis.com/envoy.config.listener.v3.Listener"
 	typeCluster    = "type.googleapis.com/envoy.config.cluster.v3.Cluster"
@@ -133,8 +141,9 @@ func RenderCredential(host, value string) []byte {
 // reads no command operator in it. The listeners and clusters depend on
 // intercepts alone, never on entries, so lds.json and cds.json never
 // change after start. The hostlink cluster is always present, so a
-// host-loopback allow needs no CDS change.
-func Render(session string, entries []policy.Entry, intercepts []Intercept) Files {
+// host-loopback allow needs no CDS change. permissive forwards what
+// entries do not allow, as would-deny; it changes rds.json alone.
+func Render(session string, entries []policy.Entry, intercepts []Intercept, permissive bool) Files {
 	intercepts = byHost(intercepts)
 	listeners, clusters := interceptResources(intercepts)
 	return Files{
@@ -149,27 +158,28 @@ func Render(session string, entries []policy.Entry, intercepts []Intercept) File
 		LDS: mustMarshal(resources(typeListener, append([]obj{listener(session, obj{
 			"rds": obj{"route_config_name": "egress", "config_source": fileSource(RDSFile)},
 		})}, listeners...)...)),
-		RDS: RenderRDS(entries, intercepts),
+		RDS: RenderRDS(entries, intercepts, permissive),
 	}
 }
 
 // RenderRDS returns rds.json: the route configuration enforcing entries
-// and routing the allowed intercepts into their listeners.
-func RenderRDS(entries []policy.Entry, intercepts []Intercept) []byte {
-	return mustMarshal(resources(typeRoute, routeConfig(entries, byHost(intercepts))))
+// and routing the allowed intercepts into their listeners. permissive
+// forwards what entries do not allow, as would-deny.
+func RenderRDS(entries []policy.Entry, intercepts []Intercept, permissive bool) []byte {
+	return mustMarshal(resources(typeRoute, routeConfig(entries, byHost(intercepts), permissive)))
 }
 
 // RenderStatic returns one bootstrap with the listeners, clusters and
 // routes inlined. It exists for tests: `envoy --mode validate` does not
 // load dynamic resources from files, so this is the form that can be
-// validated.
-func RenderStatic(session string, entries []policy.Entry, intercepts []Intercept) []byte {
+// validated. permissive forwards what entries do not allow, as would-deny.
+func RenderStatic(session string, entries []policy.Entry, intercepts []Intercept, permissive bool) []byte {
 	intercepts = byHost(intercepts)
 	listeners, clusters := interceptResources(intercepts)
 	return mustMarshal(addInternalListeners(obj{
 		"node": node(),
 		"static_resources": obj{
-			"listeners": append([]obj{listener(session, obj{"route_config": routeConfig(entries, intercepts)})}, listeners...),
+			"listeners": append([]obj{listener(session, obj{"route_config": routeConfig(entries, intercepts, permissive)})}, listeners...),
 			"clusters":  append([]obj{cluster(), hostlinkCluster()}, clusters...),
 		},
 	}, intercepts))
@@ -281,6 +291,7 @@ func listener(session string, routes obj) obj {
 					"authority": "%REQ(:AUTHORITY)%",
 					"status":    "%RESPONSE_CODE%",
 					"flags":     "%RESPONSE_FLAGS%",
+					"verdict":   "%ROUTE_NAME%",
 				}},
 			},
 		}},
@@ -485,7 +496,13 @@ const portRE = "(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|
 // and no wildcard covers it.
 //
 // With no entries only the deny host is emitted.
-func routeConfig(entries []policy.Entry, intercepts []Intercept) obj {
+//
+// With permissive, each refusal above becomes a route of the same match
+// that forwards (a CONNECT tunnelled, anything else as plain HTTP) and is
+// named would-deny; the host-loopback virtual hosts keep their 403s and
+// are emitted even when no entry names or covers policy.HostLink, so the
+// "*" host never forwards it.
+func routeConfig(entries []policy.Entry, intercepts []Intercept, permissive bool) obj {
 	forbidden := obj{"status": 403}
 	domains, wildAll, intercepted := planDomains(entries, intercepts)
 	// waysOf is how entries allow host on port, or on every port.
@@ -502,8 +519,17 @@ func routeConfig(entries []policy.Entry, intercepts []Intercept) obj {
 		}
 		return connect, plain
 	}
-	refuseConnect := obj{"match": obj{"connect_matcher": obj{}}, "direct_response": forbidden}
-	refuseRest := obj{"match": obj{"prefix": "/"}, "direct_response": forbidden}
+	// Many virtual hosts share these two maps, so nothing may mutate them
+	// (named and matchAuthority mutate their argument).
+	refuseConnect := named(obj{"match": obj{"connect_matcher": obj{}}, "direct_response": forbidden}, VerdictDeny)
+	refuseRest := named(obj{"match": obj{"prefix": "/"}, "direct_response": forbidden}, VerdictDeny)
+	if permissive {
+		// Same matches, forwarded: the internet is open, every request
+		// the allowlist would refuse is logged as would-deny. Host
+		// loopback (hostlinkVHosts) keeps its own refusals.
+		refuseConnect = named(connectRoute("egress"), VerdictWouldDeny)
+		refuseRest = named(plainRoute(), VerdictWouldDeny)
+	}
 	var connectOnly, plainOnly, both, portHosts []any
 	group := func(name string, connect, plain bool) {
 		switch {
@@ -561,7 +587,7 @@ func routeConfig(entries []policy.Entry, intercepts []Intercept) obj {
 		}
 	}
 	vhosts = append(vhosts, portHosts...)
-	vhosts = append(vhosts, hostlinkVHosts(entries, domains)...)
+	vhosts = append(vhosts, hostlinkVHosts(entries, domains, permissive)...)
 	for _, i := range intercepts {
 		e := policy.Entry{Host: i.Host, Port: policy.DefaultPort}
 		if !intercepted[e] {
@@ -593,7 +619,7 @@ func routeConfig(entries []policy.Entry, intercepts []Intercept) obj {
 // connectRoute terminates a CONNECT and sends the tunnel's bytes to
 // cluster.
 func connectRoute(cluster string) obj {
-	return obj{
+	return named(obj{
 		"match": obj{"connect_matcher": obj{}},
 		"route": obj{
 			"cluster": cluster,
@@ -602,21 +628,21 @@ func connectRoute(cluster string) obj {
 			"timeout":         "0s",
 			"upgrade_configs": []any{obj{"upgrade_type": "CONNECT", "connect_config": obj{}}},
 		},
-	}
+	}, VerdictAllow)
 }
 
 // passthroughRoute hands a CONNECT itself, unterminated, to the hostlink
 // relay, which reads the port from it: one cluster then serves every
 // port, so CDS never changes. Its timeout is off as connectRoute's is.
 func passthroughRoute() obj {
-	return obj{
+	return named(obj{
 		"match": obj{"connect_matcher": obj{}},
 		"route": obj{
 			"cluster":         "hostlink",
 			"timeout":         "0s",
 			"upgrade_configs": []any{obj{"upgrade_type": "CONNECT"}},
 		},
-	}
+	}, VerdictAllow)
 }
 
 // hostlinkPorts returns the exact policy.HostLink ports the hostlink
@@ -660,15 +686,16 @@ func hostlinkPorts(entries []policy.Entry, domains []domain) (open, closed []int
 }
 
 // hostlinkVHosts are policy.HostLink's virtual hosts, none when no entry
-// names or covers it (the "*" host then refuses it): "hostlink" holds an
-// exact domain per open port, passed to the relay; "hostlink-rest" holds
-// the closed ports, the bare name (a port-less plain request would
-// otherwise match a bare *.t domain) and host:*, refused unless
-// host.containers.internal:* allows every port, under the same port guard
-// as other host:* domains.
-func hostlinkVHosts(entries []policy.Entry, domains []domain) []any {
+// names or covers it and the session enforces (the "*" host then refuses
+// it; a permissive one would forward it, so permissive always has them):
+// "hostlink" holds an exact domain per open port, passed to the relay;
+// "hostlink-rest" holds the closed ports, the bare name (a port-less
+// plain request would otherwise match a bare *.t domain) and host:*,
+// refused unless host.containers.internal:* allows every port, under the
+// same port guard as other host:* domains.
+func hostlinkVHosts(entries []policy.Entry, domains []domain, permissive bool) []any {
 	open, closed, all, needed := hostlinkPorts(entries, domains)
-	if !needed {
+	if !needed && !permissive {
 		return nil
 	}
 	authorities := func(ports []int) []any {
@@ -679,8 +706,8 @@ func hostlinkVHosts(entries []policy.Entry, domains []domain) []any {
 		return out
 	}
 	forbidden := obj{"status": 403}
-	refuseConnect := obj{"match": obj{"connect_matcher": obj{}}, "direct_response": forbidden}
-	refuseRest := obj{"match": obj{"prefix": "/"}, "direct_response": forbidden}
+	refuseConnect := named(obj{"match": obj{"connect_matcher": obj{}}, "direct_response": forbidden}, VerdictDeny)
+	refuseRest := named(obj{"match": obj{"prefix": "/"}, "direct_response": forbidden}, VerdictDeny)
 	var vhosts []any
 	if len(open) > 0 {
 		vhosts = append(vhosts, obj{"name": "hostlink", "domains": authorities(open), "routes": []any{passthroughRoute(), refuseRest}})
@@ -703,10 +730,16 @@ func hostlinkVHosts(entries []policy.Entry, domains []domain) []any {
 // and the connection manager's stream_idle_timeout still reaps a stalled
 // one.
 func plainRoute() obj {
-	return obj{
+	return named(obj{
 		"match": obj{"prefix": "/"},
 		"route": obj{"cluster": "egress", "timeout": "0s"},
-	}
+	}, VerdictAllow)
+}
+
+// named returns route with its verdict as its name.
+func named(route obj, verdict string) obj {
+	route["name"] = verdict
+	return route
 }
 
 // matchAuthority narrows route to requests whose :authority matches re

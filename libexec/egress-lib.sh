@@ -58,7 +58,8 @@
 #                 PASSTHROUGH_FLAGS, RIOTBOX_EGRESS_ROOT, ROOT_DIR (its os/ is
 #                 passed as --os-dir), RIOTBOX_EGRESS_CONF (optional; sent as
 #                 --own-conf, so the session uses that file in place of
-#                 EGRESS_USER_CONF), RIOTBOX_CORE and
+#                 EGRESS_USER_CONF), RIOTBOX_EGRESS_PERMISSIVE (optional;
+#                 1 or 0 is sent as --permissive on|off), RIOTBOX_CORE and
 #                 riotbox_core_require (scripts/lib/riotbox-core.sh), and
 #                 agent_call (agents/registry.sh).
 # ─────────────────────────────────────────────────────────────────────────────
@@ -407,6 +408,8 @@ egress_gate() {
 		why="RIOTBOX_EGRESS=1 and RIOTBOX_SOCKET=1 are mutually exclusive: with the host's podman socket the agent can start a container that bypasses the proxy."
 	elif [[ "${RIOTBOX_NETWORK:-}" = "none" ]]; then
 		why="RIOTBOX_EGRESS=1 and RIOTBOX_NETWORK=none are mutually exclusive: pick no network, or network through the proxy."
+	elif [[ -n "${RIOTBOX_EGRESS_PERMISSIVE:-}" && "${RIOTBOX_EGRESS_PERMISSIVE}" != 1 && "${RIOTBOX_EGRESS_PERMISSIVE}" != 0 ]]; then
+		why="RIOTBOX_EGRESS_PERMISSIVE must be 1 or 0, not '$(LC_ALL=C printf '%q' "${RIOTBOX_EGRESS_PERMISSIVE}")'."
 	else
 		why="$(_egress_args_why RIOTBOX_EXTRA_ARGS "${RIOTBOX_EXTRA_ARGS:-}")"
 	fi
@@ -434,7 +437,7 @@ _egress_on_exit() {
 
 # shellcheck disable=SC2154 # set by launch.sh, which sources this file
 egress_start() {
-	local agent="${RIOTBOX_AGENT:-claude}" hosts out dir projects=() words=() sent=() unsent=() own=() name value i
+	local agent="${RIOTBOX_AGENT:-claude}" hosts out dir projects=() words=() sent=() unsent=() own=() permissive=() name value i
 	# shellcheck disable=SC2310 # it has already said why it failed
 	riotbox_core_require || return 1
 	# The agent's hosts are what the proxy exists to allow: an unknown agent,
@@ -474,6 +477,10 @@ egress_start() {
 	# which provider keys its proxy injects. printf is a builtin: no key is
 	# ever on a command line.
 	[[ -z "${RIOTBOX_EGRESS_CONF:-}" ]] || own=(--own-conf "${RIOTBOX_EGRESS_CONF}")
+	case "${RIOTBOX_EGRESS_PERMISSIVE:-}" in
+	1) permissive=(--permissive on) ;;
+	0) permissive=(--permissive off) ;;
+	esac
 	out="$({
 		printf '%s\n' "${hosts}"
 		printf '\0'
@@ -483,7 +490,7 @@ egress_start() {
 		printf 'RIOTBOX_HEADROOM=%s\0' "${RIOTBOX_HEADROOM:-}"
 	} | "${RIOTBOX_CORE}" egress-up \
 		--engine "${CONTAINER_CMD}" --state-root "${RIOTBOX_EGRESS_ROOT}" \
-		--system-conf "${EGRESS_SYSTEM_CONF}" --user-conf "${EGRESS_USER_CONF}" --os-dir "${ROOT_DIR}/os" "${own[@]}" \
+		--system-conf "${EGRESS_SYSTEM_CONF}" --user-conf "${EGRESS_USER_CONF}" --os-dir "${ROOT_DIR}/os" "${own[@]}" "${permissive[@]}" \
 		--image "${RIOTBOX_EGRESS_IMAGE:-${RIOTBOX_EGRESS_DEFAULT_IMAGE}}" \
 		--session-key "${SESSION_KEY}" --owner-pid "$$" "${projects[@]}" -- "${CONTAINER_NAME}")" || return 1
 	if [[ -z "${out}" ]]; then
