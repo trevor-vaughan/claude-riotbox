@@ -68,7 +68,7 @@ verbs:
   egress-up --engine <engine> --state-root <dir> --system-conf <file>
             --user-conf <file> --image <ref> --session-key <key>
             --owner-pid <pid> [--os-dir <dir>] [--own-conf <file>]
-            [--project <dir>]... <name>
+            [--permissive on|off|deny] [--project <dir>]... <name>
                          start the session's egress proxy, reading the
                          agent's hosts on stdin, then optionally a NUL and
                          the agent's variables as NUL-terminated NAME=VALUE
@@ -81,7 +81,9 @@ verbs:
                          engine flags, one per line; exit 1 on
                          failure; --own-conf (absolute, must exist)
                          replaces --user-conf for this session, now and
-                         in every later verb
+                         in every later verb; --permissive sets the
+                         session's permissive setting (the session
+                         overlay); without it the conf files decide
   egress-down --engine <engine> --state-root <dir> <name>
                          remove the session's egress proxy, networks and
                          secrets and report denied requests; exit 1 if a
@@ -92,7 +94,8 @@ verbs:
                          unused for 7 days
   egress-list --engine <engine> --state-root <dir>
                          print each running egress session's start, owner
-                         PID, projects, log, own conf, strict setting, injected keys
+                         PID, projects, log, own conf, strict setting,
+                         permissive setting, injected keys
                          and allowlist
   egress-allow --engine <engine> --state-root <dir> --system-conf <file>
                --user-conf <file> [--session <name>] [--save-to <file>]
@@ -110,6 +113,14 @@ verbs:
                          live; --save-to (the --system-conf or --user-conf
                          file) also sets or removes it there; --user-conf
                          means the session's own conf when it has one
+  egress-permissive --engine <engine> --state-root <dir> --system-conf <file>
+                    --user-conf <file> [--session <name>] [--save-to <file>]
+                    <on | off | deny | clear>
+                         set or clear a running session's permissive
+                         setting, live: on forwards what the allowlist
+                         does not allow and logs it as would-deny; deny
+                         does too, except what an explicit deny refuses;
+                         --save-to as for egress-strict
   egress-groups --engine <engine> --state-root <dir> --system-conf <file>
                 --user-conf <file>
                          print every group, where it is defined and its
@@ -118,6 +129,14 @@ verbs:
                 --user-conf <file> [--session <name>]
                          re-read the conf files into the named session, or
                          every running one
+  egress-log --engine <engine> --state-root <dir> [--session <name>]
+             [--would-deny] [--follow]
+                         summarise a session's access log by verdict and
+                         authority (allow, would-deny, deny); --follow
+                         prints each new request until the session ends;
+                         --would-deny keeps only refused and would-be
+                         refused requests; --session also reads a stopped
+                         session's log
   hostlink-relay --socket <path> --ports <file> --target <ip>
                          serve the egress hostlink relay on a Unix socket:
                          tunnel CONNECTs to host.containers.internal:<port>
@@ -144,6 +163,7 @@ type verb struct {
 	options  []string // each must be given exactly once
 	optional []string // each may be given at most once
 	repeated []string // each may be given any number of times
+	flags    []string // each may be given at most once, with no value
 	minArgs  int
 	maxArgs  int // or unbounded
 	run      func(a parsedArgs, stdout, stderr io.Writer) int
@@ -153,6 +173,7 @@ type verb struct {
 type parsedArgs struct {
 	opts  map[string]string   // the value of each of verb.options and of each verb.optional given
 	multi map[string][]string // the values of each of verb.repeated, in order
+	flags map[string]bool     // each of verb.flags given
 	args  []string            // the positionals
 }
 
@@ -212,24 +233,26 @@ var verbs = map[string]verb{
 	"session-busy": {options: []string{"--engine", "--lib-dir"}, minArgs: 2, maxArgs: 2, run: sessionBusy},
 	"egress-up": {
 		options:  []string{"--engine", "--state-root", "--system-conf", "--user-conf", "--image", "--session-key", "--owner-pid"},
-		optional: []string{"--os-dir", "--own-conf"},
+		optional: []string{"--os-dir", "--own-conf", "--permissive"},
 		repeated: []string{"--project"},
 		minArgs:  1, maxArgs: 1,
 		run: egressUp,
 	},
-	"egress-down":     {options: []string{"--engine", "--state-root"}, minArgs: 1, maxArgs: 1, run: egressDown},
-	"egress-sweep":    {options: []string{"--engine", "--state-root"}, run: egressSweep},
-	"egress-list":     {options: []string{"--engine", "--state-root"}, run: egressList},
-	"egress-allow":    {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-allow", false)},
-	"egress-deny":     {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-deny", true)},
-	"egress-strict":   {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressStrict},
-	"egress-groups":   {options: egressConfOptions, optional: []string{"--os-dir"}, run: egressGroups},
-	"egress-reload":   {options: egressConfOptions, optional: []string{"--session"}, run: egressReload},
-	"hostlink-relay":  {options: []string{"--socket", "--ports", "--target"}, run: hostlinkRelay},
-	"hostlink-listen": {options: []string{"--ports", "--proxy"}, run: hostlinkListen},
-	"hub":             {options: []string{"--engine", "--state-root", "--data-dir", "--listen"}, run: hubServe},
-	"hub-link":        {options: []string{"--data-dir", "--listen"}, run: hubLink},
-	"hub-new-token":   {options: []string{"--data-dir", "--listen"}, run: hubNewToken},
+	"egress-down":       {options: []string{"--engine", "--state-root"}, minArgs: 1, maxArgs: 1, run: egressDown},
+	"egress-sweep":      {options: []string{"--engine", "--state-root"}, run: egressSweep},
+	"egress-list":       {options: []string{"--engine", "--state-root"}, run: egressList},
+	"egress-allow":      {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-allow", false)},
+	"egress-deny":       {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-deny", true)},
+	"egress-strict":     {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressStrict},
+	"egress-permissive": {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressPermissive},
+	"egress-groups":     {options: egressConfOptions, optional: []string{"--os-dir"}, run: egressGroups},
+	"egress-reload":     {options: egressConfOptions, optional: []string{"--session"}, run: egressReload},
+	"egress-log":        {options: []string{"--engine", "--state-root"}, optional: []string{"--session"}, flags: []string{"--would-deny", "--follow"}, run: egressLog},
+	"hostlink-relay":    {options: []string{"--socket", "--ports", "--target"}, run: hostlinkRelay},
+	"hostlink-listen":   {options: []string{"--ports", "--proxy"}, run: hostlinkListen},
+	"hub":               {options: []string{"--engine", "--state-root", "--data-dir", "--listen"}, run: hubServe},
+	"hub-link":          {options: []string{"--data-dir", "--listen"}, run: hubLink},
+	"hub-new-token":     {options: []string{"--data-dir", "--listen"}, run: hubNewToken},
 }
 
 func main() {
@@ -255,21 +278,30 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return v.run(parsed, stdout, stderr)
 }
 
-// parseArgs is the one argument parser every verb shares. Options come
-// first; each takes the next argument as its value verbatim, so a value
-// that starts with a dash is never read as an option. The positionals start
-// at the first argument that does not start with a dash, or after a "--",
-// which lets a positional start with a dash. It reports false for an
-// unknown option, an option the verb does not take, one of v.options or
-// v.optional repeated, one of v.options missing, an option without a value,
-// or a positional count outside v's bounds.
+// parseArgs is the one argument parser every verb shares. Options and flags
+// come first; each option takes the next argument as its value verbatim, so
+// a value that starts with a dash is never read as an option, and a flag
+// takes none. The positionals start at the first argument that does not
+// start with a dash, or after a "--", which lets a positional start with a
+// dash. It reports false for an unknown option, an option the verb does not
+// take, one of v.options, v.optional or v.flags repeated, one of v.options
+// missing, an option without a value, or a positional count outside v's
+// bounds. A flag given a value ("--flag=value") is an unknown option.
 func parseArgs(v verb, args []string) (parsedArgs, bool) {
-	p := parsedArgs{opts: map[string]string{}, multi: map[string][]string{}}
+	p := parsedArgs{opts: map[string]string{}, multi: map[string][]string{}, flags: map[string]bool{}}
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		name := args[0]
 		if name == "--" {
 			args = args[1:]
 			break
+		}
+		if slices.Contains(v.flags, name) {
+			if p.flags[name] {
+				return parsedArgs{}, false
+			}
+			p.flags[name] = true
+			args = args[1:]
+			continue
 		}
 		if len(args) < 2 {
 			return parsedArgs{}, false

@@ -38,7 +38,7 @@ var _ = Describe("credential interception", func() {
 	}
 
 	It("routes an allowed credential host's CONNECT to its internal listener, in a virtual host of its own", func() {
-		rds := envoyconfig.RenderRDS(allowed, both)
+		rds := envoyconfig.RenderRDS(allowed, both, envoyconfig.Permissiveness{})
 		Expect(vhostNames(rds)).To(Equal([]string{"allowed", "intercept-api.anthropic.com", "deny"}))
 		v := vhost(rds, "intercept-api.anthropic.com")
 		Expect(dig(v, "domains")).To(Equal([]any{"api.anthropic.com:443"}))
@@ -53,19 +53,19 @@ var _ = Describe("credential interception", func() {
 	})
 
 	It("intercepts a credential host a wildcard allows; Envoy prefers the exact domain", func() {
-		rds := envoyconfig.RenderRDS([]policy.Entry{{Host: "*.anthropic.com", Port: 443}}, both)
+		rds := envoyconfig.RenderRDS([]policy.Entry{{Host: "*.anthropic.com", Port: 443}}, both, envoyconfig.Permissiveness{})
 		Expect(vhostNames(rds)).To(Equal([]string{"allowed", "intercept-api.anthropic.com", "deny"}))
 		Expect(dig(vhost(rds, "allowed"), "domains")).To(Equal([]any{"*.anthropic.com:443"}))
 	})
 
 	It("denies a credential host the allowlist does not allow, before any interception", func() {
-		Expect(vhostNames(envoyconfig.RenderRDS([]policy.Entry{{Host: "api.anthropic.com", Port: 8443}}, both))).
+		Expect(vhostNames(envoyconfig.RenderRDS([]policy.Entry{{Host: "api.anthropic.com", Port: 8443}}, both, envoyconfig.Permissiveness{}))).
 			To(Equal([]string{"allowed", "deny"}))
-		Expect(vhostNames(envoyconfig.RenderRDS(nil, both))).To(Equal([]string{"deny"}))
+		Expect(vhostNames(envoyconfig.RenderRDS(nil, both, envoyconfig.Permissiveness{}))).To(Equal([]string{"deny"}))
 	})
 
 	It("adds an internal listener per credential host that terminates TLS only for that host's name", func() {
-		lds := decode(envoyconfig.Render("s1", sample, both).LDS)
+		lds := decode(envoyconfig.Render("s1", sample, both, envoyconfig.Permissiveness{}).LDS)
 		Expect(dig(lds, "resources")).To(HaveLen(3))
 		l := dig(lds, "resources", 1)
 		Expect(dig(l, "@type")).To(Equal("type.googleapis.com/envoy.config.listener.v3.Listener"))
@@ -87,7 +87,7 @@ var _ = Describe("credential interception", func() {
 	})
 
 	It("overwrites the credential header from the host's SDS file, then forwards with no route timeout", func() {
-		hcm := dig(decode(envoyconfig.Render("s1", sample, both).LDS), "resources", 2, "filter_chains", 0, "filters", 0, "typed_config")
+		hcm := dig(decode(envoyconfig.Render("s1", sample, both, envoyconfig.Permissiveness{}).LDS), "resources", 2, "filter_chains", 0, "filters", 0, "typed_config")
 		Expect(dig(hcm, "codec_type")).To(Equal("AUTO"))
 		Expect(dig(hcm, "stream_idle_timeout")).To(Equal("3600s"))
 		Expect(dig(hcm, "http_filters")).To(HaveLen(2))
@@ -111,11 +111,11 @@ var _ = Describe("credential interception", func() {
 	})
 
 	It("records no request header in any access log", func() {
-		lds := decode(envoyconfig.Render("s1", sample, both).LDS)
+		lds := decode(envoyconfig.Render("s1", sample, both, envoyconfig.Permissiveness{}).LDS)
 		Expect(dig(lds, "resources", 0, "filter_chains", 0, "filters", 0, "typed_config", "access_log", 0, "typed_config", "log_format", "json_format")).
 			To(Equal(map[string]any{
 				"time": "%START_TIME%", "method": "%REQ(:METHOD)%", "authority": "%REQ(:AUTHORITY)%",
-				"status": "%RESPONSE_CODE%", "flags": "%RESPONSE_FLAGS%",
+				"status": "%RESPONSE_CODE%", "flags": "%RESPONSE_FLAGS%", "verdict": "%ROUTE_NAME%",
 			}))
 		for i := 1; i <= 2; i++ {
 			Expect(dig(lds, "resources", i, "filter_chains", 0, "filters", 0, "typed_config")).NotTo(HaveKey("access_log"))
@@ -123,7 +123,7 @@ var _ = Describe("credential interception", func() {
 	})
 
 	It("forwards each host to itself over TLS verified against the system roots, with SNI and SAN of that host", func() {
-		cds := decode(envoyconfig.Render("s1", sample, both).CDS)
+		cds := decode(envoyconfig.Render("s1", sample, both, envoyconfig.Permissiveness{}).CDS)
 		Expect(dig(cds, "resources")).To(HaveLen(6))
 		in := dig(cds, "resources", 2)
 		Expect(dig(in, "name")).To(Equal("intercept-api.anthropic.com"))
@@ -147,16 +147,16 @@ var _ = Describe("credential interception", func() {
 	})
 
 	It("loads the internal listener extension only when it intercepts, and still has no admin interface", func() {
-		b := decode(envoyconfig.Render("s1", sample, both).Bootstrap)
+		b := decode(envoyconfig.Render("s1", sample, both, envoyconfig.Permissiveness{}).Bootstrap)
 		Expect(dig(b, "bootstrap_extensions", 0, "name")).To(Equal("envoy.bootstrap.internal_listener"))
 		Expect(dig(b, "bootstrap_extensions", 0, "typed_config", "@type")).
 			To(Equal("type.googleapis.com/envoy.extensions.bootstrap.internal_listener.v3.InternalListener"))
 		Expect(b).NotTo(HaveKey("admin"))
-		Expect(decode(envoyconfig.Render("s1", sample, nil).Bootstrap)).NotTo(HaveKey("bootstrap_extensions"))
+		Expect(decode(envoyconfig.Render("s1", sample, nil, envoyconfig.Permissiveness{}).Bootstrap)).NotTo(HaveKey("bootstrap_extensions"))
 	})
 
 	It("renders what it rendered before interception existed when nothing is intercepted", func() {
-		f := envoyconfig.Render("s1", sample, nil)
+		f := envoyconfig.Render("s1", sample, nil, envoyconfig.Permissiveness{})
 		Expect(dig(decode(f.LDS), "resources")).To(HaveLen(1))
 		Expect(dig(decode(f.CDS), "resources")).To(HaveLen(2))
 		for _, b := range [][]byte{f.Bootstrap, f.CDS, f.LDS, f.RDS} {
@@ -165,18 +165,18 @@ var _ = Describe("credential interception", func() {
 	})
 
 	It("keeps the listeners byte-identical across allowlists, so a reload never drains a tunnel", func() {
-		Expect(envoyconfig.Render("s1", sample, both).LDS).To(Equal(envoyconfig.Render("s1", nil, both).LDS))
+		Expect(envoyconfig.Render("s1", sample, both, envoyconfig.Permissiveness{}).LDS).To(Equal(envoyconfig.Render("s1", nil, both, envoyconfig.Permissiveness{}).LDS))
 	})
 
 	It("renders the same bytes whatever order the intercepts come in", func() {
 		reversed := []envoyconfig.Intercept{openai, anthropic}
-		Expect(envoyconfig.Render("s1", allowed, reversed)).To(Equal(envoyconfig.Render("s1", allowed, both)))
-		Expect(envoyconfig.RenderStatic("s1", allowed, reversed)).To(Equal(envoyconfig.RenderStatic("s1", allowed, both)))
+		Expect(envoyconfig.Render("s1", allowed, reversed, envoyconfig.Permissiveness{})).To(Equal(envoyconfig.Render("s1", allowed, both, envoyconfig.Permissiveness{})))
+		Expect(envoyconfig.RenderStatic("s1", allowed, reversed, envoyconfig.Permissiveness{})).To(Equal(envoyconfig.RenderStatic("s1", allowed, both, envoyconfig.Permissiveness{})))
 		Expect(reversed[0]).To(Equal(openai), "the caller's slice is left as it was")
 	})
 
 	It("puts no credential in the config files: they name the SDS file instead", func() {
-		f := envoyconfig.Render("s1", sample, both)
+		f := envoyconfig.Render("s1", sample, both, envoyconfig.Permissiveness{})
 		for _, b := range [][]byte{f.Bootstrap, f.CDS, f.LDS, f.RDS} {
 			Expect(string(b)).NotTo(ContainSubstring("generic_secret"))
 		}
@@ -186,8 +186,8 @@ var _ = Describe("credential interception", func() {
 		const key = "sk-FAKE-riotbox-test-key-0123456789"
 		cred := envoyconfig.RenderCredential(openai.Host, "Bearer "+key)
 		Expect(string(cred)).To(ContainSubstring(key))
-		f := envoyconfig.Render("s1", allowed, both)
-		for _, b := range [][]byte{f.Bootstrap, f.CDS, f.LDS, f.RDS, envoyconfig.RenderStatic("s1", allowed, both)} {
+		f := envoyconfig.Render("s1", allowed, both, envoyconfig.Permissiveness{})
+		for _, b := range [][]byte{f.Bootstrap, f.CDS, f.LDS, f.RDS, envoyconfig.RenderStatic("s1", allowed, both, envoyconfig.Permissiveness{})} {
 			Expect(string(b)).NotTo(ContainSubstring(key))
 		}
 	})
@@ -203,7 +203,7 @@ var _ = Describe("credential interception", func() {
 	})
 
 	It("inlines the interception in the static rendering, without resource @types", func() {
-		s := decode(envoyconfig.RenderStatic("s1", allowed, both))
+		s := decode(envoyconfig.RenderStatic("s1", allowed, both, envoyconfig.Permissiveness{}))
 		Expect(dig(s, "static_resources", "listeners")).To(HaveLen(3))
 		Expect(dig(s, "static_resources", "clusters")).To(HaveLen(6))
 		Expect(dig(s, "static_resources", "listeners", 1)).NotTo(HaveKey("@type"))

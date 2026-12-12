@@ -95,6 +95,26 @@ var _ = Describe("Manager", func() {
 			Expect(dir.OwnConf()).To(BeEmpty())
 		})
 
+		It("writes the launch's permissive choice to the overlay before rendering, and warns", func() {
+			req.Permissive = policy.PermissiveOn
+			engine.respond = healthy(dir)
+			_, err := m.Up(req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.ReadFile(dir.SessionConf())).To(ContainSubstring("permissive = on\n"))
+			Expect(dir.AppliedPermissive()).To(Equal("on (session)"))
+			Expect(stderr.String()).To(ContainSubstring("WARNING: egress is permissive"))
+		})
+
+		It("drops a stale permissive line from a reused session dir when the launch chose nothing", func() {
+			Expect(dir.Create()).To(Succeed())
+			Expect(os.WriteFile(dir.SessionConf(), []byte("permissive = on\n"), 0o600)).To(Succeed())
+			engine.respond = healthy(dir)
+			_, err := m.Up(req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(dir.AppliedPermissive()).To(Equal("off (default)"))
+			Expect(stderr.String()).NotTo(ContainSubstring("permissive"))
+		})
+
 		It("saves the OS plugins' groups as os.conf before the proxy starts", func() {
 			osDir := GinkgoT().TempDir()
 			Expect(os.MkdirAll(filepath.Join(osDir, "fedora"), 0o755)).To(Succeed())
@@ -807,6 +827,22 @@ var _ = Describe("Manager", func() {
 		It("reports denied requests when asked to", func() {
 			Expect(dir.Create()).To(Succeed())
 			Expect(os.WriteFile(dir.AccessLog(), []byte(`{"status":403}`+"\n"+`{"status":200}`+"\n"), 0o600)).To(Succeed())
+			Expect(m.Down(dir, true)).To(Succeed())
+			Expect(stderr.String()).To(Equal("egress: 1 denied request(s), see " + dir.AccessLog() + "\n"))
+		})
+
+		It("reports requests permissive mode would have denied", func() {
+			Expect(dir.Create()).To(Succeed())
+			wouldLine := `{"time":"2026-12-11T10:00:01.000Z","method":"CONNECT","authority":"b.example:443","status":200,"flags":"-","verdict":"would-deny"}` + "\n"
+			Expect(os.WriteFile(dir.AccessLog(), []byte(wouldLine), 0o600)).To(Succeed())
+			Expect(m.Down(dir, true)).To(Succeed())
+			Expect(stderr.String()).To(Equal("egress: 1 request(s) would have been denied; see riotbox egress log --session " + dir.Name() + "\n"))
+		})
+
+		It("reports no would-deny line when nothing would have been denied", func() {
+			Expect(dir.Create()).To(Succeed())
+			allowLine := `{"time":"2026-12-11T10:00:00.000Z","method":"CONNECT","authority":"a.example:443","status":200,"flags":"-","verdict":"allow"}` + "\n"
+			Expect(os.WriteFile(dir.AccessLog(), []byte(allowLine+`{"status":403,"verdict":"deny"}`+"\n"), 0o600)).To(Succeed())
 			Expect(m.Down(dir, true)).To(Succeed())
 			Expect(stderr.String()).To(Equal("egress: 1 denied request(s), see " + dir.AccessLog() + "\n"))
 		})

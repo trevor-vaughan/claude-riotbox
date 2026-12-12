@@ -50,4 +50,49 @@ var _ = Describe("parseArgs", func() {
 		_, ok := parseArgs(v, []string{"--b", "2"})
 		Expect(ok).To(BeFalse())
 	})
+
+	Describe("a flag", func() {
+		fv := verb{options: []string{"--a"}, flags: []string{"--f", "--g"}, maxArgs: unbounded}
+
+		It("is set when given, taking no value, among the options and before the positionals", func() {
+			p, ok := parseArgs(fv, []string{"--f", "--a", "1", "--g", "x"})
+			Expect(ok).To(BeTrue())
+			Expect(p.flags).To(Equal(map[string]bool{"--f": true, "--g": true}))
+			Expect(p.opts).To(Equal(map[string]string{"--a": "1"}))
+			Expect(p.args).To(Equal([]string{"x"}))
+		})
+
+		It("is set when it is the last argument", func() {
+			p, ok := parseArgs(fv, []string{"--a", "1", "--f"})
+			Expect(ok).To(BeTrue())
+			Expect(p.flags).To(Equal(map[string]bool{"--f": true}))
+			Expect(p.args).To(BeEmpty())
+		})
+
+		It("is unset when not given", func() {
+			p, ok := parseArgs(fv, []string{"--a", "1"})
+			Expect(ok).To(BeTrue())
+			Expect(p.flags["--f"]).To(BeFalse())
+		})
+
+		It("is refused when given twice", func() {
+			_, ok := parseArgs(fv, []string{"--a", "1", "--f", "--f"})
+			Expect(ok).To(BeFalse())
+		})
+
+		It("is refused when given a value with =", func() {
+			_, ok := parseArgs(fv, []string{"--a", "1", "--f=yes"})
+			Expect(ok).To(BeFalse())
+		})
+
+		It("leaves an unknown one refused", func() {
+			_, ok := parseArgs(fv, []string{"--a", "1", "--h"})
+			Expect(ok).To(BeFalse())
+		})
+
+		It("is refused by a verb that does not take it", func() {
+			_, ok := parseArgs(v, []string{"--a", "1", "--f"})
+			Expect(ok).To(BeFalse())
+		})
+	})
 })

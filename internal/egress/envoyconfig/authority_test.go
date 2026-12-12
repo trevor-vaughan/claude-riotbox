@@ -16,7 +16,7 @@ import (
 var _ = Describe("the :authority guard regexes", func() {
 	// guard compiles the regex of the first route of the named virtual host.
 	guard := func(entries []policy.Entry, vhost string) *regexp.Regexp {
-		rds := envoyconfig.RenderRDS(entries, nil)
+		rds := envoyconfig.RenderRDS(entries, nil, envoyconfig.Permissiveness{})
 		for _, v := range dig(decode(rds), "resources", 0, "virtual_hosts").([]any) {
 			if dig(v, "name") == vhost {
 				re, err := regexp.Compile(dig(v, "routes", 0, "match", "headers", 0, "string_match", "safe_regex", "regex").(string))

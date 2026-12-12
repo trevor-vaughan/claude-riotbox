@@ -11,6 +11,7 @@
 //	session.conf   the session's allow/deny overlay (riotbox egress)
 //	applied.conf   the allowlist last written to rds.json
 //	applied-strict the strict setting last applied, as riotbox egress list shows it
+//	applied-permissive the permissive setting last applied, likewise
 //	projects.json  the launch's project dirs, for riotbox egress list
 //	ca.crt         the session CA's certificate, mounted read-only into the agent
 //	injected       each injected key's variable, host and header (never its value)
@@ -25,8 +26,6 @@
 package state
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -620,12 +619,27 @@ func (d Dir) SetOverlayStrict(s policy.StrictSetting) error {
 	return d.writeOverlay(c)
 }
 
-// writeOverlay writes c as session.conf: its strict setting, if any, then
-// one line per item.
+// SetOverlayPermissive sets session.conf's permissive setting;
+// policy.PermissiveUnset removes it, so the conf files decide. The caller
+// holds Lock, or is Up before the proxy exists.
+func (d Dir) SetOverlayPermissive(s policy.PermissiveSetting) error {
+	c, err := ReadConf(d.SessionConf())
+	if err != nil {
+		return err
+	}
+	c.Permissive = s
+	return d.writeOverlay(c)
+}
+
+// writeOverlay writes c as session.conf: its strict and permissive
+// settings, if any, then one line per item.
 func (d Dir) writeOverlay(c policy.Conf) error {
 	var b strings.Builder
 	if c.Strict != policy.StrictUnset {
 		b.WriteString(c.Strict.String() + "\n")
+	}
+	if c.Permissive != policy.PermissiveUnset {
+		b.WriteString(c.Permissive.String() + "\n")
 	}
 	for _, it := range c.Items {
 		b.WriteString(it.String() + "\n")
@@ -640,13 +654,17 @@ func (d Dir) WriteConfig(r policy.Resolved) error {
 	if err != nil {
 		return err
 	}
-	if err := envoyconfig.Check(r.Entries, intercepts); err != nil {
+	p := envoyconfig.Permissiveness{On: r.Permissive}
+	if r.PermissiveDeny {
+		p.Denied = r.Denied
+	}
+	if err := envoyconfig.Check(r.Entries, intercepts, p); err != nil {
 		return err
 	}
 	if err := WriteAtomic(d.HostlinkPorts(), hostlink.RenderPorts(r.Entries)); err != nil {
 		return err
 	}
-	files := envoyconfig.Render(d.name, r.Entries, intercepts)
+	files := envoyconfig.Render(d.name, r.Entries, intercepts, p)
 	for _, f := range []struct {
 		name string
 		data []byte
@@ -676,7 +694,11 @@ func (d Dir) Reload(systemConf, userConf string) (policy.Resolved, error) {
 	if err != nil {
 		return policy.Resolved{}, err
 	}
-	if err := envoyconfig.Check(r.Entries, intercepts); err != nil {
+	p := envoyconfig.Permissiveness{On: r.Permissive}
+	if r.PermissiveDeny {
+		p.Denied = r.Denied
+	}
+	if err := envoyconfig.Check(r.Entries, intercepts, p); err != nil {
 		return policy.Resolved{}, err
 	}
 	// The ports file goes first: an allow then opens the relay before
@@ -694,7 +716,7 @@ func (d Dir) Reload(systemConf, userConf string) (policy.Resolved, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return policy.Resolved{}, err
 	}
-	if err := WriteAtomic(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile), envoyconfig.RenderRDS(r.Entries, intercepts)); err != nil {
+	if err := WriteAtomic(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile), envoyconfig.RenderRDS(r.Entries, intercepts, p)); err != nil {
 		return policy.Resolved{}, err
 	}
 	if err := d.recordApplied(r); err != nil {
@@ -723,6 +745,16 @@ func (d Dir) AppliedStrict() (string, error) {
 
 func (d Dir) appliedStrict() string { return filepath.Join(d.Path(), "applied-strict") }
 
+// AppliedPermissive is the permissive setting last applied, as
+// policy.Resolved.PermissiveLabel spells it; "" for a session started by a
+// release without permissive mode.
+func (d Dir) AppliedPermissive() (string, error) {
+	data, err := readOptional(d.appliedPermissive())
+	return strings.TrimSuffix(string(data), "\n"), err
+}
+
+func (d Dir) appliedPermissive() string { return filepath.Join(d.Path(), "applied-permissive") }
+
 func (d Dir) recordApplied(r policy.Resolved) error {
 	var b strings.Builder
 	for _, e := range r.Entries {
@@ -731,7 +763,10 @@ func (d Dir) recordApplied(r policy.Resolved) error {
 	if err := WriteAtomic(d.appliedConf(), []byte(b.String())); err != nil {
 		return err
 	}
-	return WriteAtomic(d.appliedStrict(), []byte(r.StrictLabel()+"\n"))
+	if err := WriteAtomic(d.appliedStrict(), []byte(r.StrictLabel()+"\n")); err != nil {
+		return err
+	}
+	return WriteAtomic(d.appliedPermissive(), []byte(r.PermissiveLabel()+"\n"))
 }
 
 // WriteProjects records the launch's project dirs. They are a JSON list so
@@ -870,13 +905,15 @@ func saveItemLines(lines []string, it policy.Item) []string {
 // locking, links and permissions.
 func SaveStrict(path string, s policy.StrictSetting, w io.Writer) (bool, error) {
 	return editConf(path, w, func(lines []string) ([]string, bool) {
-		return saveStrictLines(lines, s)
+		return saveSettingLines(lines, "strict", s.String())
 	})
 }
 
-// saveStrictLines is SaveStrict's edit; it reports false when there is
-// nothing to change.
-func saveStrictLines(lines []string, s policy.StrictSetting) ([]string, bool) {
+// saveSettingLines is SaveStrict's and SavePermissive's edit: it drops
+// every preamble line setting key and writes setting (a whole line such as
+// "strict = on") where the first was, or, when "", only drops them. It
+// reports false when there is nothing to change.
+func saveSettingLines(lines []string, key, setting string) ([]string, bool) {
 	var out []string
 	at, comment := -1, ""
 	lead, leading, inPreamble := 0, true, true
@@ -885,7 +922,7 @@ func saveStrictLines(lines []string, s policy.StrictSetting) ([]string, bool) {
 		if strings.HasPrefix(body, "[") {
 			inPreamble = false
 		}
-		if inPreamble && policy.IsStrictLine(body) {
+		if inPreamble && policy.IsSettingLine(body, key) {
 			if at < 0 {
 				at, comment = len(out), c
 			}
@@ -899,12 +936,21 @@ func saveStrictLines(lines []string, s policy.StrictSetting) ([]string, bool) {
 		}
 	}
 	switch {
-	case s == policy.StrictUnset:
+	case setting == "":
 		return out, at >= 0
 	case at < 0:
 		at, comment = lead, ""
 	}
-	return slices.Insert(out, at, s.String()+comment), true
+	return slices.Insert(out, at, setting+comment), true
+}
+
+// SavePermissive sets the permissive setting of the egress.conf at path to
+// s, or with policy.PermissiveUnset removes it, as SaveStrict does for
+// strict. It reports whether the file changed.
+func SavePermissive(path string, s policy.PermissiveSetting, w io.Writer) (bool, error) {
+	return editConf(path, w, func(lines []string) ([]string, bool) {
+		return saveSettingLines(lines, "permissive", s.String())
+	})
 }
 
 // splitComment splits a conf line into its text before any "#", trimmed,
@@ -1002,49 +1048,6 @@ func openUntrusted(path string) (*os.File, os.FileInfo, error) {
 		return nil, nil, fmt.Errorf("%s is not a regular file (it is %s); the proxy container can write there, so it was not read", display.Quote(path), info.Mode().Type())
 	}
 	return f, info, nil
-}
-
-// CountDenied returns how many requests the access log at path records as
-// answered 403. A missing log counts none; a line of over 1 MiB, or one that
-// ends in a newline yet does not decode as JSON, is an error naming the
-// line. A final line with no newline is skipped when it does not decode:
-// Envoy may have been killed mid-write. The log is untrusted (see
-// openUntrusted) and is read a line at a time.
-func CountDenied(path string) (int, error) {
-	f, _, err := openUntrusted(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = f.Close() }() // read-only
-	r := bufio.NewReaderSize(f, maxLogLine+1)
-	denied := 0
-	for n := 1; ; n++ {
-		line, err := r.ReadSlice('\n')
-		if errors.Is(err, bufio.ErrBufferFull) {
-			return 0, fmt.Errorf("%s:%d: line longer than 1 MiB", path, n)
-		}
-		if err != nil && !errors.Is(err, io.EOF) {
-			return 0, fmt.Errorf("%s:%d: %w", path, n, err)
-		}
-		terminated := err == nil
-		if len(bytes.TrimSpace(line)) > 0 {
-			var rec struct {
-				Status int `json:"status"`
-			}
-			switch jerr := json.Unmarshal(line, &rec); {
-			case jerr == nil && rec.Status == 403:
-				denied++
-			case jerr != nil && terminated:
-				return 0, fmt.Errorf("%s:%d: %w", path, n, jerr)
-			}
-		}
-		if !terminated {
-			return denied, nil
-		}
-	}
 }
 
 // EnvoyLogTail returns the last 1 MiB of Envoy's own log: all of it when it
