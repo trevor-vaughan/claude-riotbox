@@ -194,6 +194,35 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring OK
 
+  - name: permissive = deny refuses an explicit deny, forwards an unlisted host, and a live allow overrides the deny
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          source "{{.e2e_helpers}}"
+          e2e_require
+          e2e_setup
+          name="rbx-e2e-permissive-deny-$$"
+          printf '%s\n' -www.wikipedia.org >"${E2E_TMP}/user.conf"
+          E2E_PERMISSIVE=deny e2e_up "${name}" $$ speed.cloudflare.com
+          check() { local got; got="$(e2e_codes "$@")"; echo "$* -> ${got}"; [ "${got}" = "${want}" ] || { echo "BAD: want ${want}" >&2; exit 1; }; }
+          got="$(e2e_agent "${E2E_AGENT_IMAGE}" curl -sS -o /dev/null --max-time 20 https://www.wikipedia.org 2>&1 || :)"
+          echo "https://www.wikipedia.org -> ${got}"
+          [[ "${got}" == *"CONNECT tunnel failed, response 403"* ]] || { echo "BAD: curl said '${got}', want a CONNECT 403" >&2; exit 1; }
+          e2e_logged "${name}" www.wikipedia.org:443 deny
+          want="200 200" check https://example.com
+          e2e_logged "${name}" example.com:443 would-deny
+          want="200 200" check 'https://speed.cloudflare.com/__down?bytes=1'
+          e2e_logged "${name}" speed.cloudflare.com:443 allow
+          e2e_core egress-allow --session "${name}" -- www.wikipedia.org
+          e2e_eventually 200 https://www.wikipedia.org
+          e2e_logged "${name}" www.wikipedia.org:443 allow
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
   - name: teardown removes everything, reports denials, and is safe to repeat
     steps:
       - type: exec

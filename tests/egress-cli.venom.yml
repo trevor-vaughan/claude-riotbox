@@ -21,7 +21,7 @@ testcases:
           for args in "" "bogus" "allow" "allow a.example b.example" "list --save" "list --session x" "allow --session= a.example" "allow --session" "reload --save" "allow --nope a.example" \
               "strict" "strict --enable --disable" "strict --enable --enable" "strict --enable a.example" "strict --clear --nope" \
               "groups --save" "groups --session x" "groups x" "groups --enable" "list --clear" "reload --disable" "allow --enable a.example" \
-              "permissive" "permissive --enable --disable" "permissive --enable extra" "strict --would-deny" "permissive --follow" "allow --would-deny a.example" "list --follow" \
+              "permissive" "permissive --enable --disable" "permissive --enable extra" "strict --would-deny" "permissive --follow" "permissive --enable --deny" "permissive --deny --clear" "permissive --deny --disable" "strict --deny" "allow --deny a.example" "permissive --deny extra" "allow --would-deny a.example" "list --follow" \
               "log --save" "log --enable" "log --clear" "log x" "log --session"; do
             # shellcheck disable=SC2086 # split on purpose
             rb ${args} >/dev/null 2>&1; rc=$?
@@ -40,10 +40,13 @@ testcases:
           [[ "${err}" == *"ERROR: wrong arguments or options for groups"* ]] || { echo "BAD: groups x: ${err}" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress strict --enable|--disable|--clear' || { echo "BAD: help lacks strict" >&2; exit 1; }
           err="$(rb permissive 2>&1 >/dev/null)"
-          [[ "${err}" == *"ERROR: permissive needs one of --enable, --disable and --clear"* ]] || { echo "BAD: bare permissive: ${err}" >&2; exit 1; }
+          [[ "${err}" == *"ERROR: permissive needs one of --enable, --deny, --disable and --clear"* ]] || { echo "BAD: bare permissive: ${err}" >&2; exit 1; }
           err="$(rb permissive --enable extra 2>&1 >/dev/null)"
           [[ "${err}" == *"ERROR: wrong arguments or options for permissive"* ]] || { echo "BAD: permissive extra: ${err}" >&2; exit 1; }
-          rb --help | grep -q '^       riotbox egress permissive --enable|--disable|--clear' || { echo "BAD: help lacks permissive" >&2; exit 1; }
+          err="$(rb permissive --enable --deny 2>&1 >/dev/null)"
+          [[ "${err}" == *"ERROR: give only one of --enable, --deny, --disable and --clear"* ]] || { echo "BAD: enable+deny: ${err}" >&2; exit 1; }
+          rb --help | grep -q '^       riotbox egress permissive --enable|--deny|--disable|--clear' || { echo "BAD: help lacks permissive" >&2; exit 1; }
+          rb --help | tr -s ' \n' ' ' | grep -qF 'forward everything except what egress.conf or `riotbox egress deny` denies; those still get 403' || { echo "BAD: help lacks --deny line" >&2; exit 1; }
           bash "{{.root}}/bin/riotbox" --help | grep -q '^  egress <list|groups|allow|deny|strict|permissive|log|reload>' || { echo "BAD: top-level help lacks permissive and log" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress log ' || { echo "BAD: help lacks log" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress groups$' || { echo "BAD: help lacks groups" >&2; exit 1; }
@@ -328,6 +331,12 @@ testcases:
           out="$(rb permissive --clear 2>/dev/null)"
           [ "${out}" = "egress: riotbox-proj-11111111: permissive on (user conf)" ] || { echo "BAD: clear: ${out}" >&2; exit 1; }
           rb list | grep -qxF '  permissive: on (user conf)' || { echo "BAD: list after clear" >&2; exit 1; }
+          out="$(rb permissive --deny 2>"${TMP}/err")"
+          [ "${out}" = "egress: riotbox-proj-11111111: permissive deny (session)" ] || { echo "BAD: deny: ${out}" >&2; exit 1; }
+          grep -qF "except explicit denies" "${TMP}/err" || { echo "BAD: no deny warning" >&2; exit 1; }
+          rb list | grep -qxF '  permissive: deny (session)' || { echo "BAD: list after deny" >&2; exit 1; }
+          out="$(rb permissive --deny --session riotbox-proj-11111111 2>/dev/null)"
+          [ "${out}" = "egress: riotbox-proj-11111111: permissive deny (session)" ] || { echo "BAD: deny --session: ${out}" >&2; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0
@@ -350,6 +359,10 @@ testcases:
           grep -qxF "egress: saved permissive = on to ${conf}" "${TMP}/out" || { echo "BAD: $(cat "${TMP}/out")" >&2; exit 1; }
           grep -qxF 'strict = on' "${conf}" || { echo "BAD: strict lost: $(cat "${conf}")" >&2; exit 1; }
           grep -qxF 'permissive = on' "${conf}" || { echo "BAD: not saved: $(cat "${conf}")" >&2; exit 1; }
+          rb permissive --deny --save >"${TMP}/out" 2>/dev/null
+          grep -qxF "egress: saved permissive = deny to ${conf}" "${TMP}/out" || { echo "BAD: $(cat "${TMP}/out")" >&2; exit 1; }
+          grep -qxF 'permissive = deny' "${conf}" || { echo "BAD: deny not saved: $(cat "${conf}")" >&2; exit 1; }
+          if grep -qxF 'permissive = on' "${conf}"; then echo "BAD: on not replaced" >&2; exit 1; fi
           rb permissive --disable --save >/dev/null 2>&1
           grep -qxF 'permissive = off' "${conf}" || { echo "BAD: disable --save: $(cat "${conf}")" >&2; exit 1; }
           rb permissive --clear --save >"${TMP}/out" 2>/dev/null

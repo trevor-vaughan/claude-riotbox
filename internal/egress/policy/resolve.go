@@ -35,7 +35,10 @@ type Resolved struct {
 	AllowPlain bool             // a file's allow_plain = on: each tunnel host is also allowed as http://host
 
 	Permissive     bool   // forward what the allowlist does not allow, logging it as would-deny
+	PermissiveDeny bool   // permissive = deny: explicit denies (Denied) still get 403
 	PermissiveFrom string // SourceSession, SourceUser, SourceSystem or SourceDefault
+
+	Denied []Entry // every removal still in force: not on Entries (exact), each once, sorted
 }
 
 // Resolve computes a session's allowlist (docs/dev/egress.md#resolution):
@@ -57,8 +60,13 @@ type Resolved struct {
 //     entry, lifts the removal). It runs last, so a live allow or deny of
 //     a host also covers its plain HTTP.
 //
-// The permissive setting layers as strict does (overlay, user, system, off);
-// it changes no entry, only whether the proxy enforces them.
+// The permissive setting (on, off or deny) layers as strict does
+// (overlay, user, system, off); it changes no entry, only whether the proxy
+// enforces them. Denied, computed whatever the setting, is every removal of
+// either file or the overlay (groups expanded) that is not on the final
+// allowlist, exact match: a removed wildcard that a narrower allow still
+// covers stays denied. A plain removal a later overlay allow lifted (step 5)
+// is not denied.
 //
 // It fails, naming the file and line, on an @ reference to no group, on a
 // group or an [inject] row or allow_plain in the overlay, on two [inject] rows for one
@@ -86,7 +94,8 @@ func Resolve(s Sources) (Resolved, error) {
 			r.Strict, r.StrictFrom = f.conf.Strict == StrictOn, f.source
 		}
 		if f.conf.Permissive != PermissiveUnset {
-			r.Permissive, r.PermissiveFrom = f.conf.Permissive == PermissiveOn, f.source
+			r.Permissive, r.PermissiveFrom = f.conf.Permissive == PermissiveOn || f.conf.Permissive == PermissiveDeny, f.source
+			r.PermissiveDeny = f.conf.Permissive == PermissiveDeny
 		}
 	}
 	for _, c := range []Conf{s.System, s.User} {
@@ -123,10 +132,14 @@ func Resolve(s Sources) (Resolved, error) {
 		}
 	}
 	r.Entries = merge(add, remove)
-	var plainRemoved []Entry
+	// denied collects the tunnel removals; the plain ones join at the end,
+	// from plainRemoved, which drops those a live allow lifted.
+	var plainRemoved, denied []Entry
 	for _, e := range remove {
 		if e.Plain {
 			plainRemoved = append(plainRemoved, e)
+		} else {
+			denied = append(denied, e)
 		}
 	}
 	for _, it := range s.Overlay.Items {
@@ -137,6 +150,11 @@ func Resolve(s Sources) (Resolved, error) {
 		if it.Remove {
 			r.Entries = merge(r.Entries, entries)
 			plainRemoved = append(plainRemoved, entries...)
+			for _, e := range entries {
+				if !e.Plain {
+					denied = append(denied, e)
+				}
+			}
 		} else {
 			r.Entries = merge(slices.Concat(r.Entries, entries), nil)
 			plainRemoved = slices.DeleteFunc(plainRemoved, func(p Entry) bool {
@@ -160,6 +178,12 @@ func Resolve(s Sources) (Resolved, error) {
 		}
 		r.Entries = merge(slices.Concat(r.Entries, derived), nil)
 	}
+	for _, e := range plainRemoved {
+		if e.Plain {
+			denied = append(denied, e)
+		}
+	}
+	r.Denied = merge(slices.DeleteFunc(denied, func(e Entry) bool { return slices.Contains(r.Entries, e) }), nil)
 	return r, nil
 }
 
@@ -199,10 +223,12 @@ func (r Resolved) StrictLabel() string {
 }
 
 // PermissiveLabel is the permissive setting as riotbox egress list shows
-// it, e.g. "on (session)" or "off (default)".
+// it, e.g. "on (session)", "deny (user conf)" or "off (default)".
 func (r Resolved) PermissiveLabel() string {
 	state := "off"
-	if r.Permissive {
+	if r.PermissiveDeny {
+		state = "deny"
+	} else if r.Permissive {
 		state = "on"
 	}
 	return state + " (" + r.PermissiveFrom + ")"
@@ -213,6 +239,9 @@ func (r Resolved) PermissiveLabel() string {
 func (r Resolved) PermissiveWarning() string {
 	if !r.Permissive {
 		return ""
+	}
+	if r.PermissiveDeny {
+		return "WARNING: egress is permissive: the proxy forwards every internet request except explicit denies, and only logs what the allowlist would deny; it does not stop exfiltration"
 	}
 	return "WARNING: egress is permissive: the proxy forwards every internet request and only logs what the allowlist would deny; it does not stop exfiltration"
 }

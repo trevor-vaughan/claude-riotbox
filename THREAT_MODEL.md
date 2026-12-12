@@ -1498,6 +1498,22 @@ egress proxy; without the flag the agent's HTTPS goes out directly.
   The access log is untrusted: `riotbox egress log` opens it without
   following links, reads at most 1 MiB per line, and prints only printable
   ASCII, at most 256 bytes per field.
+- **`permissive = deny` is a convenience, not a boundary.** With
+  `permissive = deny`, `RIOTBOX_EGRESS_PERMISSIVE=deny` or
+  `riotbox egress permissive --deny`, everything above holds, except that
+  the explicit denies still in force (a `-entry` or `-@group` removal in
+  either `egress.conf` that leaves the entry off the allowlist, and the
+  session's `riotbox egress deny`s) get `403`. Precedence is allow, then
+  explicit deny, then `would-deny`, so a deny never overrides an allow. A
+  deny matches the request's name and port, not the server: any other name
+  for the same server (a CNAME, a CDN or vanity name, a DNS-rebound name)
+  or its IP literal is forwarded as `would-deny`, as is the same name on a
+  port or scheme the removal does not cover (`-bad.example` is
+  `bad.example:443` tunnels only, not plain `http://bad.example`). The
+  spellings an upstream may still accept for a denied name, a trailing
+  dot, a port with leading zeros, and any label characters under a denied
+  wildcard, are refused. Use it to keep a known host out of a discovery
+  run, not to contain an agent: that needs the enforced allowlist.
 - **Denial text.** Every 403 the proxy sends carries a `text/plain` body and
   an `x-riotbox-egress: denied <authority>` header; a refused CONNECT's body
   names the session and the `riotbox egress allow` command, and the agent's

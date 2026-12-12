@@ -278,6 +278,27 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring OK
 
+  - name: RIOTBOX_EGRESS_PERMISSIVE=deny reaches egress-up as a deny-mode session and overrides egress.conf
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          conf="${XDG_CONFIG_HOME}/riotbox/egress.conf"
+          RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=deny egress_launch 2>"${TMP}/err"
+          grep -qF "forwards every internet request except explicit denies" "${TMP}/err" || { echo "BAD: =deny did not give deny mode: $(cat "${TMP}/err")" >&2; exit 1; }
+          printf 'permissive = on\n' >"${conf}"
+          RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=deny egress_launch 2>"${TMP}/err"
+          grep -qF "except explicit denies" "${TMP}/err" || { echo "BAD: =deny did not override the conf's on" >&2; exit 1; }
+          RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=0 egress_launch 2>"${TMP}/err"
+          if grep -qF "WARNING: egress is permissive" "${TMP}/err"; then echo "BAD: =0 did not override" >&2; exit 1; fi
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
   - name: RIOTBOX_EGRESS_PERMISSIVE=1 or 0 reaches egress-up and overrides egress.conf; unset and empty leave it to the conf
     steps:
       - type: exec
@@ -312,7 +333,7 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring OK
 
-  - name: a RIOTBOX_EGRESS_PERMISSIVE value other than 1 or 0 is refused before anything starts
+  - name: a RIOTBOX_EGRESS_PERMISSIVE value other than 1, 0 or deny is refused before anything starts
     steps:
       - type: exec
         script: |
@@ -322,14 +343,16 @@ testcases:
           egress_test_env "${TMP}"
           out="$(RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=yes egress_launch 2>&1)"; rc=$?
           [ "${rc}" -eq 1 ] || { echo "BAD: exited ${rc}" >&2; exit 1; }
-          [[ "${out}" == *"ERROR: RIOTBOX_EGRESS_PERMISSIVE must be 1 or 0, not 'yes'"* ]] || { echo "BAD: ${out}" >&2; exit 1; }
+          [[ "${out}" == *"ERROR: RIOTBOX_EGRESS_PERMISSIVE must be 1, 0 or deny, not 'yes'"* ]] || { echo "BAD: ${out}" >&2; exit 1; }
           [ ! -s "${FAKE_ENGINE_LOG}" ] || { echo "BAD: engine was called" >&2; exit 1; }
           [ ! -e "${CAPTURE}" ] || { echo "BAD: agent started" >&2; exit 1; }
+          out="$(RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=DENY egress_launch 2>&1)"; rc=$?
+          [ "${rc}" -eq 1 ] && [[ "${out}" == *"must be 1, 0 or deny, not 'DENY'"* ]] || { echo "BAD: DENY accepted (rc ${rc}): ${out}" >&2; exit 1; }
           out="$(RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=$'\e[31mx' egress_launch 2>&1)"; rc=$?
           [ "${rc}" -eq 1 ] && [[ "${out}" != *$'\e'* ]] || { echo "BAD: escape printed raw (rc ${rc})" >&2; exit 1; }
           bidi=$'\xe2\x80\xae'
           out="$(RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE="a${bidi}b" egress_launch 2>&1)"; rc=$?
-          [ "${rc}" -eq 1 ] && [[ "${out}" == *"RIOTBOX_EGRESS_PERMISSIVE must be 1 or 0"* && "${out}" != *"${bidi}"* ]] || { echo "BAD: bidi override printed raw (rc ${rc}): ${out}" >&2; exit 1; }
+          [ "${rc}" -eq 1 ] && [[ "${out}" == *"RIOTBOX_EGRESS_PERMISSIVE must be 1, 0 or deny"* && "${out}" != *"${bidi}"* ]] || { echo "BAD: bidi override printed raw (rc ${rc}): ${out}" >&2; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0

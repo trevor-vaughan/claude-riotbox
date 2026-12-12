@@ -1477,7 +1477,7 @@ Unless strict mode is on, the allowlist is the union of:
   ```ini
   strict                    # optional, before any section: only what the files list
   allow_plain = on          # optional: plain HTTP, port 80, to every allowed host
-  permissive = on           # optional: forward everything, log what would be refused (Permissive mode)
+  permissive = on           # optional: on|deny|off; on forwards everything and logs what would be refused, deny also keeps explicit denies as 403 (Permissive mode)
   [group mirrors]           # your own group: host, host:port or *.domain lines
   mirror.corp.example:8443
   [allow]                   # lines before any section are [allow] lines too
@@ -1654,6 +1654,7 @@ riotbox egress strict --enable          # only what egress.conf lists, from now 
 riotbox egress strict --disable         # off for this session, whatever egress.conf says
 riotbox egress strict --clear           # back to what egress.conf says
 riotbox egress permissive --enable      # forward everything, log what would be refused (see Permissive mode)
+riotbox egress permissive --deny        # the same, but explicit denies still get 403
 riotbox egress log                      # what the proxy allowed, refused or would refuse, by host
 riotbox egress reload                   # re-read egress.conf into every running session
 ```
@@ -1767,15 +1768,17 @@ Three ways to turn it on, the first that is set wins:
    ```bash
    RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=1 riotbox run "<task>"
    riotbox egress permissive --enable      # live: forward and log, from now on
+   riotbox egress permissive --deny        # live: the same, but explicit denies still get 403
    riotbox egress permissive --disable     # live: enforce the allowlist again
    riotbox egress permissive --clear       # back to what egress.conf says
    ```
 
-   `RIOTBOX_EGRESS_PERMISSIVE` must be unset, empty, `1` or `0`; `0`
-   enforces the allowlist whatever `egress.conf` says, and any other value
-   stops the launch. A live `--enable` lasts until the session ends; the
+   `RIOTBOX_EGRESS_PERMISSIVE` must be unset, empty, `1`, `0` or `deny`;
+   `0` enforces the allowlist whatever `egress.conf` says, `deny` is
+   [deny mode](#keeping-explicit-denies-permissive--deny), and any other
+   value stops the launch. A live `--enable` lasts until the session ends; the
    next launch does not inherit it.
-2. `permissive = on` or `permissive = off` before the first section of your
+2. `permissive = on`, `permissive = deny` or `permissive = off` before the first section of your
    `egress.conf` (or of the session's own, `RIOTBOX_EGRESS_CONF`). There is
    no bare `permissive`. `riotbox egress permissive --save` writes it there,
    and `--clear --save` removes it.
@@ -1789,6 +1792,9 @@ is left permissive (at launch, and after `permissive`, `strict` or
 ```text
 WARNING: egress is permissive: the proxy forwards every internet request and only logs what the allowlist would deny; it does not stop exfiltration
 ```
+
+In deny mode it reads `forwards every internet request except explicit
+denies, and only logs…`.
 
 Permissive and strict mode are independent: with both on, `would-deny`
 shows what strict mode would block. A provider host the allowlist does not
@@ -1827,6 +1833,44 @@ egress: 3 request(s) would have been denied; see riotbox egress log --session ri
 Turn what you see into `egress.conf` lines (or `riotbox egress allow
 --save`), then run the task again without permissive mode. Check each host
 before you allow it: the agent chose it.
+
+#### Keeping explicit denies: permissive = deny
+
+`deny` is permissive mode that still refuses what you explicitly denied:
+a removal (`-entry`, `-@group`) in either `egress.conf` that leaves the
+entry off the allowlist, and every `riotbox egress deny` of the session.
+There is no new syntax. Each request gets the first of:
+
+1. the allowlist allows it: forwarded, `allow`;
+2. an explicit deny covers it: refused with `403`, `deny`;
+3. anything else: forwarded, `would-deny`.
+
+So an allow always beats a deny (a live `riotbox egress allow` of a denied
+host lets it through), and a deny beats the forwarding. For example, to
+learn what a task needs while keeping one host out:
+
+```ini
+permissive = deny
+-www.wikipedia.org
+```
+
+or, for one launch, `-www.wikipedia.org` in `egress.conf` and
+`RIOTBOX_EGRESS=1 RIOTBOX_EGRESS_PERMISSIVE=deny riotbox run "<task>"`.
+`riotbox egress list` shows `permissive: deny (<source>)`.
+
+A deny matches an entry as the allowlist does, so `-bad.example` refuses
+only HTTPS tunnels to `bad.example:443`: plain `http://bad.example` and
+`bad.example:8443` are still forwarded, as `would-deny`, unless you remove
+them too (`-http://bad.example`, `-bad.example:8443`, or
+`-bad.example:*` for tunnels on every port). Other spellings of a denied entry
+that an upstream may still accept are refused too: a trailing dot
+(`bad.example.:443`), a port with leading zeros (`bad.example:0443`), and,
+under a denied `*.domain`, labels with any characters (`a_b.domain`).
+
+> **Deny mode is a convenience, not a boundary.** It matches names, not
+> servers: another name for the same server (a CNAME, a CDN name) or its
+> IP address is forwarded like any other unlisted host. To keep the agent
+> away from a server, enforce the allowlist.
 
 ### API keys
 

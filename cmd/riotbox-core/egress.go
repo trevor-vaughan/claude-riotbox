@@ -63,8 +63,10 @@ func egressUp(a parsedArgs, stdout, stderr io.Writer) int {
 		permissive = policy.PermissiveOn
 	case v == "off":
 		permissive = policy.PermissiveOff
+	case v == "deny":
+		permissive = policy.PermissiveDeny
 	default:
-		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-up: --permissive must be on or off, not %s\n", display.Quote(v))
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-up: --permissive must be on, off or deny, not %s\n", display.Quote(v))
 		return badUsage(stderr)
 	}
 	dir, err := state.Open(a.opts["--state-root"], a.args[0])
@@ -203,8 +205,11 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 		if err != nil {
 			return egressFailed(stderr, err)
 		}
-		if !knownLabel(strict, func(on bool, from string) string {
-			return policy.Resolved{Strict: on, StrictFrom: from}.StrictLabel()
+		if !knownLabel(strict, func(from string) []string {
+			return []string{
+				policy.Resolved{Strict: true, StrictFrom: from}.StrictLabel(),
+				policy.Resolved{StrictFrom: from}.StrictLabel(),
+			}
 		}) {
 			strict = "unknown"
 		}
@@ -212,8 +217,12 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 		if err != nil {
 			return egressFailed(stderr, err)
 		}
-		if !knownLabel(permissive, func(on bool, from string) string {
-			return policy.Resolved{Permissive: on, PermissiveFrom: from}.PermissiveLabel()
+		if !knownLabel(permissive, func(from string) []string {
+			return []string{
+				policy.Resolved{Permissive: true, PermissiveFrom: from}.PermissiveLabel(),
+				policy.Resolved{PermissiveFrom: from}.PermissiveLabel(),
+				policy.Resolved{Permissive: true, PermissiveDeny: true, PermissiveFrom: from}.PermissiveLabel(),
+			}
 		}) {
 			permissive = "unknown"
 		}
@@ -267,17 +276,15 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 	return written(err, stderr)
 }
 
-// knownLabel reports whether label is one that labelOf(on, from) writes for
-// some setting and source. applied-strict and applied-permissive sit in a
+// knownLabel reports whether label is one that labelsOf(from) lists for
+// some source: every label the setting can have there. applied-strict and applied-permissive sit in a
 // state dir another process can write, so anything else (empty for an
 // older session, garbage, terminal escapes) is shown as unknown rather than
 // printed.
-func knownLabel(label string, labelOf func(on bool, from string) string) bool {
+func knownLabel(label string, labelsOf func(from string) []string) bool {
 	for _, from := range []string{policy.SourceSession, policy.SourceUser, policy.SourceSystem, policy.SourceDefault} {
-		for _, on := range []bool{true, false} {
-			if label == labelOf(on, from) {
-				return true
-			}
+		if slices.Contains(labelsOf(from), label) {
+			return true
 		}
 	}
 	return false
@@ -685,7 +692,7 @@ func egressStrict(a parsedArgs, stdout, stderr io.Writer) int {
 	return written(err, stderr)
 }
 
-// egressPermissive sets ("on", "off") or clears ("clear") the permissive
+// egressPermissive sets ("on", "off", "deny") or clears ("clear") the permissive
 // setting of a running session's overlay, live; with --save-to it also
 // sets or removes the setting in that conf file. It warns whenever the
 // session is left permissive. Only rds.json changes, so open tunnels stay
@@ -705,10 +712,12 @@ func egressPermissive(a parsedArgs, stdout, stderr io.Writer) int {
 		setting = policy.PermissiveOn
 	case "off":
 		setting = policy.PermissiveOff
+	case "deny":
+		setting = policy.PermissiveDeny
 	case "clear":
 		setting = policy.PermissiveUnset
 	default:
-		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-permissive: %s is not on, off or clear\n", display.Quote(a.args[0]))
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-permissive: %s is not on, off, deny or clear\n", display.Quote(a.args[0]))
 		return badUsage(stderr)
 	}
 	m := pod.NewManager(a.opts["--engine"], stderr)

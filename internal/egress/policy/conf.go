@@ -106,6 +106,7 @@ const (
 	PermissiveUnset PermissiveSetting = iota // the file does not set permissive
 	PermissiveOn
 	PermissiveOff
+	PermissiveDeny // permissive, but explicit denies still get 403
 )
 
 // String is the setting as a conf file spells it; empty for PermissiveUnset.
@@ -115,6 +116,8 @@ func (s PermissiveSetting) String() string {
 		return "permissive = on"
 	case PermissiveOff:
 		return "permissive = off"
+	case PermissiveDeny:
+		return "permissive = deny"
 	default:
 		return ""
 	}
@@ -254,7 +257,11 @@ func (p *confParser) setting(n int, key, value string) error {
 	if p.section != sectionPreamble {
 		return p.errorf(n, "the %s setting must come before the first [section]", key)
 	}
-	if value != "on" && value != "off" {
+	if key == "permissive" {
+		if value != "on" && value != "off" && value != "deny" {
+			return p.errorf(n, "permissive must be on, off or deny, not %q", value)
+		}
+	} else if value != "on" && value != "off" {
 		return p.errorf(n, "%s must be on or off, not %q", key, value)
 	}
 	on := value == "on"
@@ -268,6 +275,9 @@ func (p *confParser) setting(n int, key, value string) error {
 		p.c.Permissive, p.c.PermissiveLine = PermissiveOff, n
 		if on {
 			p.c.Permissive = PermissiveOn
+		}
+		if value == "deny" {
+			p.c.Permissive = PermissiveDeny
 		}
 	default:
 		p.c.Strict, p.c.StrictLine = StrictOff, n

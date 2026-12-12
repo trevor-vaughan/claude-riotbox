@@ -371,6 +371,52 @@ var _ = Describe("Dir", func() {
 			Expect(string(rds)).To(ContainSubstring(`"name": "would-deny"`))
 		})
 
+		It("renders a 403 for each explicit deny only in permissive = deny", func() {
+			badRE := `bad\\.example\\.?:0*443`
+			r := policy.Resolved{Permissive: true, Denied: []policy.Entry{{Host: "bad.example", Port: 443}}, PermissiveFrom: policy.SourceSession, StrictFrom: policy.SourceDefault}
+			Expect(d.WriteConfig(r)).To(Succeed())
+			rds, err := os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).NotTo(ContainSubstring(badRE), "permissive = on forwards an explicit deny as would-deny")
+			r.PermissiveDeny = true
+			Expect(d.WriteConfig(r)).To(Succeed())
+			rds, err = os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).To(ContainSubstring(badRE))
+
+			Expect(os.WriteFile(d.SessionConf(), []byte("permissive = on\n-bad.example\n"), 0o600)).To(Succeed())
+			_, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
+			Expect(err).NotTo(HaveOccurred())
+			rds, err = os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).NotTo(ContainSubstring(badRE))
+			Expect(os.WriteFile(d.SessionConf(), []byte("permissive = deny\n-bad.example\n"), 0o600)).To(Succeed())
+			_, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
+			Expect(err).NotTo(HaveOccurred())
+			rds, err = os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).To(ContainSubstring(badRE))
+		})
+
+		It("refuses to write or reload a deny list over the deny-route cap", func() {
+			var denied []policy.Entry
+			for i := 0; i <= envoyconfig.MaxDenyRoutes; i++ {
+				denied = append(denied, policy.Entry{Host: fmt.Sprintf("d%d.example", i), Port: 443})
+			}
+			r := policy.Resolved{Permissive: true, PermissiveDeny: true, Denied: denied, PermissiveFrom: policy.SourceSession, StrictFrom: policy.SourceDefault}
+			Expect(d.WriteConfig(r)).To(MatchError(ContainSubstring("deny routes")))
+			r.PermissiveDeny = false
+			Expect(d.WriteConfig(r)).To(Succeed(), "permissive = on renders no deny routes")
+			var conf strings.Builder
+			conf.WriteString("permissive = deny\n")
+			for _, e := range denied {
+				conf.WriteString("-" + e.Host + "\n")
+			}
+			Expect(os.WriteFile(d.SessionConf(), []byte(conf.String()), 0o600)).To(Succeed())
+			_, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
+			Expect(err).To(MatchError(ContainSubstring("deny routes")))
+		})
+
 		It("writes the four Envoy files, 0600, and records what was applied", func() {
 			r := policy.Resolved{Entries: []policy.Entry{{Host: "a.example", Port: 443}}, Strict: true, StrictFrom: policy.SourceUser}
 			Expect(d.WriteConfig(r)).To(Succeed())

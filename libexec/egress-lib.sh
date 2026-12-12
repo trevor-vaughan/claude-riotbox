@@ -59,9 +59,10 @@
 #                 passed as --os-dir), RIOTBOX_EGRESS_CONF (optional; sent as
 #                 --own-conf, so the session uses that file in place of
 #                 EGRESS_USER_CONF), RIOTBOX_EGRESS_PERMISSIVE (optional;
-#                 1 or 0 is sent as --permissive on|off), RIOTBOX_CORE and
-#                 riotbox_core_require (scripts/lib/riotbox-core.sh), and
-#                 agent_call (agents/registry.sh).
+#                 1, 0 or deny is sent as --permissive on|off|deny),
+#                 RIOTBOX_CORE and riotbox_core_require
+#                 (scripts/lib/riotbox-core.sh), and agent_call
+#                 (agents/registry.sh).
 # ─────────────────────────────────────────────────────────────────────────────
 
 # shellcheck source=../scripts/lib/bind-mounts.sh disable=SC1091
@@ -408,8 +409,8 @@ egress_gate() {
 		why="RIOTBOX_EGRESS=1 and RIOTBOX_SOCKET=1 are mutually exclusive: with the host's podman socket the agent can start a container that bypasses the proxy."
 	elif [[ "${RIOTBOX_NETWORK:-}" = "none" ]]; then
 		why="RIOTBOX_EGRESS=1 and RIOTBOX_NETWORK=none are mutually exclusive: pick no network, or network through the proxy."
-	elif [[ -n "${RIOTBOX_EGRESS_PERMISSIVE:-}" && "${RIOTBOX_EGRESS_PERMISSIVE}" != 1 && "${RIOTBOX_EGRESS_PERMISSIVE}" != 0 ]]; then
-		why="RIOTBOX_EGRESS_PERMISSIVE must be 1 or 0, not '$(LC_ALL=C printf '%q' "${RIOTBOX_EGRESS_PERMISSIVE}")'."
+	elif [[ -n "${RIOTBOX_EGRESS_PERMISSIVE:-}" && "${RIOTBOX_EGRESS_PERMISSIVE}" != 1 && "${RIOTBOX_EGRESS_PERMISSIVE}" != 0 && "${RIOTBOX_EGRESS_PERMISSIVE}" != deny ]]; then
+		why="RIOTBOX_EGRESS_PERMISSIVE must be 1, 0 or deny, not '$(LC_ALL=C printf '%q' "${RIOTBOX_EGRESS_PERMISSIVE}")'."
 	else
 		why="$(_egress_args_why RIOTBOX_EXTRA_ARGS "${RIOTBOX_EXTRA_ARGS:-}")"
 	fi
@@ -480,6 +481,7 @@ egress_start() {
 	case "${RIOTBOX_EGRESS_PERMISSIVE:-}" in
 	1) permissive=(--permissive on) ;;
 	0) permissive=(--permissive off) ;;
+	deny) permissive=(--permissive deny) ;;
 	esac
 	out="$({
 		printf '%s\n' "${hosts}"

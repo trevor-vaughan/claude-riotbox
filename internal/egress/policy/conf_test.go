@@ -121,8 +121,19 @@ var _ = Describe("ParseFile", func() {
 		Entry("unset", "a.example\n", policy.PermissiveUnset, 0),
 		Entry("on", "permissive = on\n", policy.PermissiveOn, 1),
 		Entry("off, without spaces", "permissive=off\n", policy.PermissiveOff, 1),
+		Entry("deny", "permissive = deny\n", policy.PermissiveDeny, 1),
 		Entry("beside strict and allow_plain", "strict\nallow_plain = on\npermissive = on\n", policy.PermissiveOn, 3),
 		Entry("twice: the last one counts", "permissive = on\npermissive = off\n", policy.PermissiveOff, 2),
+	)
+
+	DescribeTable("spells the permissive setting as a conf file does",
+		func(s policy.PermissiveSetting, want string) {
+			Expect(s.String()).To(Equal(want))
+		},
+		Entry("unset", policy.PermissiveUnset, ""),
+		Entry("on", policy.PermissiveOn, "permissive = on"),
+		Entry("off", policy.PermissiveOff, "permissive = off"),
+		Entry("deny", policy.PermissiveDeny, "permissive = deny"),
 	)
 
 	DescribeTable("reads the allow_plain setting",
@@ -188,7 +199,10 @@ var _ = Describe("ParseFile", func() {
 		Entry("an allow_plain value that is not on or off", "allow_plain = yes\n", `x:1: allow_plain must be on or off, not "yes"`),
 		Entry("allow_plain as a bare word", "allow_plain\n", `x:1: invalid egress entry "allow_plain"`),
 		Entry("allow_plain in an allow section", "[allow]\nallow_plain = on\n", "x:2: the allow_plain setting must come before the first [section]"),
-		Entry("a permissive value that is not on or off", "permissive = yes\n", `x:1: permissive must be on or off, not "yes"`),
+		Entry("a permissive value that is not on, off or deny", "permissive = maybe\n", `x:1: permissive must be on, off or deny, not "maybe"`),
+		Entry("an uppercase permissive deny", "permissive = DENY\n", `x:1: permissive must be on, off or deny, not "DENY"`),
+		Entry("strict = deny", "strict = deny\n", `x:1: strict must be on or off, not "deny"`),
+		Entry("allow_plain = deny", "allow_plain = deny\n", `x:1: allow_plain must be on or off, not "deny"`),
 		Entry("permissive as a bare word", "permissive\n", `x:1: invalid egress entry "permissive"`),
 		Entry("permissive in an allow section", "[allow]\npermissive = on\n", "x:2: the permissive setting must come before the first [section]"),
 		Entry("an invalid entry", "a.example\n10.0.0.1\n", `x:2: invalid egress entry "10.0.0.1": `),

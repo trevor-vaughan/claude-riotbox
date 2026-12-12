@@ -12,7 +12,7 @@ usage: riotbox egress list
        riotbox egress allow [--session NAME] [--save] <entry | @group>
        riotbox egress deny  [--session NAME] [--save] <entry | @group>
        riotbox egress strict --enable|--disable|--clear [--session NAME] [--save]
-       riotbox egress permissive --enable|--disable|--clear [--session NAME] [--save]
+       riotbox egress permissive --enable|--deny|--disable|--clear [--session NAME] [--save]
        riotbox egress log [--session NAME] [--would-deny] [--follow]
        riotbox egress reload [--session NAME]
 
@@ -42,6 +42,9 @@ omitted), or http://host[:PORT] or http://*.domain[:PORT] for plain HTTP
                         would deny as would-deny (see `log`); it does
                         not stop exfiltration. Host loopback stays
                         enforced
+             --deny     forward everything except what egress.conf
+                        or `riotbox egress deny` denies; those
+                        still get 403
              --disable  enforce the allowlist again for new
                         connections (open tunnels stay open)
              --clear    drop the session's choice; egress.conf decides
@@ -61,7 +64,7 @@ omitted), or http://host[:PORT] or http://*.domain[:PORT] for plain HTTP
                   in the session's own (RIOTBOX_EGRESS_CONF) if it has one
                   so later sessions get it: the entry or @group as a
                   line, or strict/permissive as `strict = on|off` /
-                  `permissive = on|off` (--clear removes it)
+                  `permissive = on|off|deny` (--clear removes it)
 
 See README "Egress proxy".
 EOF
@@ -116,14 +119,19 @@ while [[ $# -gt 0 ]]; do
 		follow=1
 		shift
 		;;
-	--enable | --disable | --clear)
+	--enable | --deny | --disable | --clear)
 		if [[ -n "${mode}" ]]; then
-			echo "ERROR: give only one of --enable, --disable and --clear" >&2
+			if [[ "${sub}" = permissive ]]; then
+				echo "ERROR: give only one of --enable, --deny, --disable and --clear" >&2
+			else
+				echo "ERROR: give only one of --enable, --disable and --clear" >&2
+			fi
 			usage >&2
 			exit 2
 		fi
 		case "$1" in
 		--enable) mode=on ;;
+		--deny) mode=deny ;;
 		--disable) mode=off ;;
 		*) mode=clear ;;
 		esac
@@ -148,7 +156,11 @@ if [[ "${session_given}" = 1 && -z "${session}" ]]; then
 	exit 2
 fi
 if [[ ("${sub}" = strict || "${sub}" = permissive) && -z "${mode}" ]]; then
-	echo "ERROR: ${sub} needs one of --enable, --disable and --clear" >&2
+	if [[ "${sub}" = permissive ]]; then
+		echo "ERROR: permissive needs one of --enable, --deny, --disable and --clear" >&2
+	else
+		echo "ERROR: strict needs one of --enable, --disable and --clear" >&2
+	fi
 	usage >&2
 	exit 2
 fi
@@ -157,7 +169,8 @@ log_flags=$((would_deny + follow))
 case "${sub}" in
 list | groups) [[ $# -eq 0 && "${session_given}" = 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
 reload) [[ $# -eq 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
-strict | permissive) [[ $# -eq 0 && "${log_flags}" = 0 ]] ;;
+strict) [[ $# -eq 0 && "${log_flags}" = 0 && "${mode}" != deny ]] ;;
+permissive) [[ $# -eq 0 && "${log_flags}" = 0 ]] ;;
 log) [[ $# -eq 0 && "${save}" = 0 && -z "${mode}" ]] ;;
 *) [[ $# -eq 1 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
 esac || {

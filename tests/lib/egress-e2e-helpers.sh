@@ -108,7 +108,7 @@ e2e_core() {
 
 # e2e_up <name> <owner-pid> [host...]
 #   Start session <name>'s proxy, allowing the hosts as the agent's, with
-#   --permissive "${E2E_PERMISSIVE}" when that is set (on or off).
+#   --permissive "${E2E_PERMISSIVE}" when that is set (on, off or deny).
 #   Sets E2E_FLAGS to the agent's engine flags.
 e2e_up() {
 	local name="$1" owner="$2" out

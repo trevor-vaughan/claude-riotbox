@@ -654,13 +654,17 @@ func (d Dir) WriteConfig(r policy.Resolved) error {
 	if err != nil {
 		return err
 	}
-	if err := envoyconfig.Check(r.Entries, intercepts); err != nil {
+	p := envoyconfig.Permissiveness{On: r.Permissive}
+	if r.PermissiveDeny {
+		p.Denied = r.Denied
+	}
+	if err := envoyconfig.Check(r.Entries, intercepts, p); err != nil {
 		return err
 	}
 	if err := WriteAtomic(d.HostlinkPorts(), hostlink.RenderPorts(r.Entries)); err != nil {
 		return err
 	}
-	files := envoyconfig.Render(d.name, r.Entries, intercepts, r.Permissive)
+	files := envoyconfig.Render(d.name, r.Entries, intercepts, p)
 	for _, f := range []struct {
 		name string
 		data []byte
@@ -690,7 +694,11 @@ func (d Dir) Reload(systemConf, userConf string) (policy.Resolved, error) {
 	if err != nil {
 		return policy.Resolved{}, err
 	}
-	if err := envoyconfig.Check(r.Entries, intercepts); err != nil {
+	p := envoyconfig.Permissiveness{On: r.Permissive}
+	if r.PermissiveDeny {
+		p.Denied = r.Denied
+	}
+	if err := envoyconfig.Check(r.Entries, intercepts, p); err != nil {
 		return policy.Resolved{}, err
 	}
 	// The ports file goes first: an allow then opens the relay before
@@ -708,7 +716,7 @@ func (d Dir) Reload(systemConf, userConf string) (policy.Resolved, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return policy.Resolved{}, err
 	}
-	if err := WriteAtomic(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile), envoyconfig.RenderRDS(r.Entries, intercepts, r.Permissive)); err != nil {
+	if err := WriteAtomic(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile), envoyconfig.RenderRDS(r.Entries, intercepts, p)); err != nil {
 		return policy.Resolved{}, err
 	}
 	if err := d.recordApplied(r); err != nil {

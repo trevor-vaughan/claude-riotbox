@@ -229,6 +229,38 @@ minutes would cut a quiet model stream).
      unchanged. `Check` takes no mode and counts the same in both: with no
      entry for the name, permissive adds only the bare name and
      `host.containers.internal:*`, which are not single-port domains.
+   - **`permissive = deny`** (`Permissiveness{On: true, Denied: r.Denied}`;
+     the zero value enforces, `Denied` is ignored without `On`) renders as
+     permissive does, plus, in front of every `would-deny` route (each
+     refusal site of `routeConfig`), one `403` route named `deny` per
+     denied entry of the site's kind (`denyRoutes`): CONNECT for a tunnel
+     entry, anything else for an `http://` one, matching the
+     `:authority` by regex. A request reaches a refusal site only when no
+     allow route of its virtual host matched, so a deny never overrides an
+     allow: the precedence is allow, then explicit deny, then
+     `would-deny`. Denies are deliberately **not** domains: Envoy ranks
+     `*.x:443` above `api.x:*`, so a denied `*.x` as a domain would take
+     requests from an allowed `api.x:*`. Host-loopback entries get no deny
+     route (its own vhosts always enforce it), and `lds.json` is
+     unchanged, so switching to or from deny mode is an RDS reload.
+   - The deny regexes are looser than the allow side's, on purpose:
+     `(?i)^HOST\.?:0*PORTS$`, with a wildcard's labels `[^.:/]+` rather
+     than `[a-z0-9-]+`. They catch a trailing dot, leading-zero ports and
+     odd label characters, spellings an upstream resolver may still
+     reach but no allow route accepts; being after every allow, the
+     looseness can only refuse what would have been `would-deny`. One port
+     is `:P`, every port `:` + `portRE`, and a plain entry whose ports
+     include 80 also matches the bare host. A range is split into chunks
+     of at most `denyRangeChunk` (200) ports, one route per chunk,
+     `:0*(?:P1|P2|…)`, because RE2's program size limit refuses a
+     1024-port alternation (verified on Envoy 1.40.1, 2026-12-12: one
+     route of 64512-65535 under a wildcard is refused at validate time,
+     while its 200-port chunks, the longest regexes a deny route gets,
+     validate; the envoy validate spec renders exactly those chunks).
+   - `Check` also caps the deny routes at `envoyconfig.MaxDenyRoutes`
+     (4096): each denied entry's routes are repeated at every refusal site
+     of its kind, so the count is routes per entry times sites, and the
+     error says so.
 6. **Logs are untrusted.** The proxy can write anything into `log/`. The host
    opens those files refusing links and non-regular files (`openUntrusted`),
    and reads at most 1 MiB per line or tail (`state.CountDenied`,
@@ -330,7 +362,7 @@ bind mount.
 skipped, a trailing CR is ignored. A preamble, then sections:
 
 - **Preamble**: the setting `strict`, `strict = on` or `strict = off`, the
-  settings `allow_plain = on|off` and `permissive = on|off` (no bare form), each
+  settings `allow_plain = on|off` and `permissive = on|off|deny` (no bare form), each
   with blanks around `=` optional and values lowercase, and `[allow]` lines. A
   file with no sections, as every `egress.conf` was before sections
   existed, is all preamble, so it parses unchanged.
@@ -361,7 +393,7 @@ any other scheme.
 
 Every error is `file:line: reason`: an unknown section; an unknown setting
 or a `strict` value other than `on`/`off`; an `allow_plain` value other
-than `on`/`off`, likewise for `permissive`; a setting after the first
+than `on`/`off`; a `permissive` value other than `on`/`off`/`deny`; a setting after the first
 section; an empty group; a group defined twice in one file; `-` or `@` in a
 group; `[group agent]`; an invalid entry or group name. An `@name` that no
 group defines is caught by resolution, which knows every file's groups.
@@ -410,6 +442,19 @@ setting too (`Dir.OSGroups`).
    plain entry (a later overlay allow of the host, or of that plain entry,
    lifts an earlier removal). It runs last, so a live allow or deny of a host
    also covers its plain HTTP.
+
+**`Resolved.Denied`** is what `permissive = deny` still refuses: every
+removal of either file or the overlay (groups expanded; a tunnel removal
+and a plain `-http://` one alike) that is not on the final allowlist,
+exact match, each once, sorted. A removed wildcard that a narrower allow
+still covers stays denied (the allow wins anyway, see the rendering). A
+plain removal that a later overlay allow lifted (step 5) is not denied.
+An overlay `deny host` denies only the tunnel `host:443`, although step 5
+also drops its derived `http://host`: that plain entry was never
+removed, so in deny mode it is `would-deny`. It is computed whatever the
+setting; `Resolved.PermissiveDeny` (true only in deny mode, when
+`Permissive` is true too, so every "is it permissive" check holds)
+decides whether the renderer uses it.
 
 `[inject]` rows (`fileRows`): the user file's row replaces the system
 file's with the same variable. Each surviving row adds `host:443` to the
@@ -599,7 +644,7 @@ failure is a warning and returns 1; the session still starts and the 403
 still explains itself.
 
 In permissive mode the agent sees no 403 for internet hosts, only for host
-loopback, and neither the prompt nor any 403 text tells it the session is
+loopback (and, with `permissive = deny`, for the explicit denies), and neither the prompt nor any 403 text tells it the session is
 permissive: it behaves as it would under enforcement.
 
 ## Credential injection
@@ -742,8 +787,8 @@ outside the CA's list. `ANTHROPIC_AUTH_TOKEN` is not a row: see
   every forwarded variable unset (`env -u`) but `XDG_RUNTIME_DIR` and
   `HOME`, which it needs, since it runs before the placeholders replace the
   keys, sets
-  the EXIT trap, then `egress-up` (with `--permissive on|off` for
-  `RIOTBOX_EGRESS_PERMISSIVE=1|0`; `egress_gate` refuses any other
+  the EXIT trap, then `egress-up` (with `--permissive on|off|deny` for
+  `RIOTBOX_EGRESS_PERMISSIVE=1|0|deny`; `egress_gate` refuses any other
   non-empty value before any side effect): create the state dir, save `agent.conf`
   and `projects.json` (from `PROJECT_DIRS`, one `--project` each), write the
   injection (see [Credential injection](#credential-injection); a failure
@@ -809,10 +854,10 @@ the gate refuses.
 | Ginkgo | `internal/egress/state/os_test.go`, `internal/egress/policy/os_test.go` | loading OS plugins, their refusals, `os.conf`, their place in the group table |
 | Venom | `tests/egress-manifests.venom.yml` | every registered agent declares well-formed `egress_hosts` |
 | Venom | `tests/egress-prompt.venom.yml` | the prompt section: both forms, append once, strip, CRLF, unmatched markers, links, FIFOs, failures, each agent's `container_setup` |
-| Ginkgo (`e2e` label) and Venom, real podman | `task test:egress-e2e`; a step of CI's `test` job on the host runner | the boundary, live reload with an open tunnel, teardown, sweep, strict mode and a live `allow @pypi`, permissive mode (an unlisted host forwarded and logged `would-deny`, an allowed one `allow`, a live `--disable` refusing with 403 while an open tunnel stays up, an unlisted host-loopback port still refused), both 403 texts, `RIOTBOX_EGRESS_SESSION` in the agent, `envoy --mode validate` on a static rendering (and on a permissive one with every kind of virtual host), each distro's package manager through its own group (and not without it) |
+| Ginkgo (`e2e` label) and Venom, real podman | `task test:egress-e2e`; a step of CI's `test` job on the host runner | the boundary, live reload with an open tunnel, teardown, sweep, strict mode and a live `allow @pypi`, permissive mode (an unlisted host forwarded and logged `would-deny`, an allowed one `allow`, a live `--disable` refusing with 403 while an open tunnel stays up, an unlisted host-loopback port still refused), `permissive = deny` (a `-host` in the user conf refused with a CONNECT 403 logged `deny`, an unlisted host `would-deny`, an allowed one `allow`, a live allow of the denied host `allow`), both 403 texts, `RIOTBOX_EGRESS_SESSION` in the agent, `envoy --mode validate` on a static rendering (and on a permissive one with every kind of virtual host, and a deny one adding every kind of denied entry with full 200-port chunks), each distro's package manager through its own group (and not without it) |
 | Ginkgo | `internal/egress/inject`, `internal/egress/state/injection_test.go`, `internal/egress/state/runtime_test.go`, `internal/egress/envoyconfig/intercept_test.go` | the provider table (against the agents' `env_vars`), stdin framing, the decision and notice, the CA's constraints and validity, the runtime dir's resolution (each fallback, owner, mode, tmpfs, failure), the secrets layout on it and that the CA key is written nowhere, the interception's JSON shape and that no config file or access log holds a key |
-| Ginkgo | `internal/egress/envoyconfig/permissive_test.go`, `internal/egress/state/accesslog_test.go`, `cmd/riotbox-core/egresslog_test.go`, `internal/egress/policy`, `internal/egress/pod/pod_test.go` | permissive: the setting's grammar and precedence, every route named, each internet refusal forwarded as `would-deny` with its match kept, host loopback refused with or without an entry, `lds.json` independent of the mode; the access-log reader on well-formed and hostile logs (grouping, order, filter, ASCII, field and line caps, links, truncation under `--follow`); `Up` setting and clearing the overlay line; teardown's would-deny count |
-| Venom, fake engine | `tests/egress-cli.venom.yml`, `tests/egress-launch.venom.yml` (permissive cases) | `riotbox egress permissive` live and with `--save`, `riotbox egress log` (summary, `--would-deny`, a stopped session), `RIOTBOX_EGRESS_PERMISSIVE` reaching `egress-up` and a bad value refused before anything starts |
+| Ginkgo | `internal/egress/envoyconfig/permissive_test.go`, `internal/egress/state/accesslog_test.go`, `cmd/riotbox-core/egresslog_test.go`, `internal/egress/policy`, `internal/egress/pod/pod_test.go` | permissive: the setting's grammar and precedence, every route named, each internet refusal forwarded as `would-deny` with its match kept, host loopback refused with or without an entry, `lds.json` independent of the mode; `Resolved.Denied` across orderings, each deny route ahead of every `would-deny` route and never overriding an allow (`-*.x` against `api.x:*` and an exact allow), exact, wildcard, chunked range, `*` and plain denies and their other spellings, `Check`'s `MaxDenyRoutes` cap; the access-log reader on well-formed and hostile logs (grouping, order, filter, ASCII, field and line caps, links, truncation under `--follow`); `Up` setting and clearing the overlay line; teardown's would-deny count |
+| Venom, fake engine | `tests/egress-cli.venom.yml`, `tests/egress-launch.venom.yml` (permissive cases) | `riotbox egress permissive` live and with `--save`, `riotbox egress log` (summary, `--would-deny`, a stopped session), `RIOTBOX_EGRESS_PERMISSIVE` (`1`, `0`, `deny`) reaching `egress-up` and a bad value refused before anything starts |
 | Ginkgo, fake engine | `internal/egress/pod`, `cmd/riotbox-core/egress_test.go` | `Up` refusing keys without a runtime dir before creating anything, `egress-up` failing so with the actionable message and starting without keys, the secrets mount from the runtime dir, `Down` and the sweep cleaning runtime and legacy secrets, the proxy's `--ulimit core=0` |
 | Venom, fake engine | `tests/egress-launch.venom.yml` (injection cases) | the key is in no engine argv, environment (the sweep's included) or the agent's env; the placeholder is, and equals `EGRESS_PLACEHOLDER`; the pass-through notice; no key → nothing intercepted and no runtime dir needed; the `RIOTBOX_EXTRA_ARGS` env and `--pid` refusals; the runtime secrets dir refused as a mount |
 | Venom | `tests/egress-trust.venom.yml` | the combined bundle, its failures, and that the entrypoint applies it before the agents |

@@ -147,17 +147,22 @@ var _ = Describe("Resolve", func() {
 	)
 
 	DescribeTable("layers permissive: the overlay, else the user file, else the system file, else off",
-		func(system, user, overlay string, want bool, label string) {
+		func(system, user, overlay string, want, deny bool, label string) {
 			r, err := policy.Resolve(policy.Sources{System: conf("system", system), User: conf("user", user), Overlay: conf("session", overlay)})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(r.Permissive).To(Equal(want))
+			Expect(r.PermissiveDeny).To(Equal(deny))
 			Expect(r.PermissiveLabel()).To(Equal(label))
 		},
-		Entry("default", "", "", "", false, "off (default)"),
-		Entry("system on", "permissive = on\n", "", "", true, "on (system conf)"),
-		Entry("user off over system on", "permissive = on\n", "permissive = off\n", "", false, "off (user conf)"),
-		Entry("session on over user off", "", "permissive = off\n", "permissive = on\n", true, "on (session)"),
-		Entry("session off over system on", "permissive = on\n", "", "permissive = off\n", false, "off (session)"),
+		Entry("default", "", "", "", false, false, "off (default)"),
+		Entry("system on", "permissive = on\n", "", "", true, false, "on (system conf)"),
+		Entry("user off over system on", "permissive = on\n", "permissive = off\n", "", false, false, "off (user conf)"),
+		Entry("session on over user off", "", "permissive = off\n", "permissive = on\n", true, false, "on (session)"),
+		Entry("session off over system on", "permissive = on\n", "", "permissive = off\n", false, false, "off (session)"),
+		Entry("user deny over system on", "permissive = on\n", "permissive = deny\n", "", true, true, "deny (user conf)"),
+		Entry("session on over user deny", "", "permissive = deny\n", "permissive = on\n", true, false, "on (session)"),
+		Entry("session off over user deny", "", "permissive = deny\n", "permissive = off\n", false, false, "off (session)"),
+		Entry("session deny over user off", "", "permissive = off\n", "permissive = deny\n", true, true, "deny (session)"),
 	)
 
 	It("keeps permissive and strict independent", func() {
@@ -173,6 +178,44 @@ var _ = Describe("Resolve", func() {
 		Expect(policy.Resolved{Permissive: true}.PermissiveWarning()).To(Equal(
 			"WARNING: egress is permissive: the proxy forwards every internet request and only logs what the allowlist would deny; it does not stop exfiltration"))
 	})
+
+	It("warns in deny mode that explicit denies still hold", func() {
+		Expect(policy.Resolved{Permissive: true, PermissiveDeny: true}.PermissiveWarning()).To(Equal(
+			"WARNING: egress is permissive: the proxy forwards every internet request except explicit denies, and only logs what the allowlist would deny; it does not stop exfiltration"))
+	})
+
+	DescribeTable("lists in Denied every removal still in force, whatever the permissive mode",
+		func(system, user, overlay string, want []policy.Entry) {
+			r, err := policy.Resolve(policy.Sources{System: conf("system", system), User: conf("user", user), Overlay: conf("session", overlay)})
+			Expect(err).NotTo(HaveOccurred())
+			if want == nil {
+				Expect(r.Denied).To(BeEmpty())
+				return
+			}
+			Expect(r.Denied).To(Equal(want))
+		},
+		Entry("no removals", "", "a.example\n", "b.example\n", nil),
+		Entry("a file removal", "", "a.example\n-a.example\n", "", []policy.Entry{entry("a.example", 443)}),
+		Entry("a file removal, permissive off", "", "permissive = off\n-a.example\n", "", []policy.Entry{entry("a.example", 443)}),
+		Entry("a file removal the overlay re-allows", "", "-a.example\n", "a.example\n", nil),
+		Entry("an overlay allow, then deny", "", "", "a.example\n-a.example\n", []policy.Entry{entry("a.example", 443)}),
+		Entry("an overlay deny, then allow", "", "", "-a.example\na.example\n", nil),
+		Entry("a group removal: each member", "", "[allow]\n-@g\n[group g]\nb.example\na.example\n", "",
+			[]policy.Entry{entry("a.example", 443), entry("b.example", 443)}),
+		Entry("an overlay group removal", "[group g]\nb.example\na.example\n", "", "-@g\n",
+			[]policy.Entry{entry("a.example", 443), entry("b.example", 443)}),
+		Entry("a plain removal", "", "-http://p.example\n", "", []policy.Entry{plain("p.example", 80)}),
+		Entry("a removal of something never allowed", "", "strict\n-never.example\n", "", []policy.Entry{entry("never.example", 443)}),
+		Entry("a removal in both files and the overlay, once", "-a.example\n", "-a.example\n", "-a.example\n", []policy.Entry{entry("a.example", 443)}),
+		Entry("sorted like Entries", "", "-z.example\n-a.example:8080\n-a.example\n", "",
+			[]policy.Entry{entry("a.example", 443), entry("a.example", 8080), entry("z.example", 443)}),
+		Entry("a removed wildcard a narrower allow still covers", "", "-*.x.example\n", "api.x.example\n", []policy.Entry{entry("*.x.example", 443)}),
+		Entry("a removed port another port of the host does not lift", "", "-a.example:8080\n", "a.example\n", []policy.Entry{entry("a.example", 8080)}),
+		Entry("a plain removal a live allow of the host lifts", "", "-http://p.example\n", "p.example\n", nil),
+		Entry("an overlay plain removal a later overlay allow of the host lifts", "", "", "-http://p.example\np.example\n", nil),
+		Entry("an overlay plain removal, not lifted, in force", "", "", "p.example\n-http://p.example\n", []policy.Entry{plain("p.example", 80)}),
+		Entry("a plain removal allow_plain leaves in force", "", "allow_plain = on\np.example\n-http://p.example\n", "", []policy.Entry{plain("p.example", 80)}),
+	)
 
 	It("allows only what the files list when strict is on: not even @registries or @agent", func() {
 		r, err := policy.Resolve(policy.Sources{Agent: agent, User: conf("user", "strict\na.example\n")})

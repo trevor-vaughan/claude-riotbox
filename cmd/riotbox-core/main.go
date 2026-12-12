@@ -68,7 +68,7 @@ verbs:
   egress-up --engine <engine> --state-root <dir> --system-conf <file>
             --user-conf <file> --image <ref> --session-key <key>
             --owner-pid <pid> [--os-dir <dir>] [--own-conf <file>]
-            [--permissive on|off] [--project <dir>]... <name>
+            [--permissive on|off|deny] [--project <dir>]... <name>
                          start the session's egress proxy, reading the
                          agent's hosts on stdin, then optionally a NUL and
                          the agent's variables as NUL-terminated NAME=VALUE
@@ -115,10 +115,11 @@ verbs:
                          means the session's own conf when it has one
   egress-permissive --engine <engine> --state-root <dir> --system-conf <file>
                     --user-conf <file> [--session <name>] [--save-to <file>]
-                    <on | off | clear>
+                    <on | off | deny | clear>
                          set or clear a running session's permissive
                          setting, live: on forwards what the allowlist
-                         does not allow and logs it as would-deny;
+                         does not allow and logs it as would-deny; deny
+                         does too, except what an explicit deny refuses;
                          --save-to as for egress-strict
   egress-groups --engine <engine> --state-root <dir> --system-conf <file>
                 --user-conf <file>
