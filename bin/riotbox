@@ -88,7 +88,7 @@ Session management:
                                session with a running container is skipped
   session-migrate [project...]
                                Retry moving old session data that failed to move
-  egress <list|groups|allow|deny|strict|reload>
+  egress <list|groups|allow|deny|strict|permissive|log|reload>
                                Show or change a running session's egress
                                allowlist (RIOTBOX_EGRESS=1, or
                                RIOTBOX_EGRESS_CONF=<file>; see egress --help)

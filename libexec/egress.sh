@@ -12,6 +12,8 @@ usage: riotbox egress list
        riotbox egress allow [--session NAME] [--save] <entry | @group>
        riotbox egress deny  [--session NAME] [--save] <entry | @group>
        riotbox egress strict --enable|--disable|--clear [--session NAME] [--save]
+       riotbox egress permissive --enable|--deny|--disable|--clear [--session NAME] [--save]
+       riotbox egress log [--session NAME] [--would-deny] [--follow]
        riotbox egress reload [--session NAME]
 
 Change what a running RIOTBOX_EGRESS=1 session may reach, without
@@ -36,6 +38,21 @@ omitted), or http://host[:PORT] or http://*.domain[:PORT] for plain HTTP
                       without @agent, also after --clear)
            --disable  turn strict mode off for the session
            --clear    drop the session's choice; egress.conf decides
+  permissive --enable   forward everything, logging what the allowlist
+                        would deny as would-deny (see `log`); it does
+                        not stop exfiltration. Host loopback stays
+                        enforced
+             --deny     forward everything except what egress.conf
+                        or `riotbox egress deny` denies; those
+                        still get 403
+             --disable  enforce the allowlist again for new
+                        connections (open tunnels stay open)
+             --clear    drop the session's choice; egress.conf decides
+  log      what the session's proxy allowed, denied, or would deny, by
+           host; --follow prints each request as it happens, until the
+           session ends; --would-deny shows only what was or would be
+           refused; --session also reads a stopped session's log (kept 7
+           days)
   reload   re-read egress.conf into the session (into every running
            session when --session is omitted)
 
@@ -46,7 +63,8 @@ omitted), or http://host[:PORT] or http://*.domain[:PORT] for plain HTTP
                   (${XDG_CONFIG_HOME:-~/.config}/riotbox/egress.conf), or
                   in the session's own (RIOTBOX_EGRESS_CONF) if it has one
                   so later sessions get it: the entry or @group as a
-                  line, or strict as `strict = on|off` (--clear removes it)
+                  line, or strict/permissive as `strict = on|off` /
+                  `permissive = on|off|deny` (--clear removes it)
 
 See README "Egress proxy".
 EOF
@@ -57,7 +75,7 @@ case "${1:-}" in
 	usage
 	exit 0
 	;;
-list | groups | allow | deny | strict | reload)
+list | groups | allow | deny | strict | permissive | log | reload)
 	sub="$1"
 	shift
 	;;
@@ -67,7 +85,7 @@ list | groups | allow | deny | strict | reload)
 	;;
 esac
 
-session="" session_given=0 save=0 strict_mode=""
+session="" session_given=0 save=0 mode="" would_deny=0 follow=0
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--session)
@@ -93,16 +111,29 @@ while [[ $# -gt 0 ]]; do
 		save=1
 		shift
 		;;
-	--enable | --disable | --clear)
-		if [[ -n "${strict_mode}" ]]; then
-			echo "ERROR: give only one of --enable, --disable and --clear" >&2
+	--would-deny)
+		would_deny=1
+		shift
+		;;
+	--follow)
+		follow=1
+		shift
+		;;
+	--enable | --deny | --disable | --clear)
+		if [[ -n "${mode}" ]]; then
+			if [[ "${sub}" = permissive ]]; then
+				echo "ERROR: give only one of --enable, --deny, --disable and --clear" >&2
+			else
+				echo "ERROR: give only one of --enable, --disable and --clear" >&2
+			fi
 			usage >&2
 			exit 2
 		fi
 		case "$1" in
-		--enable) strict_mode=on ;;
-		--disable) strict_mode=off ;;
-		*) strict_mode=clear ;;
+		--enable) mode=on ;;
+		--deny) mode=deny ;;
+		--disable) mode=off ;;
+		*) mode=clear ;;
 		esac
 		shift
 		;;
@@ -124,17 +155,24 @@ if [[ "${session_given}" = 1 && -z "${session}" ]]; then
 	echo "ERROR: --session needs a session name" >&2
 	exit 2
 fi
-if [[ "${sub}" = strict && -z "${strict_mode}" ]]; then
-	echo "ERROR: strict needs one of --enable, --disable and --clear" >&2
+if [[ ("${sub}" = strict || "${sub}" = permissive) && -z "${mode}" ]]; then
+	if [[ "${sub}" = permissive ]]; then
+		echo "ERROR: permissive needs one of --enable, --deny, --disable and --clear" >&2
+	else
+		echo "ERROR: strict needs one of --enable, --disable and --clear" >&2
+	fi
 	usage >&2
 	exit 2
 fi
 
+log_flags=$((would_deny + follow))
 case "${sub}" in
-list | groups) [[ $# -eq 0 && "${session_given}" = 0 && "${save}" = 0 && -z "${strict_mode}" ]] ;;
-reload) [[ $# -eq 0 && "${save}" = 0 && -z "${strict_mode}" ]] ;;
-strict) [[ $# -eq 0 ]] ;;
-*) [[ $# -eq 1 && -z "${strict_mode}" ]] ;;
+list | groups) [[ $# -eq 0 && "${session_given}" = 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
+reload) [[ $# -eq 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
+strict) [[ $# -eq 0 && "${log_flags}" = 0 && "${mode}" != deny ]] ;;
+permissive) [[ $# -eq 0 && "${log_flags}" = 0 ]] ;;
+log) [[ $# -eq 0 && "${save}" = 0 && -z "${mode}" ]] ;;
+*) [[ $# -eq 1 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
 esac || {
 	echo "ERROR: wrong arguments or options for ${sub}" >&2
 	usage >&2
@@ -161,6 +199,12 @@ case "${sub}" in
 list) exec "${RIOTBOX_CORE}" egress-list "${common[@]}" ;;
 groups) exec "${RIOTBOX_CORE}" egress-groups "${common[@]}" "${conf[@]}" --os-dir "${ROOT_DIR}/os" ;;
 reload) exec "${RIOTBOX_CORE}" egress-reload "${common[@]}" "${conf[@]}" "${target[@]}" ;;
-strict) exec "${RIOTBOX_CORE}" egress-strict "${common[@]}" "${conf[@]}" "${target[@]}" -- "${strict_mode}" ;;
+strict | permissive) exec "${RIOTBOX_CORE}" "egress-${sub}" "${common[@]}" "${conf[@]}" "${target[@]}" -- "${mode}" ;;
+log)
+	flags=()
+	[[ "${would_deny}" = 0 ]] || flags+=(--would-deny)
+	[[ "${follow}" = 0 ]] || flags+=(--follow)
+	exec "${RIOTBOX_CORE}" egress-log "${common[@]}" "${target[@]}" "${flags[@]}"
+	;;
 *) exec "${RIOTBOX_CORE}" "egress-${sub}" "${common[@]}" "${conf[@]}" "${target[@]}" -- "$1" ;;
 esac

@@ -177,6 +177,11 @@ type UpRequest struct {
 	// recorded so it replaces UserConf now and at every later reload
 	// (state.Dir.WriteOwnConf); "" for none.
 	OwnConf string
+	// Permissive is the launch's choice (RIOTBOX_EGRESS_PERMISSIVE),
+	// written to the overlay before the first render. PermissiveUnset
+	// removes any permissive line a reused state dir still holds, so the
+	// conf files decide and a stale "on" never carries over.
+	Permissive policy.PermissiveSetting
 	// Credentials are the keys the proxy injects (inject.Decide); none
 	// for a session that injects nothing. With any, Dir must have a
 	// runtime base (state.Dir.WithRuntime).
@@ -268,6 +273,9 @@ func (m Manager) Up(r UpRequest) (_ []string, err error) {
 			err = errors.Join(err, r.Dir.RemoveSecrets())
 		}
 	}()
+	if err := r.Dir.SetOverlayPermissive(r.Permissive); err != nil {
+		return nil, err
+	}
 	resolved, err := r.Dir.Policy(r.SystemConf, r.UserConf)
 	if err != nil {
 		return nil, err
@@ -399,6 +407,9 @@ func (m Manager) Up(r UpRequest) (_ []string, err error) {
 	proxy := fmt.Sprintf("http://%s:%d", n.gateway, envoyconfig.ListenPort)
 	const noProxy = "localhost,127.0.0.1"
 	if w := resolved.LockoutWarning(); w != "" {
+		_, _ = fmt.Fprintln(m.Stderr, w)
+	}
+	if w := resolved.PermissiveWarning(); w != "" {
 		_, _ = fmt.Fprintln(m.Stderr, w)
 	}
 	flags := []string{
@@ -573,12 +584,17 @@ func (m Manager) Down(dir state.Dir, report bool, runtimes ...string) error {
 		errs = append(errs, err)
 	}
 	if report {
-		denied, err := state.CountDenied(dir.AccessLog())
+		denied, wouldDeny, err := state.CountDenied(dir.AccessLog())
 		switch {
 		case err != nil:
 			errs = append(errs, fmt.Errorf("counting denied requests: %w", err))
-		case denied > 0:
-			_, _ = fmt.Fprintf(m.Stderr, "egress: %d denied request(s), see %s\n", denied, dir.AccessLog())
+		default:
+			if denied > 0 {
+				_, _ = fmt.Fprintf(m.Stderr, "egress: %d denied request(s), see %s\n", denied, dir.AccessLog())
+			}
+			if wouldDeny > 0 {
+				_, _ = fmt.Fprintf(m.Stderr, "egress: %d request(s) would have been denied; see riotbox egress log --session %s\n", wouldDeny, dir.Name())
+			}
 		}
 	}
 	return errors.Join(errs...)
