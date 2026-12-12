@@ -1,0 +1,46 @@
+internal/egress/envoyconfig/envoyconfig.go
+  s_a81dcd80ab0c1b::t_c799f4aa806429 389-393,395-398
+  s_a81dcd80ab0c1b::t_1f33ecdba975e7 411-432
+  s_a81dcd80ab0c1b::t_e2996b710149b6 537-546,563-568,570-574,602,624-625,633,642,645,647,649,651,657
+  s_a81dcd80ab0c1b::t_d98be881769f89 154-155,170,175-178,184-185,191
+  s_a81dcd80ab0c1b::t_4463d32ee33121 662-727
+  s_a81dcd80ab0c1b::t_4a713e451e0452 83-91
+  s_a81dcd80ab0c1b::t_80112adea3f764 31
+internal/egress/envoyconfig/authority_test.go
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 19
+internal/egress/envoyconfig/envoyconfig_test.go
+  s_a81dcd80ab0c1b::t_32d7063a0d1d0d 370,374
+  s_a81dcd80ab0c1b::t_e254701586cb03 52,60,70,79,86,142,153,167,180,191,200,213,226,241,261,266,281,293,306,316,328,340,351,361,378,392,400,408,417,422,429,436,440,446,449,501,510,525,541,558,579,585,624,634
+internal/egress/envoyconfig/permissive_test.go
+  s_a81dcd80ab0c1b::t_4adc284ab01fbb 154-298,313-339,341-352
+  s_a81dcd80ab0c1b::t_06a16c79f9a877 4-6
+  s_a81dcd80ab0c1b::t_9e31cc3de0a08b 299-312
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 52,65-66,94,104,113,123,133-134,148-149
+internal/egress/state/state_test.go
+  s_a81dcd80ab0c1b::t_8b4851369e1d6d 374-419
+internal/egress/envoyconfig/hostlink_test.go
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 47,52,63,68,77,83,98,105,142,159,171,175
+internal/egress/envoyconfig/intercept_test.go
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 41,56,62,64,68,90,114,126,150,155,159,168,173-174,179,189-190,206
+internal/egress/envoyconfig/check_test.go
+  s_a81dcd80ab0c1b::t_39fe66b3ab6b99 46-97
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 25,29,40-42
+internal/egress/state/state.go
+  s_a81dcd80ab0c1b::t_611269325fd4e8 657-661,667,697-701,719
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "19f669736541804226e2cfcbf68c981e0375d645",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
