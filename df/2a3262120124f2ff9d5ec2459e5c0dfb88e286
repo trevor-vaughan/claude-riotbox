@@ -3,8 +3,8 @@ libexec/egress-lib.sh
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.6",
-  "base_commit_sha": "6dbed2901e9f514790bbdbd1f97786ca7800137f",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "df2a3262120124f2ff9d5ec2459e5c0dfb88e286",
   "prompts": {},
   "sessions": {
     "s_404b25515c3650": {
