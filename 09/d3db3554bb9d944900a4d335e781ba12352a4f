@@ -1,0 +1,101 @@
+internal/egress/envoyconfig/envoyconfig.go
+  s_a81dcd80ab0c1b::t_c799f4aa806429 389-393,395-398
+  s_a81dcd80ab0c1b::t_1f33ecdba975e7 411-432
+  s_a81dcd80ab0c1b::t_e2996b710149b6 537-546,563-568,570-574,602,624-625,633,642,645,649,651,657
+  s_a81dcd80ab0c1b::t_d98be881769f89 154-155,170,175-178,184-185,191
+  s_a81dcd80ab0c1b::t_4463d32ee33121 662-664,668-671,685-711,717,719-722,724-731
+  s_a81dcd80ab0c1b::t_4a713e451e0452 83-91
+  s_a81dcd80ab0c1b::t_80112adea3f764 31
+  s_a81dcd80ab0c1b::t_df31fa84281fb1 647,665-667,672-684,712-716,718,723
+internal/egress/envoyconfig/authority_test.go
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 19
+internal/egress/envoyconfig/envoyconfig_test.go
+  s_a81dcd80ab0c1b::t_32d7063a0d1d0d 370,374
+  s_a81dcd80ab0c1b::t_e254701586cb03 52,60,70,79,86,142,153,167,180,191,200,213,226,241,261,266,281,293,306,316,328,340,351,361,378,392,400,408,417,422,429,436,440,446,449,501,510,525,541,558,579,620,659,669
+  s_a81dcd80ab0c1b::t_52ef22a5b98633 581-615
+internal/egress/envoyconfig/permissive_test.go
+  s_a81dcd80ab0c1b::t_4adc284ab01fbb 156-198,200-209,211-220,223,225-259,268-272,276-280,283-285,377-381,383-391,407,409-432,434-445
+  s_a81dcd80ab0c1b::t_06a16c79f9a877 6-8
+  s_a81dcd80ab0c1b::t_9e31cc3de0a08b 392-396,398-400,402-405
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 54,67-68,96,106,115,125,135-136,150-151
+  s_a81dcd80ab0c1b::t_0349b40e7de8e8 210,221-222,224,260-267,273-275,281-282,286-376,382,397,401,406,408
+  s_a81dcd80ab0c1b::t_fdfe8c97e0e6a3 4-5
+  s_a81dcd80ab0c1b::t_d2e435cfa9c60f 199
+internal/egress/state/state_test.go
+  s_a81dcd80ab0c1b::t_8b4851369e1d6d 374,376-419
+  s_a81dcd80ab0c1b::t_45e013ff20842d 375
+internal/egress/envoyconfig/hostlink_test.go
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 47,52,63,68,77,83,98,105,142,159,171,175
+internal/egress/envoyconfig/intercept_test.go
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 41,56,62,64,68,90,114,126,150,155,159,168,173-174,179,189-190,206
+internal/egress/envoyconfig/check_test.go
+  s_a81dcd80ab0c1b::t_39fe66b3ab6b99 46-97
+  s_a81dcd80ab0c1b::t_1f926cfdf9657d 25,29,40-42
+internal/egress/state/state.go
+  s_a81dcd80ab0c1b::t_611269325fd4e8 657-661,667,697-701,719
+libexec/egress-lib.sh
+  s_a81dcd80ab0c1b::t_f07a42ece0dfc1 62-65
+  s_a81dcd80ab0c1b::t_b477f1870d5166 412-413,484
+libexec/egress.sh
+  s_a81dcd80ab0c1b::t_106ec956a44751 15,67,122,134
+  s_a81dcd80ab0c1b::t_b477f1870d5166 45-47,159-163,172-173
+  s_a81dcd80ab0c1b::t_ecd484c395b749 124-128
+scripts/configs/config
+  s_a81dcd80ab0c1b::t_b477f1870d5166 1,52-54
+cmd/riotbox-core/egress_test.go
+  s_a81dcd80ab0c1b::t_c5c99de9494eb7 153-163,169,1063,1070-1078,1099,1365-1382,1409
+  s_a81dcd80ab0c1b::t_ecd484c395b749 1270-1277,1406
+tests/egress-launch.venom.yml
+  s_a81dcd80ab0c1b::t_106ec956a44751 281-301,336,346,349-350,355
+scripts/configs/egress.conf
+  s_a81dcd80ab0c1b::t_f07a42ece0dfc1 44-46
+  s_a81dcd80ab0c1b::t_b477f1870d5166 1,47-49,88
+tests/egress-cli.venom.yml
+  s_a81dcd80ab0c1b::t_b477f1870d5166 49
+  s_a81dcd80ab0c1b::t_106ec956a44751 24,43,46-48,334-339,362-365
+  s_a81dcd80ab0c1b::t_ecd484c395b749 38
+internal/egress/policy/template_test.go
+  s_a81dcd80ab0c1b::t_c5c99de9494eb7 37,39
+cmd/riotbox-core/egress.go
+  s_a81dcd80ab0c1b::t_7a949b7ef92b11 66-67,69,208-212,220-225,279-280,284,286-287,695,715-716,720
+  s_a81dcd80ab0c1b::t_ecd484c395b749 647
+cmd/riotbox-core/main.go
+  s_a81dcd80ab0c1b::t_015b961d8bb132 71,118,121-122
+internal/egress/policy/resolve.go
+  s_a81dcd80ab0c1b::t_c025f566711f9b 153-157
+internal/egress/policy/resolve_test.go
+  s_a81dcd80ab0c1b::t_ce44478e7db678 215
+  s_a81dcd80ab0c1b::t_a9880cb47ece48 216
+tests/egress-e2e.venom.yml
+  s_a81dcd80ab0c1b::t_9acbb271635cb6 197-225
+tests/lib/egress-e2e-helpers.sh
+  s_a81dcd80ab0c1b::t_64126a2c149b09 111
+THREAT_MODEL.md
+  s_a81dcd80ab0c1b::t_17cb70babb73ee 1501-1516
+docs/dev/egress.md
+  s_a81dcd80ab0c1b::t_bbc78afedc7e11 232-263,365,396,446-458,647,790-791,857,859-860
+docs/dev/riotbox-core.md
+  s_a81dcd80ab0c1b::t_5a4502eefbd751 96-97,203,210
+README.md
+  s_a81dcd80ab0c1b::t_a021b8ddce75cf 1865
+  s_a81dcd80ab0c1b::t_24fda5aa05f9e3 1657,1771,1776-1779,1781,1796-1798,1837-1856,1860-1864,1869-1873
+  s_a81dcd80ab0c1b::t_f3671690e1cc9c 1857-1859,1866-1868
+  s_a81dcd80ab0c1b::t_2969fde448f731 1874
+  s_a81dcd80ab0c1b::t_ecd484c395b749 1480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5c7b8112b298e88db43564b9b8a40bb7bbcaa1e7",
+  "prompts": {},
+  "sessions": {
+    "s_a81dcd80ab0c1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057c066-6376-41c0-9976-18ff6718f968",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
