@@ -478,6 +478,7 @@ egress_start() {
 	# which provider keys its proxy injects. printf is a builtin: no key is
 	# ever on a command line.
 	[[ -z "${RIOTBOX_EGRESS_CONF:-}" ]] || own=(--own-conf "${RIOTBOX_EGRESS_CONF}")
+	# shellcheck disable=SC2249  # unset/empty sends no flag; egress_gate already refused any value but 1, 0 and deny
 	case "${RIOTBOX_EGRESS_PERMISSIVE:-}" in
 	1) permissive=(--permissive on) ;;
 	0) permissive=(--permissive off) ;;
