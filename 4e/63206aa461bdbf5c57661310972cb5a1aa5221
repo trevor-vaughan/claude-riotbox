@@ -1,0 +1,35 @@
+README.md
+  s_bdb16322054333::t_4a1834c074084d 2170-2173
+docs/dev/decisions/context-mode-2x-migration.md
+  s_bdb16322054333::t_a05f22596d4465 196-202,277,287
+tests/context-mode-summary.venom.yml
+  s_bdb16322054333::t_a0d5f08df62baf 838-839,844-845
+  s_bdb16322054333::t_29281a8028acf3 811-816,818
+Containerfile
+  s_bdb16322054333::t_d8098343ef85aa 1356-1360,1541-1542
+docs/dev/context-mode.md
+  s_bdb16322054333::t_a05f22596d4465 430-433
+  s_bdb16322054333::t_f35f78a1b1e1e5 298,305-319
+container/context-mode-stats.mjs
+  s_bdb16322054333::t_c211196ba874d8 49-51
+container/context-mode-summary.sh
+  s_bdb16322054333::t_4a1834c074084d 31-37
+docs/dev/decisions/context-mode-ledger.md
+  s_bdb16322054333::t_53fd08e8e2487d 188-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "49ea35bcac68548e7d7bee7282958a92586d1170",
+  "prompts": {},
+  "sessions": {
+    "s_bdb16322054333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2135dde-9007-4e81-a2d5-d167200896a5",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
