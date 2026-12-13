@@ -1,0 +1,28 @@
+THREAT_MODEL.md
+  s_f02ad0ef77aac0::t_0f792c052ab584 1458-1459,1516-1531
+docs/dev/decisions/egress-proxy.md
+  s_f02ad0ef77aac0::t_0f792c052ab584 340-390
+README.md
+  s_f02ad0ef77aac0::t_1c682523423325 1490,1507-1519,1673-1679
+  s_f02ad0ef77aac0::t_a09762933c0ba5 1922-1926
+docs/dev/egress.md
+  s_f02ad0ef77aac0::t_0f792c052ab584 375
+  s_f02ad0ef77aac0::t_a09762933c0ba5 230-231,410-448
+  s_f02ad0ef77aac0::t_06c99c3ddaf1bc 449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eb8aa810cb2b5e1f592492508bca839476053757",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
