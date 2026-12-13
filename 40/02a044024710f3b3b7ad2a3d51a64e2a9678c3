@@ -1,0 +1,25 @@
+internal/egress/envoyconfig/ip_test.go
+  s_f02ad0ef77aac0::t_601d34f3a80bb0 42-86,116,127-129,131,134-139,164-250
+  s_f02ad0ef77aac0::t_0b3f77bbe1866a 251
+internal/egress/envoyconfig/envoyconfig.go
+  s_f02ad0ef77aac0::t_e42eedbf79e923 398-399,741,744,746-747
+internal/egress/envoyconfig/envoyconfig_test.go
+  s_f02ad0ef77aac0::t_e42eedbf79e923 535-539
+  s_f02ad0ef77aac0::t_601d34f3a80bb0 531,540-543,545
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4002a044024710f3b3b7ad2a3d51a64e2a9678c3",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
