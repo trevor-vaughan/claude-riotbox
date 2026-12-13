@@ -185,10 +185,11 @@ sections above describe schema 1 as it shipped and are left as written.
 **What 2.x measures.** 2.x keeps one store per project at
 `~/.context-mode/projects/<key>/context.db` and writes `events` rows for shell
 commands, edits, tool errors and `ctx_*` calls: `sandbox_bytes` is what the
-call produced, `returned_bytes` is what the model received. A clean `Read`,
-`Grep` or `WebFetch` gets no row even when the hook replaces its output; it is
-recorded only in `sources`. Schema-2 kept-out figures are therefore a lower
-bound, and `tool_calls` counts only the journalled kinds. There is no bookkeeping counter to exclude any more, so the
+call produced, `returned_bytes` is what the model received. Through 2.1.x a
+clean `Read`, `Grep` or `WebFetch` got no row even when the hook replaced its
+output, so schema-2 kept-out figures were a lower bound. From 2.2.12 such a
+replaced output gets an `index` row and is counted. `tool_calls` counts only the
+journalled kinds. There is no bookkeeping counter to exclude any more, so the
 rule from schema 1 — count only bytes genuinely withheld from the model —
 becomes a choice of rows. *Kept out* is the per-row
 `MAX(sandbox_bytes − returned_bytes, 0)` over work calls. *Re-read* is the

@@ -46,9 +46,9 @@ const BUSY_TIMEOUT_MS = 1000;
 //             call), and not the two retrieval tools
 //   re_read   bytes ctx_search and ctx_resume brought back from the store
 //   calls     every journalled tool call, as proof that the hooks fired
-// 2.x journals only shell commands, edits, tool errors and ctx_* calls. A
-// clean Read, Grep or WebFetch gets no row even when its output is replaced,
-// so those savings are not here: kept_out is a lower bound.
+// 2.x journals shell commands, edits, tool errors and ctx_* calls, and since
+// 2.2.12 any other tool whose output the hook replaced (kind 'index'). A clean
+// Read, Grep or WebFetch whose output is left alone still gets no row.
 const COUNTERS = `
 SELECT
   COALESCE(SUM(CASE WHEN tool NOT IN ('ctx_stats', 'ctx_doctor', 'ctx_upgrade', 'ctx_purge',

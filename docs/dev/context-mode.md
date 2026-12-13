@@ -295,26 +295,28 @@ mounted, writes one record for the run:
 ### Where the numbers come from
 
 context-mode 2.x writes `events` rows in the store of the project a call ran
-in, but only for some calls. Two columns carry the bytes: `sandbox_bytes` is
+in, for most of the calls that save anything. Two columns carry the bytes: `sandbox_bytes` is
 what the call produced and `returned_bytes` is what the model received.
 
 - **Shell commands, edits and tool errors.** The `PostToolUse` hook writes the
   row, and `PostToolUseFailure` writes the `toolerr` row for a call that failed. For a shell command, `returned_bytes` is the replacement text when the
   hook replaced the output.
 - **`ctx_*` calls.** The MCP server writes the row.
-- **Everything else gets no row.** Upstream's `journalKind`
-  (`src/core/hooks/dispatch.ts`) returns no kind for a clean `Read`, `Grep`,
-  `WebFetch` or other host tool, **even when the hook replaces its output**.
-  The output is indexed into `sources`, and nothing records what the model
-  received instead. The real 2.1.4 hook, fed a 168893-byte `Read`, writes no
-  `events` row and one `sources` row of that size.
+- **Any other host tool, when the hook replaces its output.** Since 2.2.12 the
+  `PostToolUse` hook writes an `index` row for a `Read`, `Grep`, `WebFetch` or
+  other host tool whose output it replaced (`journal` in `postToolUse`, which
+  falls back to `kind ?? (replaced ? "index" : null)`). `returned_bytes` is the
+  replacement's size. The real 2.2.12 hook, fed a 168893-byte `Read`, writes one
+  row with about 168 KB kept out.
+- **A call the hook leaves alone gets no row.** Nothing was kept out of it.
 
-**Kept out is therefore a lower bound.** Replaced `Read`, `Grep` and `WebFetch`
-outputs are real savings that the report does not measure. Counting them would
-mean estimating from `sources`, which is left for a follow-up. The image build
-pins this behaviour: its stats probe feeds the real hook a large `Read` and
-requires it to add nothing. If upstream starts journalling those calls, the
-build fails and the report can count them deliberately.
+Before 2.2.12, `journalKind` returned no kind for these calls and the report
+undercounted them, as a documented lower bound. The image build pins the
+current behaviour: its stats probe feeds the real hook a large `Read` and
+requires it to add one call with bytes kept out. If upstream stops journalling
+those calls, the build fails and the report goes back to saying they are not
+measured. Only `Read` is probed; `Grep` and `WebFetch` go through the same
+code path upstream but are not exercised by the build.
 
 The stats shim reads those rows. `container/context-mode-stats.mjs` runs on the
 pinned Node through a shim the image generates at `CONTEXT_MODE_STATS_BIN`. It
@@ -425,9 +427,10 @@ is a bug. Nothing on screen could tell them apart.
 
 The renderer now always prints for a wired session, with the tool-call count
 beside the zero as the proof-of-life signal that distinguishes the two cases.
-It counts only the calls 2.x journals: shell commands, edits, tool errors and
-`ctx_*` calls. A session of nothing but `Read` and `Grep` shows no calls even
-when the hooks replaced every output.
+It counts only the calls 2.x journals: shell commands, edits, tool errors,
+`ctx_*` calls and replaced outputs of other tools (2.2.12 and later). A session
+of nothing but `Read` and `Grep` calls the hooks passed through unchanged shows
+no calls.
 It is a count of calls, not bytes, so it cannot be read as a token cost. Under
 1.x that signal was the "hook log on disk" byte figure, which 2.x has no
 counter for.
@@ -546,7 +549,6 @@ copy — do not restate it elsewhere. Regenerate
 | No head-to-head measurement against a real session | Cannot justify making it a default | Open; the reason it stays opt-in |
 | The image has never been built | The install, the interpreter rewrites, the health checks and the routing probe have never run as a `podman build` layer | Blocked: `podman build` fails in the dev container with `userxattr: invalid argument`. Every layer body was extracted and run under `podman run` instead |
 | Concurrent runs of a session share one store across PID namespaces | upstream marks a project owned by writing `owners/<uuid>.pid` and tests it with `kill(pid, 0)`. A second run of the same session sees the first's PIDs from its own namespace: `ESRCH` deletes a live run's owner file and lets row retention and the 14-day idle sweep run under it; a PID that happens to be alive there keeps a dead owner's project from ever being swept. Only what upstream's retention rules select (sources idle 30 days, the 500 MB cap, projects idle 14 days) is affected | Open |
-| Replaced `Read`, `Grep` and `WebFetch` outputs are not measured | 2.x journals no `events` row for a clean `Read`, `Grep`, `WebFetch` or other host tool, even when the hook replaces its output. It records them only in `sources`, which does not say what the model received instead. Kept out is therefore a lower bound, and "tool calls recorded" counts only shell commands, edits, tool errors and `ctx_*` calls. See [Where the numbers come from](#where-the-numbers-come-from) | Open. The image build fails if upstream starts journalling a replaced `Read`, so the change cannot go unnoticed |
 | A store recreated during a run is only sometimes detected | The run is marked unknown when a store's counter is below its watermark at exit. A store that was recreated and has already grown past the watermark is counted as if it were the original | Open |
 | Concurrent runs of one agent on one project set count each other's rows | The stores are one mount per project set, and no `events` column identifies a run: `session_id` is the agent's own id, which RiotBox neither assigns nor learns, `worktree` is the same path, and `agent` is the same agent. Each run's exit report and ledger record include the other run's rows above its watermark. See [Which rows are this run's](#which-rows-are-this-runs) | Open. 1.x had the same overlap; the figure is exact for one run per project set at a time and an upper bound otherwise |
 | The matcher set is asserted against a committed file, not against upstream | The Context Mode layer requires the staged `hooks/claude-code.json` to equal `container/context-mode-hooks-expected.json`, so a tool added or dropped upstream fails the build — but the expectation is RiotBox-generated, so a ref bump that regenerates it without reading the diff accepts the change silently. Same shape of limit as the lockfile row above | Closed at build time on Claude; the review of the regenerated diff is the part no gate can take. opencode and Pi have no equivalent — routing lives in the in-process adapter. See [Which tools are actually intercepted](#which-tools-are-actually-intercepted) |

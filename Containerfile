@@ -1353,10 +1353,11 @@ RUN bash -o pipefail -c '\
 #     HOME, must leave a store holding exactly one claude-code call, with bytes
 #     kept out; read again at the watermark that read reported, the run must
 #     be empty. Then a canned Read with the same large output, which the hook
-#     replaces, must add nothing: 2.x journals no row for a clean Read, so the
-#     report documents those savings as unmeasured and its kept-out figure as
-#     a lower bound. If upstream starts journalling them, this fails, so the
-#     report starts counting them on purpose rather than by surprise. An upstream change to the columns, to
+#     replaces, must add one more claude-code call with bytes kept out: since
+#     2.2.12 upstream journals any replaced output as an `index` row, so the
+#     report counts those savings. If a future version stops, this fails, so
+#     the report goes back to documenting them as unmeasured on purpose rather
+#     than by surprise. An upstream change to the columns, to
 #     what a replaced output records, or to where the store lives would
 #     otherwise surface as sessions whose report silently stops, or lies.
 #     tests/fixtures/context-mode-2-events.sql, which the suites build their
@@ -1537,8 +1538,8 @@ RUN bash -o pipefail -c '\
     cm_read="$(cm_stats "${cm_mark}")" || { \
         echo "the stats shim could not read the store after the Read probe" >&2; \
         exit 1; }; \
-    jq -e ".calls == 0 and .kept_out == 0" > /dev/null <<<"${cm_read}" || { \
-        echo "context-mode now journals a replaced Read (${cm_read}) — the exit report documents those savings as unmeasured; count them deliberately and update docs/dev/context-mode.md" >&2; \
+    jq -e ".calls == 1 and .kept_out > 0" > /dev/null <<<"${cm_read}" || { \
+        echo "context-mode no longer journals a replaced Read (${cm_read}) — the exit report would undercount those savings; document them as unmeasured again and update docs/dev/context-mode.md" >&2; \
         exit 1; }; \
     rm -rf "${cm_probe}" "${cm_stats_home}"; \
     find /home/llm/.npm -mindepth 1 -delete; \

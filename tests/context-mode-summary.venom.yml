@@ -808,16 +808,14 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldMatchRegex "store_bad_watermark=(pass|SKIPPED)"
 
-  # 2.x journals only shell commands, edits, tool errors and ctx_* calls
-  # (journalKind in upstream's hooks/dispatch.ts). A clean Read, Grep or
-  # WebFetch writes no events row even when the hook replaces its output; the
-  # only trace is the indexed copy in `sources`. The real 2.1.4 hook, fed a
-  # 168893-byte Read, leaves exactly that: no events row, one sources row of
-  # that size. So the report does not count those savings at all, and its
-  # kept-out figure is a lower bound. This case pins the reader's side of it —
-  # a sources row is not a saving it can measure — and the image build pins
+  # Since 2.2.12 the PostToolUse hook journals any replaced output as an
+  # `index` row (upstream's `kind ?? (replaced ? "index" : null)`), so a Read
+  # whose 168893 bytes were swapped for a short stub is a real, measured
+  # saving. Through 2.1.x it left only a `sources` row and kept out was a
+  # lower bound. This case pins the reader's side: the `index` row for a
+  # Read counts, and the `sources` row beside it does not. The image build pins
   # upstream's side with a real Read.
-  - name: a replaced Read contributes nothing, so kept out is a lower bound
+  - name: a replaced Read is counted as kept out
     steps:
       - type: exec
         script: |
@@ -837,12 +835,14 @@ testcases:
           cm_store rows "${DB}" '[]'
           source "${RIOTBOX_DIR}/container/context-mode-summary.sh"
           context_mode_summary_init
+          cm_store rows "${DB}" \
+            '[{"session_id":"S1","agent":"claude-code","kind":"index","tool":"Read","sandbox_bytes":168893,"returned_bytes":293}]'
           cm_store source "${DB}" \
             '[{"session_id":"S1","agent":"claude-code","kind":"content","label":"Read:#h08870ea2","bytes_total":168893,"chunk_count":3582}]'
           out="$(context_mode_summary_print)"
           printf '%s\n' "${out}"
-          printf '%s' "${out}" | grep -qx ' this run 0 B kept out' \
-            || { echo "FAIL: a replaced Read was counted: ${out}"; exit 1; }
+          printf '%s' "${out}" | grep -qx ' this run 165 KB kept out · 1 tool call recorded' \
+            || { echo "FAIL: a replaced Read was not counted as 165 KB: ${out}"; exit 1; }
           echo "store_replaced_read=pass"
         assertions:
           - result.code ShouldEqual 0
