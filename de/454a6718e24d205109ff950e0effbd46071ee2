@@ -1,0 +1,25 @@
+bin/riotbox
+  s_aa5bb8db40068b::t_499418886815b3 80-81
+  s_aa5bb8db40068b::t_5d37612f945a35 82-84,392
+tests/session-reset-filters.venom.yml
+  s_aa5bb8db40068b::t_4212356cee0a2b 259-308
+libexec/remove-session.sh
+  s_aa5bb8db40068b::t_5d37612f945a35 5-7,14-17,31-32,37-38
+  s_aa5bb8db40068b::t_b0b8dca96ef5aa 54-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de454a6718e24d205109ff950e0effbd46071ee2",
+  "prompts": {},
+  "sessions": {
+    "s_aa5bb8db40068b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7225319f-d94b-4d4c-ba2a-20ad0f3c08b8",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
