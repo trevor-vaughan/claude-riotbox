@@ -1,0 +1,85 @@
+cmd/riotbox-core/main.go
+  s_aa5bb8db40068b::t_499418886815b3 100
+  s_aa5bb8db40068b::t_bb84b3cd26c6b3 95,99,101,245
+cmd/riotbox-core/egress.go
+  s_aa5bb8db40068b::t_bb84b3cd26c6b3 179-180,186-216,220-221,228,262,267,269
+internal/egress/state/state.go
+  s_aa5bb8db40068b::t_fe17b8e1f0f747 1073-1085,1087,1095,1111,1117-1131,1134
+cmd/riotbox-core/egress_test.go
+  s_aa5bb8db40068b::t_36a10ee0fd156b 971-1008
+libexec/egress.sh
+  s_aa5bb8db40068b::t_499418886815b3 30-31
+  s_aa5bb8db40068b::t_a99a231ec50066 10,29,90,120-123,176-182,206-210
+internal/egress/state/state_test.go
+  s_aa5bb8db40068b::t_36a10ee0fd156b 1079-1091,1093-1106,1109-1111
+  s_aa5bb8db40068b::t_fe17b8e1f0f747 1078,1092,1107-1108
+docs/dev/egress.md
+  s_aa5bb8db40068b::t_13936421c9dc68 58-61
+tests/egress-cli.venom.yml
+  s_aa5bb8db40068b::t_8b182f8144d17b 134-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e55b97bc527e91d0ad43dd8dfaf568bd8f5d28e4",
+  "prompts": {},
+  "sessions": {
+    "s_aa5bb8db40068b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7225319f-d94b-4d4c-ba2a-20ad0f3c08b8",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+bin/riotbox
+  s_aa5bb8db40068b::t_499418886815b3 80-81
+  s_aa5bb8db40068b::t_5d37612f945a35 82-84,392
+tests/session-reset-filters.venom.yml
+  s_aa5bb8db40068b::t_4212356cee0a2b 259-308
+libexec/remove-session.sh
+  s_aa5bb8db40068b::t_5d37612f945a35 5-7,14-17,31-32,37-38
+  s_aa5bb8db40068b::t_b0b8dca96ef5aa 54-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de454a6718e24d205109ff950e0effbd46071ee2",
+  "prompts": {},
+  "sessions": {
+    "s_aa5bb8db40068b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7225319f-d94b-4d4c-ba2a-20ad0f3c08b8",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+README.md
+  s_aa5bb8db40068b::t_499418886815b3 1649,1723
+  s_aa5bb8db40068b::t_d3435cc38c2ae5 1722,1724-1726
+  s_aa5bb8db40068b::t_f23a6be6af14f1 531-532,846,848
+  s_aa5bb8db40068b::t_d86aa8dd264d31 1727
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6d626f0bdb9f1b3df229aaca7f8f9fe71b98896e",
+  "prompts": {},
+  "sessions": {
+    "s_aa5bb8db40068b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7225319f-d94b-4d4c-ba2a-20ad0f3c08b8",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
