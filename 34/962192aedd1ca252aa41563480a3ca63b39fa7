@@ -1,0 +1,19 @@
+tests/egress-e2e.venom.yml
+  s_f02ad0ef77aac0::t_cd0a2ba8b6cef3 432-465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "34962192aedd1ca252aa41563480a3ca63b39fa7",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
