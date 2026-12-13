@@ -193,7 +193,13 @@ one-second busy timeout.
   `RIOTBOX_REQUIRE_CM_NODE=1`, so the store cases run instead of skipping and
   reporting a pass.
 
-**Known lower bound, Open: replaced `Read`, `Grep` and `WebFetch` output is not
+**Resolved upstream in 2.2.12 (was: replaced `Read`, `Grep` and `WebFetch` output
+is not measured).** From 2.2.12 the hook journals any replaced output as an
+`index` row, so the report counts it; the image build's probe now requires that
+for a `Read`. The paragraph below records the 2.1.x behaviour that motivated the
+decision.
+
+**Known lower bound in 2.1.x: replaced `Read`, `Grep` and `WebFetch` output is not
 measured.** 2.x journals `events` rows only for shell commands, edits, tool errors
 and `ctx_*` calls. A clean `Read`, `Grep` or `WebFetch` gets none, even when the
 hook replaces its output; it appears only in `sources`, which records what was
@@ -268,7 +274,7 @@ findings items that moved between 2.1.3 and 2.1.4: outbound calls (1), store
 layout and `CONTEXT_MODE_DATA_DIR` (3), and per-agent wiring (5). The three build
 guards that fail on upstream drift are the tool: the hook-table comparison, the
 OpenCode and Pi export checks, and the stats probe that requires a replaced `Read`
-to add no row.
+to add one counted call (it required none before 2.2.12).
 
 **Rejected: float on the latest.** The lockfile's integrity hash is the only
 control on what is installed, and a floating version removes it.
@@ -278,7 +284,7 @@ control on what is installed, and a floating version removes it.
 | Item | State |
 |---|---|
 | Concurrent runs share a store across PID namespaces | **Open**, accepted. `THREAT_MODEL.md` |
-| Replaced `Read`, `Grep`, `WebFetch` output unmeasured | **Open**, [#61](https://github.com/trevor-vaughan/claude-riotbox/issues/61) |
+| Replaced `Read`, `Grep`, `WebFetch` output unmeasured | **Resolved** by context-mode 2.2.12 journalling replaced outputs; was [#61](https://github.com/trevor-vaughan/claude-riotbox/issues/61) |
 | Same-agent concurrent runs' figure is an upper bound | **Open** |
 | OpenCode's embedded Bun not checked against the 24.15 floor | **Open** |
 | 1.x stores remain on disk, unread | By design, until the user deletes them |

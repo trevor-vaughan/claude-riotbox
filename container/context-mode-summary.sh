@@ -28,19 +28,13 @@
 #
 # Where the numbers come from. context-mode 2.x keeps one SQLite store per
 # project at ~/.context-mode/projects/<key>/context.db. It writes an `events`
-# row for shell commands, edits, tool errors and ctx_* calls — and for nothing
-# else: upstream's journalKind (src/core/hooks/dispatch.ts) gives a clean
-# Read, Grep, WebFetch or other host tool no row, even when the hook replaces
-# its output. Such an output is indexed into `sources` and leaves no byte pair
-# to measure. In a row, sandbox_bytes is what the call produced and
-# returned_bytes is what the model received. The stats shim
-# (container/context-mode-stats.mjs on the pinned Node) reads those rows; the
-# SQL and the exact row classes are in that file.
-#
-# So kept out is a LOWER BOUND: a replaced 169 KB Read is a real saving that
-# this report does not see. Counting it would mean reading `sources`, whose
-# rows do not say what the model received in place of the output; that is
-# left for a follow-up rather than estimated here.
+# row for shell commands, edits, tool errors and ctx_* calls. Since 2.2.12 it
+# also writes one (kind `index`) for any other host tool whose output the hook
+# replaced, a Read, Grep or WebFetch included; one left alone gets no row. In a
+# row, sandbox_bytes is what the call produced and returned_bytes is what the
+# model received. The stats shim (container/context-mode-stats.mjs on the
+# pinned Node) reads those rows; the SQL and the exact row classes are in that
+# file. The image build pins this with a real Read.
 #
 # THIS REPORT AND UPSTREAM'S `ctx_stats` DELIBERATELY DISAGREE, and the
 # difference is the whole point of the report — do not "restore parity".

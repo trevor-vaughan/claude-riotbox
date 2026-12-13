@@ -2167,10 +2167,10 @@ What changes when enabled:
   back out of the store, and it is omitted when it is zero. Both come from the
   `events` rows context-mode 2.x writes.
 
-  **Kept out is a lower bound.** context-mode 2.x writes those rows only for
-  shell commands, edits, tool errors and `ctx_*` calls. A `Read`, `Grep` or
-  `WebFetch` whose output the hook replaced leaves no row, so that saving is
-  real but not measured.
+  Those rows cover shell commands, edits, tool errors and `ctx_*` calls, and
+  (context-mode 2.2.12 and later) any other tool whose output the hook
+  replaced, such as a large `Read`. A `Read`, `Grep` or `WebFetch` whose output
+  is passed through unchanged saves nothing and leaves no row.
 
   This is deliberately **not** what upstream's `ctx_stats` shows. That headline
   nets re-reads against savings within each session, counts diagnostic and
