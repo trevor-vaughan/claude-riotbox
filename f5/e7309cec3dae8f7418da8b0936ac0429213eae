@@ -1,0 +1,41 @@
+README.md
+  s_d1276b7fb43e04::t_0a7b1d5dc0a1e3 531-532,846,848,1649,1722-1727
+bin/riotbox
+  s_d1276b7fb43e04::t_5f1d47399cc03f 80-84,392
+cmd/riotbox-core/egress.go
+  s_d1276b7fb43e04::t_8fc8d01cfc89ef 179-180,186-216,220-221,228,262,267,269
+cmd/riotbox-core/egress_test.go
+  s_d1276b7fb43e04::t_308b203ac1fed2 971-1008
+cmd/riotbox-core/main.go
+  s_d1276b7fb43e04::t_2af285082f4aed 95,99-101,245
+docs/dev/egress.md
+  s_d1276b7fb43e04::t_69c6bb7dcd6cb2 58-61
+internal/egress/state/state.go
+  s_d1276b7fb43e04::t_8abef3dc7b88e7 1073-1085,1087,1095,1111,1117-1131,1134
+internal/egress/state/state_test.go
+  s_d1276b7fb43e04::t_44cd428a001637 1078-1111
+libexec/egress.sh
+  s_d1276b7fb43e04::t_3d0bc64dfd4250 10,29-31,90,120-123,176-182,206-210
+libexec/remove-session.sh
+  s_d1276b7fb43e04::t_5fb4b8d358c392 5-7,14-17,31-32,37-38,54-55
+tests/egress-cli.venom.yml
+  s_d1276b7fb43e04::t_c20017029077ae 134-160
+tests/session-reset-filters.venom.yml
+  s_d1276b7fb43e04::t_7a76c22a722a43 259-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4bf93582447b066866b67d92e64d44c46856012f",
+  "prompts": {},
+  "sessions": {
+    "s_d1276b7fb43e04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0bf55453-ddb5-4a0c-8560-9e624bece6b1",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
