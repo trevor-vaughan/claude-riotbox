@@ -1,0 +1,35 @@
+internal/egress/pod/pod_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 242
+internal/egress/state/state_test.go
+  s_f02ad0ef77aac0::t_5d780713aebc27 273
+internal/egress/policy/resolve_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 119-133
+internal/egress/policy/policy_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 4,25-28,66-73,81-82,273-327
+cmd/riotbox-core/egress_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 482,484,591,859
+internal/egress/policy/os_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 27
+internal/egress/policy/conf_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 43,208,210,247
+internal/egress/policy/policy.go
+  s_f02ad0ef77aac0::t_50f8869e386445 12,46-48,53-69,83-101,125,127,129,131,138,142,202-206,209-211,220-256,331-337,361,369-381,398-411
+internal/egress/policy/resolve.go
+  s_f02ad0ef77aac0::t_dd4e9c93ddf420 170-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "43d72e003be4e408064fe401907fcc6b9d2dd53c",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
