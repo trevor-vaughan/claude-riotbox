@@ -1,0 +1,28 @@
+internal/egress/state/state_test.go
+  s_f02ad0ef77aac0::t_08883ecc777783 309-327
+internal/egress/policy/conf.go
+  s_f02ad0ef77aac0::t_d87701f214120b 371-383
+internal/egress/policy/os_test.go
+  s_f02ad0ef77aac0::t_08883ecc777783 29
+internal/egress/policy/groups.go
+  s_f02ad0ef77aac0::t_d87701f214120b 175-177
+internal/egress/state/state.go
+  s_f02ad0ef77aac0::t_d87701f214120b 565-569
+  s_f02ad0ef77aac0::t_a1a9683728988d 570-572
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ffcdeea33a39dc7bf5a39c79c0a7ea857e32870a",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
