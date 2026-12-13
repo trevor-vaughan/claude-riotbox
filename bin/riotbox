@@ -77,7 +77,11 @@ Privileged session modes (reduced isolation — see README):
 
 Session management:
   session-list                 List all RiotBox sessions
-  session-remove [key/path]    Remove a session (or --all)
+  session-remove [key/path]    Remove a session (or --all: as session-reset
+                               all, with its filters and skips)
+  session-prune [force]        List and remove every session whose projects
+                               no longer exist (session-reset all
+                               --project-missing)
   session-reset [all] [force]  Delete the current dir's session and state dirs
                                (pending overlays, Pi history, git-ai store too);
                                all: every session; force: no prompt
@@ -385,6 +389,7 @@ socket-shell)
 session-list) exec "${LIBEXEC}/list-sessions.sh" ;;
 session-remove) exec "${LIBEXEC}/remove-session.sh" "$@" ;;
 session-reset) exec "${LIBEXEC}/reset-session.sh" "$@" ;;
+session-prune) exec "${LIBEXEC}/reset-session.sh" all --project-missing "$@" ;;
 session-migrate) exec "${LIBEXEC}/migrate-session.sh" "$@" ;;
 egress) exec "${LIBEXEC}/egress.sh" "$@" ;;
 hub) exec "${LIBEXEC}/hub.sh" "$@" ;;

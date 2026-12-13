@@ -968,6 +968,44 @@ var _ = Describe("egress verbs", func() {
 				"  permissive: off (default)\n"))
 		})
 
+		Context("with --all", func() {
+			It("lists stopped sessions after the running ones, showing when each was last active", func() {
+				run := seed("run1")
+				gone := seed("gone1", policy.Entry{Host: "a.example", Port: 443})
+				Expect(gone.WriteProjects([]string{"/home/u/old"})).To(Succeed())
+				Expect(os.WriteFile(gone.EnvoyLog(), nil, 0o600)).To(Succeed())
+				at := time.Date(2026, 10, 1, 8, 30, 0, 0, time.UTC)
+				Expect(os.Chtimes(gone.EnvoyLog(), at, at)).To(Succeed())
+				env = append(env, "TZ=UTC", gatewaysJSON("run1"))
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root, "--all")
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				Expect(string(s.Out.Contents())).To(Equal("run1\n  started:    unknown\n  owner:      unknown\n  project:    unknown\n" +
+					"  log:        " + run.AccessLog() + "\n  strict:     off (default)\n  permissive: off (default)\n" +
+					"gone1\n  stopped:    last active 2026-10-01 08:30:00 UTC\n  project:    /home/u/old\n" +
+					"  log:        " + gone.AccessLog() + "\n  strict:     off (default)\n  permissive: off (default)\n" +
+					"  allow:      a.example\n"))
+			})
+
+			It("lists stopped sessions when none runs", func() {
+				seed("gone1")
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root, "--all")
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				Expect(string(s.Out.Contents())).To(HavePrefix("gone1\n  stopped:    last active "))
+			})
+
+			It("says so when there are no sessions at all", func() {
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root, "--all")
+				Expect(s.ExitCode()).To(Equal(0))
+				Expect(string(s.Out.Contents())).To(Equal("No egress sessions.\n"))
+			})
+
+			It("is the only way stopped sessions are shown", func() {
+				seed("gone1")
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root)
+				Expect(string(s.Out.Contents())).To(Equal("No egress sessions are running.\n"))
+			})
+		})
+
 		It("names each injected key's variable and host, never its value, between strict and allow", func() {
 			d := seed("s1", policy.Entry{Host: "api.anthropic.com", Port: 443}).WithRuntime(filepath.Join(tmp, "run"))
 			Expect(d.WriteInjection([]inject.Credential{

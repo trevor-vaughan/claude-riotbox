@@ -2,13 +2,19 @@
 set -euo pipefail
 # Remove one or more RiotBox sessions by session key or project path.
 # Required env: ROOT_DIR
-# Arguments: <session-key-or-path> [...] | --all
+# Arguments: <session-key-or-path> [...]
+#            | --all [--older-than Nd] [--larger-than SIZE]
+#              [--project-missing] [--pending-overlays]
 #
 # A session is a directory under the data dir that passes is_session
 # (scripts/lib/session-state.sh), plus its state dir under RIOTBOX_STATE_ROOT;
 # removing a session removes both. Nothing else is ever removed: on a rootless
 # install the app tree (bin/, libexec/, scripts/, ...) and backups/ share the
 # data dir with the sessions.
+#
+# --all is `session-reset all`: reset-session.sh owns the filters and the
+# safeguards (a running container, pending overlays), so they are not
+# repeated here.
 
 source "${ROOT_DIR}/scripts/mount-projects.sh"
 source "${ROOT_DIR}/libexec/session-summary.sh"
@@ -22,12 +28,14 @@ Error: specify one or more sessions to remove, or --all.
 
 Usage:
   riotbox session-remove <session-key-or-path> [...]
-  riotbox session-remove --all
+  riotbox session-remove --all [--older-than Nd] [--larger-than SIZE]
+                         [--project-missing] [--pending-overlays]
 
 Arguments can be:
   session key   The encoded key shown by 'riotbox session-list'
   project path  A path to a project directory (e.g. . or /home/user/myapp)
-  --all         Remove all sessions
+  --all         Remove all sessions, narrowed by the options as for
+                'riotbox session-reset all'
 
 Run 'riotbox session-list' to see available sessions.
 EOF
@@ -43,18 +51,8 @@ riotbox_core_require || exit 1
 to_remove=()
 
 if [[ "$1" = "--all" ]]; then
-	# dotglob: a multi-project session key starts with the first project's
-	# basename, so ".dotfiles" gives a key that starts with a dot.
-	shopt -s dotglob
-	for d in "${session_root}"/*/; do
-		# shellcheck disable=SC2310 # a predicate designed for conditions
-		is_session "${d%/}" "${state_root}/$(basename "${d}")" || continue
-		to_remove+=("${d%/}")
-	done
-	if [[ ${#to_remove[@]} -eq 0 ]]; then
-		echo "No sessions found."
-		exit 0
-	fi
+	shift
+	exec "${ROOT_DIR}/libexec/reset-session.sh" all "$@"
 else
 	for arg in "$@"; do
 		if [[ -z "${arg}" ]]; then

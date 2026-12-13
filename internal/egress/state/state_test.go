@@ -1075,6 +1075,40 @@ var _ = Describe("Stale", func() {
 	})
 })
 
+var _ = Describe("UnusedSessions", func() {
+	var root string
+	BeforeEach(func() { root = GinkgoT().TempDir() })
+
+	It("lists every dir live does not name, with its Envoy log's mtime, else the dir's", func() {
+		for _, name := range []string{"logged", "bare", "live"} {
+			Expect(mustOpen(root, name).Create()).To(Succeed())
+		}
+		logged := mustOpen(root, "logged").EnvoyLog()
+		Expect(os.WriteFile(logged, nil, 0o600)).To(Succeed())
+		loggedAt := time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC)
+		Expect(os.Chtimes(logged, loggedAt, loggedAt)).To(Succeed())
+		bareAt := time.Date(2026, 10, 2, 8, 0, 0, 0, time.UTC)
+		Expect(os.Chtimes(mustOpen(root, "bare").Path(), bareAt, bareAt)).To(Succeed())
+		got, err := state.UnusedSessions(root, map[string]bool{"live": true})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveLen(2))
+		byName := map[string]time.Time{}
+		for _, u := range got {
+			byName[u.Name] = u.LastUse
+		}
+		Expect(byName["logged"]).To(BeTemporally("==", loggedAt))
+		Expect(byName["bare"]).To(BeTemporally("==", bareAt))
+	})
+
+	It("ignores symlinks, invalid names and files, and a missing root", func() {
+		Expect(os.Symlink("/", filepath.Join(root, "link"))).To(Succeed())
+		Expect(os.Mkdir(filepath.Join(root, "-bad"), 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(root, "file"), nil, 0o600)).To(Succeed())
+		Expect(state.UnusedSessions(root, nil)).To(BeEmpty())
+		Expect(state.UnusedSessions(filepath.Join(root, "nope"), nil)).To(BeEmpty())
+	})
+})
+
 var _ = Describe("a session's own egress.conf", func() {
 	var d state.Dir
 	var sys, user, own string

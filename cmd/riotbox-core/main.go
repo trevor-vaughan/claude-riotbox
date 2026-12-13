@@ -92,11 +92,13 @@ verbs:
                          remove egress sessions whose launch is gone, their
                          secrets after an hour unused, and state dirs
                          unused for 7 days
-  egress-list --engine <engine> --state-root <dir>
+  egress-list --engine <engine> --state-root <dir> [--all]
                          print each running egress session's start, owner
                          PID, projects, log, own conf, strict setting,
                          permissive setting, injected keys
-                         and allowlist
+                         and allowlist; --all adds the stopped sessions
+                         whose state dir is not yet swept, with when each
+                         was last active
   egress-allow --engine <engine> --state-root <dir> --system-conf <file>
                --user-conf <file> [--session <name>] [--save-to <file>]
                <entry | @group>
@@ -240,7 +242,7 @@ var verbs = map[string]verb{
 	},
 	"egress-down":       {options: []string{"--engine", "--state-root"}, minArgs: 1, maxArgs: 1, run: egressDown},
 	"egress-sweep":      {options: []string{"--engine", "--state-root"}, run: egressSweep},
-	"egress-list":       {options: []string{"--engine", "--state-root"}, run: egressList},
+	"egress-list":       {options: []string{"--engine", "--state-root"}, flags: []string{"--all"}, run: egressList},
 	"egress-allow":      {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-allow", false)},
 	"egress-deny":       {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-deny", true)},
 	"egress-strict":     {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressStrict},
