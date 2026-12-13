@@ -1,0 +1,21 @@
+internal/egress/envoyconfig/ipregex.go
+  s_f02ad0ef77aac0::t_770e3cd1bfdc33 1-114
+internal/egress/envoyconfig/ipregex_internal_test.go
+  s_f02ad0ef77aac0::t_770e3cd1bfdc33 1-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c52386a95550fd7ab2daf81472ded63f77dfc7f8",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
