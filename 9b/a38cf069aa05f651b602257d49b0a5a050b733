@@ -1,0 +1,132 @@
+docs/dev/decisions/context-mode-opencode.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/dev/decisions/should-the-agent-run-in-a-worktree.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 13
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/dev/egress.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 9
+docs/usage/authorship.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-188
+docs/dev/context-mode.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 8
+  s_fb90eb4d00eea2::t_bd4a5e27a5ebdd 92-93
+docs/dev/host-config.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 8
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+CONTRIBUTING.md
+  s_fb90eb4d00eea2::t_bd4a5e27a5ebdd 8,14
+docs/dev/riotbox-core.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 9,451
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+docs/usage/context-compression.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-549
+docs/usage/session-state.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-144
+docs/README.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4,6,21-22,28,30
+docs/usage/egress.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-773
+docs/dev/adding-an-agent.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 4
+docs/dev/decisions/context-mode-ledger.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+THREAT_MODEL.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 219,513,529,559
+tests/build-idmap.venom.yml
+  s_fb90eb4d00eea2::t_f2ec7761657552 21
+docs/dev/mount-projects.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 4
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3
+docs/dev/os-contract.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 4
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3
+docs/usage/podman-setup.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-98
+docs/dev/exec-trace.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 9
+docs/usage/safety.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-358
+docs/usage/README.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 1-25
+docs/dev/development.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-86
+docs/dev/decisions/opencode-v2.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/dev/decisions/egress-proxy.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 16
+docs/dev/decisions/openshell-port.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/usage/troubleshooting.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-113
+docs/dev/decisions/checkpoint-snapshots-refs-not-tags.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 13
+docs/dev/decisions/context-mode-2x-migration.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/usage/commands-and-tools.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-152
+docs/dev/decisions/pi-support.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 15
+docs/dev/decisions/yep-anywhere.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/usage/exec-trace.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-126
+docs/dev/decisions/context-mode-adoption.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+scripts/build.sh
+  s_fb90eb4d00eea2::t_f2ec7761657552 137
+docs/usage/agents.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-114
+docs/usage/installation.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-113
+docs/dev/decisions/README.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 4
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3
+docs/dev/decisions/session-state-dir.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 14,187
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/usage/gh-glab.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-114
+docs/usage/how-it-works.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-14
+docs/dev/decisions/session-core-language.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/dev/decisions/context-mode-native-plugin.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4
+docs/usage/mounts.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-177
+docs/usage/runtime-modes.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-89
+docs/usage/anywhere.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-232
+docs/dev/agent-contract.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 421,615
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+docs/usage/overlay.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-132
+README.md
+  s_fb90eb4d00eea2::t_8eb3cb6ad586dc 45,49-50,53,78,80-86,88,90,92,94
+  s_fb90eb4d00eea2::t_f2ec7761657552 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9ba38cf069aa05f651b602257d49b0a5a050b733",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
