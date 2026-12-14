@@ -1,0 +1,315 @@
+internal/egress/pod/pod_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 242
+internal/egress/state/state_test.go
+  s_f02ad0ef77aac0::t_5d780713aebc27 273
+internal/egress/policy/resolve_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 119-133
+internal/egress/policy/policy_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 4,25-28,66-73,81-82,273-327
+cmd/riotbox-core/egress_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 482,484,591,859
+internal/egress/policy/os_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 27
+internal/egress/policy/conf_test.go
+  s_f02ad0ef77aac0::t_8307969cc2890b 43,208,210,247
+internal/egress/policy/policy.go
+  s_f02ad0ef77aac0::t_50f8869e386445 12,46-48,53-69,83-101,125,127,129,131,138,142,202-206,209-211,220-256,331-337,361,369-381,398-411
+internal/egress/policy/resolve.go
+  s_f02ad0ef77aac0::t_dd4e9c93ddf420 170-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "43d72e003be4e408064fe401907fcc6b9d2dd53c",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+internal/egress/policy/policy_test.go
+  s_f02ad0ef77aac0::t_7456b4858c7c37 299-310,323-333,345-347
+  s_f02ad0ef77aac0::t_293ec3296b865e 348
+internal/egress/policy/resolve_test.go
+  s_f02ad0ef77aac0::t_7456b4858c7c37 128-133
+internal/egress/policy/policy.go
+  s_f02ad0ef77aac0::t_7456b4858c7c37 74,141-156,216-217,237,239,241-243,245-247,389-391,420-421
+  s_f02ad0ef77aac0::t_d0600e45e841e6 422-423
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a6f48c752ed2e14c1fe90ae2fe3d600442bf2ced",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+internal/egress/state/state_test.go
+  s_f02ad0ef77aac0::t_08883ecc777783 309-327
+internal/egress/policy/conf.go
+  s_f02ad0ef77aac0::t_d87701f214120b 371-383
+internal/egress/policy/os_test.go
+  s_f02ad0ef77aac0::t_08883ecc777783 29
+internal/egress/policy/groups.go
+  s_f02ad0ef77aac0::t_d87701f214120b 175-177
+internal/egress/state/state.go
+  s_f02ad0ef77aac0::t_d87701f214120b 565-569
+  s_f02ad0ef77aac0::t_a1a9683728988d 570-572
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ffcdeea33a39dc7bf5a39c79c0a7ea857e32870a",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+internal/egress/envoyconfig/ipregex.go
+  s_f02ad0ef77aac0::t_770e3cd1bfdc33 1-114
+internal/egress/envoyconfig/ipregex_internal_test.go
+  s_f02ad0ef77aac0::t_770e3cd1bfdc33 1-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c52386a95550fd7ab2daf81472ded63f77dfc7f8",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+internal/egress/envoyconfig/envoyconfig.go
+  s_f02ad0ef77aac0::t_083afcbadb6f42 394-399,417-425,455-456,476,551-553,673-678,682,707-709,743-745
+internal/egress/envoyconfig/envoyconfig_test.go
+  s_f02ad0ef77aac0::t_3b067dadde73bb 6,529-536
+  s_f02ad0ef77aac0::t_8f77dcad20b342 537-538
+internal/egress/envoyconfig/ip_test.go
+  s_f02ad0ef77aac0::t_3b067dadde73bb 1-69,81-123
+  s_f02ad0ef77aac0::t_5b2fcf9d4998af 70-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6185cacf45b4747159a0615afc6864ff7dc04fa8",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+cmd/riotbox-core/egress_test.go
+  s_f02ad0ef77aac0::t_f5afb41fd4591b 515-523,525-552
+  s_f02ad0ef77aac0::t_70b8e88203e05c 524
+internal/egress/state/state_test.go
+  s_f02ad0ef77aac0::t_f5afb41fd4591b 219-233,435-441,443-444
+  s_f02ad0ef77aac0::t_70b8e88203e05c 442
+  s_f02ad0ef77aac0::t_9af3c0298c65b5 445
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "38a8f4e8631269b10dde6182243f6bbb420513d8",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+internal/egress/envoyconfig/ip_test.go
+  s_f02ad0ef77aac0::t_601d34f3a80bb0 42-86,116,127-129,131,134-139,164-250
+  s_f02ad0ef77aac0::t_0b3f77bbe1866a 251
+internal/egress/envoyconfig/envoyconfig.go
+  s_f02ad0ef77aac0::t_e42eedbf79e923 398-399,741,744,746-747
+internal/egress/envoyconfig/envoyconfig_test.go
+  s_f02ad0ef77aac0::t_e42eedbf79e923 535-539
+  s_f02ad0ef77aac0::t_601d34f3a80bb0 531,540-543,545
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4002a044024710f3b3b7ad2a3d51a64e2a9678c3",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+tests/egress-e2e.venom.yml
+  s_f02ad0ef77aac0::t_cd0a2ba8b6cef3 432-465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "34962192aedd1ca252aa41563480a3ca63b39fa7",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+THREAT_MODEL.md
+  s_f02ad0ef77aac0::t_0f792c052ab584 1458-1459,1516-1531
+docs/dev/decisions/egress-proxy.md
+  s_f02ad0ef77aac0::t_0f792c052ab584 340-390
+README.md
+  s_f02ad0ef77aac0::t_1c682523423325 1490,1507-1519,1673-1679
+  s_f02ad0ef77aac0::t_a09762933c0ba5 1922-1926
+docs/dev/egress.md
+  s_f02ad0ef77aac0::t_0f792c052ab584 375
+  s_f02ad0ef77aac0::t_a09762933c0ba5 230-231,410-448
+  s_f02ad0ef77aac0::t_06c99c3ddaf1bc 449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eb8aa810cb2b5e1f592492508bca839476053757",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+cmd/riotbox-core/egress.go
+  s_f02ad0ef77aac0::t_e45549a7d31bc9 386
+  s_f02ad0ef77aac0::t_acac07c6dc0639 384
+  s_f02ad0ef77aac0::t_62ead9f41477ca 378-382
+cmd/riotbox-core/egress_test.go
+  s_f02ad0ef77aac0::t_a21a84a0eeef03 542-569
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b8141f03cc442ced69f8ff4542b9287b6e34d3fd",
+  "prompts": {},
+  "sessions": {
+    "s_f02ad0ef77aac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b2563212-dc12-4152-b63e-2d00fcd80dc2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+internal/egress/policy/policy.go
+  s_17df055525c824::t_4d259f4fed5e53 155-157
+  s_17df055525c824::t_03fb655ae15dcb 46-49,154,177-179,244-246,248,250,252-256,258-259,261
+internal/egress/policy/policy_test.go
+  s_17df055525c824::t_4bc6e44ed69d88 280-282,284-285,289-290,304-331
+  s_17df055525c824::t_5b49e2a004bc1b 332
+docs/dev/egress.md
+  s_17df055525c824::t_b56ea30c1c0893 421-429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d080c8602a809f7c8f184e5f3ac5b4b9543fb424",
+  "prompts": {},
+  "sessions": {
+    "s_17df055525c824": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c894b903-96f8-4641-98ac-dbdaee8a8266",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+cmd/riotbox-core/egress_test.go
+  s_17df055525c824::t_fc22840266caa9 556
+  s_17df055525c824::t_3504751e8b628e 533-555,557-569
+README.md
+  s_17df055525c824::t_6e71c8cf5e18fb 1677-1678
+  s_17df055525c824::t_b56ea30c1c0893 1510-1511
+cmd/riotbox-core/egress.go
+  s_17df055525c824::t_063dc8d04b7c5f 436-438,577-601
+  s_17df055525c824::t_5650003a66a4e5 602-603
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "73cbf4c9fb4d01cbeb79f238b46447239476b963",
+  "prompts": {},
+  "sessions": {
+    "s_17df055525c824": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c894b903-96f8-4641-98ac-dbdaee8a8266",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
