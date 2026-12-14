@@ -1,0 +1,24 @@
+libexec/launch.sh
+  s_0202a39e59a558::t_5a7bb04a0c4c0d 7,111-117,405-409,450
+libexec/trace-lib.sh
+  s_0202a39e59a558::t_71f1599cf58071 51
+  s_0202a39e59a558::t_3a3512ba0bc942 1-50,52-62
+tests/exec-trace.venom.yml
+  s_0202a39e59a558::t_8a23b2c02fda78 47-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "72efbd862e88c32ead2244f9aa19c639ba37ef7a",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
