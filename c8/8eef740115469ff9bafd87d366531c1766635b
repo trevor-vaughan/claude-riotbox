@@ -1,0 +1,27 @@
+scripts/mount-projects.sh
+  s_0202a39e59a558::t_b06da48aadd6c8 145,150,152,163-164
+bin/riotbox
+  s_0202a39e59a558::t_b06da48aadd6c8 99-100,198,398
+tests/exec-trace.venom.yml
+  s_0202a39e59a558::t_c8b6c7ab84c00b 1-40
+libexec/trace.sh
+  s_0202a39e59a558::t_ed4426757690ae 42,106-111
+  s_0202a39e59a558::t_7ddea02594d143 93
+  s_0202a39e59a558::t_215e3fb325f873 1-41,43-92,94-105,112-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c88eef740115469ff9bafd87d366531c1766635b",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
