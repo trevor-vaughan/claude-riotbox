@@ -294,6 +294,9 @@ testcases:
           trap 'rm -rf "${T}"' EXIT
           gone="$(make_session gone)"; here="$(make_session here)"
           rmdir "${T}/projects/gone"
+          # bin/riotbox picks its engine from PATH, ignoring CONTAINER_CMD.
+          mkdir "${T}/stubbin"; ln -s "${T}/engine" "${T}/stubbin/podman"
+          export PATH="${T}/stubbin:${PATH}"
           out="$(printf 'n\n' | "{{.riotbox_dir}}/bin/riotbox" session-prune)"
           grep -qF "${T}/projects/gone" <<<"${out}" || { echo "FAIL: the orphan was not listed"; echo "${out}"; exit 1; }
           if grep -qF "${T}/projects/here" <<<"${out}"; then echo "FAIL: a live session was listed"; exit 1; fi
