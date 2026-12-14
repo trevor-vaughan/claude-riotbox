@@ -1,0 +1,25 @@
+internal/egress/policy/policy.go
+  s_17df055525c824::t_4d259f4fed5e53 155-157
+  s_17df055525c824::t_03fb655ae15dcb 46-49,154,177-179,244-246,248,250,252-256,258-259,261
+internal/egress/policy/policy_test.go
+  s_17df055525c824::t_4bc6e44ed69d88 280-282,284-285,289-290,304-331
+  s_17df055525c824::t_5b49e2a004bc1b 332
+docs/dev/egress.md
+  s_17df055525c824::t_b56ea30c1c0893 421-429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d080c8602a809f7c8f184e5f3ac5b4b9543fb424",
+  "prompts": {},
+  "sessions": {
+    "s_17df055525c824": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c894b903-96f8-4641-98ac-dbdaee8a8266",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
