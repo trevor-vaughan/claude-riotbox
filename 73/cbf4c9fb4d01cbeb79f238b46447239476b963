@@ -1,0 +1,26 @@
+cmd/riotbox-core/egress_test.go
+  s_17df055525c824::t_fc22840266caa9 556
+  s_17df055525c824::t_3504751e8b628e 533-555,557-569
+README.md
+  s_17df055525c824::t_6e71c8cf5e18fb 1677-1678
+  s_17df055525c824::t_b56ea30c1c0893 1510-1511
+cmd/riotbox-core/egress.go
+  s_17df055525c824::t_063dc8d04b7c5f 436-438,577-601
+  s_17df055525c824::t_5650003a66a4e5 602-603
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "73cbf4c9fb4d01cbeb79f238b46447239476b963",
+  "prompts": {},
+  "sessions": {
+    "s_17df055525c824": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c894b903-96f8-4641-98ac-dbdaee8a8266",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
