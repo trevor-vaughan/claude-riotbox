@@ -6,9 +6,11 @@
 # tools can use localhost:PORT for a host service such as an ssh -L forward.
 #
 # riotbox-core egress-up mounts the session's share dir read-only at
-# /run/riotbox-egress-share only when the launch's allowlist names
-# host.containers.internal and rootless podman runs on pasta: a copy of
-# riotbox-core and hostlink.ports. riotbox-core hostlink-listen polls the
+# /run/riotbox-egress-share in every egress session: a copy of riotbox-core
+# and hostlink.ports. Only when the launch's allowlist names
+# host.containers.internal and rootless podman runs on pasta does it also
+# set RIOTBOX_EGRESS_HOSTLINK, which asks for the listeners.
+# riotbox-core hostlink-listen polls the
 # ports file, so a live allow or deny applies without a restart, and tunnels
 # each connection through the proxy (HTTPS_PROXY). NO_PROXY already keeps
 # tools' connections to localhost direct.
@@ -19,8 +21,9 @@
 #
 # Public:
 #   egress_hostlink_apply [share-dir] [log]
-#       Outside an egress session (RIOTBOX_EGRESS_SESSION unset), or
-#       without an executable <share-dir>/riotbox-core (default share dir
+#       Outside an egress session (RIOTBOX_EGRESS_SESSION unset), without
+#       RIOTBOX_EGRESS_HOSTLINK, or without an executable
+#       <share-dir>/riotbox-core (default share dir
 #       /run/riotbox-egress-share), do nothing. Otherwise start
 #       riotbox-core hostlink-listen in the background, detached from the
 #       shell's jobs, appending its output to <log> (default
@@ -32,7 +35,7 @@
 
 egress_hostlink_apply() {
 	local share="${1:-/run/riotbox-egress-share}" log="${2:-${HOME}/.riotbox/hostlink.log}"
-	[[ -n "${RIOTBOX_EGRESS_SESSION:-}" && -x "${share}/riotbox-core" ]] || return 0
+	[[ -n "${RIOTBOX_EGRESS_SESSION:-}" && -n "${RIOTBOX_EGRESS_HOSTLINK:-}" && -x "${share}/riotbox-core" ]] || return 0
 	if [[ -z "${HTTPS_PROXY:-}" ]]; then
 		echo "WARNING: egress: HTTPS_PROXY is not set; no localhost listeners for host ports (host.containers.internal:PORT needs the proxy too)." >&2
 		return 1

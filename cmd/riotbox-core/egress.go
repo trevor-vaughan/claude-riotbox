@@ -122,7 +122,7 @@ func egressUp(a parsedArgs, stdout, stderr io.Writer) int {
 	}
 	core, err := os.Executable()
 	if err != nil {
-		return egressFailed(stderr, fmt.Errorf("finding riotbox-core for the hostlink relay: %w", err))
+		return egressFailed(stderr, fmt.Errorf("finding riotbox-core to install in the session: %w", err))
 	}
 	flags, err := pod.NewManager(a.opts["--engine"], stderr).Up(pod.UpRequest{
 		Dir:         dir,

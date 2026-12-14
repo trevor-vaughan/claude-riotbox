@@ -161,7 +161,7 @@ var _ = Describe("Dir", func() {
 		It("says what failed when riotbox-core cannot be read", func() {
 			Expect(d.Create()).To(Succeed())
 			Expect(d.InstallCore(filepath.Join(GinkgoT().TempDir(), "missing"))).
-				To(MatchError(ContainSubstring("copying riotbox-core for the hostlink relay")))
+				To(MatchError(ContainSubstring("copying riotbox-core into the session's share dir")))
 		})
 
 		It("has a relay only while the relay's socket is there", func() {

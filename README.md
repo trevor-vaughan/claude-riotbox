@@ -1639,6 +1639,35 @@ connections fail with `503`. Notes:
   host's network address, and is allowed or refused by name like any other
   host. See [THREAT_MODEL.md](THREAT_MODEL.md).
 
+#### Git and SSH through the proxy
+
+SSH to a host is a CONNECT tunnel like any other, so allow the host and
+port, then give `ssh` the session's `connect-tunnel` helper as its
+ProxyCommand. For a git server without HTTP:
+
+```ini
+git.example.com:22
+```
+
+```sshconfig
+# ~/.ssh/config in the session
+Host git.example.com
+  ProxyCommand /run/riotbox-egress-share/riotbox-core connect-tunnel --proxy "$HTTPS_PROXY" %h %p
+```
+
+Or per command, without a config file:
+`GIT_SSH_COMMAND='ssh -o "ProxyCommand=/run/riotbox-egress-share/riotbox-core connect-tunnel --proxy $HTTPS_PROXY %h %p"' git clone ...`.
+
+- Entries are names, not networks: there is no CIDR rule, and a wildcard
+  such as `*.corp.example.com:22` opens SSH to every host under it. For
+  restricted management access prefer an `ssh -L` forward on the host (see
+  above), which names the exact target.
+- The session has no SSH key (`~/.ssh` is never mounted). A key you put in
+  the session is readable by the agent: use a read-only deploy key scoped
+  to the repositories it needs.
+- A refused host prints the proxy's refusal (`the proxy refused: "HTTP/1.1
+  403 Forbidden"`) and `ssh` exits with `Connection closed`.
+
 ### Changing a running session
 
 `egress.conf` is read when a session starts. To change a session without
@@ -2031,7 +2060,9 @@ above).
 - dnf in a session no longer checks repository metadata against its mirror
   list's checksum; packages are still GPG-checked, and fetched over TLS from
   the distro's own mirror.
-- Git over SSH does not work; use HTTPS remotes.
+- Git over SSH works only in an egress session, through the proxy (see
+  [Git and SSH through the proxy](#git-and-ssh-through-the-proxy)); elsewhere
+  use HTTPS remotes.
 - Nested podman (`RIOTBOX_NESTED=1`) needs `@containers` (or your
   registries) allowed; the template has it, commented out.
 - An allowed name can resolve to a private or loopback address; the proxy

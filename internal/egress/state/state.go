@@ -460,12 +460,12 @@ func (d Dir) Remove() error { return os.RemoveAll(d.Path()) }
 
 // InstallCore copies the riotbox-core binary at src to Core, mode 0700,
 // replacing a reused session dir's copy. The hostlink sidecar and the
-// agent run the copy: mounting the installed binary would need the :z
+// agent (its listeners and connect-tunnel) run the copy: mounting the installed binary would need the :z
 // option, which relabels the user's install on an SELinux host.
 func (d Dir) InstallCore(src string) error {
 	data, err := os.ReadFile(src)
 	if err != nil {
-		return fmt.Errorf("copying riotbox-core for the hostlink relay: %w", err)
+		return fmt.Errorf("copying riotbox-core into the session's share dir: %w", err)
 	}
 	return writeAtomicMode(d.Core(), data, 0o700)
 }

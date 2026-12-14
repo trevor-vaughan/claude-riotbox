@@ -146,6 +146,9 @@ verbs:
   hostlink-listen --ports <file> --proxy http://<host>:<port>
                          listen on 127.0.0.1 for each port the file lists
                          and tunnel each connection through the proxy
+  connect-tunnel --proxy http://<host>:<port> <host> <port>
+                         ssh ProxyCommand: tunnel stdin and stdout through
+                         the proxy as a CONNECT to <host>:<port>
   hub --engine <engine> --state-root <dir> --data-dir <dir> --listen <addr:port>
                          serve the page that lists running riotbox anywhere
                          sessions; prints its link, runs until killed
@@ -252,6 +255,7 @@ var verbs = map[string]verb{
 	"egress-log":        {options: []string{"--engine", "--state-root"}, optional: []string{"--session"}, flags: []string{"--would-deny", "--follow"}, run: egressLog},
 	"hostlink-relay":    {options: []string{"--socket", "--ports", "--target"}, run: hostlinkRelay},
 	"hostlink-listen":   {options: []string{"--ports", "--proxy"}, run: hostlinkListen},
+	"connect-tunnel":    {options: []string{"--proxy"}, minArgs: 2, maxArgs: 2, run: connectTunnel},
 	"hub":               {options: []string{"--engine", "--state-root", "--data-dir", "--listen"}, run: hubServe},
 	"hub-link":          {options: []string{"--data-dir", "--listen"}, run: hubLink},
 	"hub-new-token":     {options: []string{"--data-dir", "--listen"}, run: hubNewToken},

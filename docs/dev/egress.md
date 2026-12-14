@@ -322,7 +322,7 @@ mode 0700 (`state.Dir.Create` refuses a link in place of the session,
 | `secrets/` | Only in sessions an earlier build started: the secrets dir now lives on the runtime tmpfs (below). `RemoveSecrets`, and so `egress-down` and the sweep, still delete it |
 | `ca.crt` | The session CA's certificate (0600; the agent runs as the owning uid), mounted read-only into the agent at `/run/riotbox-egress/ca.crt`. Its key is never written |
 | `injected` | One `VARIABLE host header` line per injected key, never a value. `WriteConfig` and `Reload` render the interception from it; `list` prints it |
-| `share/` | The one dir the agent sees besides `ca.crt`, mounted read-only at `/run/riotbox-egress-share` into the agent (and the sidecar) only when the relay starts: `riotbox-core` (a copy of the host's, mode 0700, only when the relay starts) and `hostlink.ports`. Not under `/run/riotbox-egress`, where `ca.crt` is a file mount |
+| `share/` | The one dir the agent sees besides `ca.crt`, mounted read-only at `/run/riotbox-egress-share` into the agent in every egress session, and into the sidecar when the relay starts: `riotbox-core` (a copy of the host's, mode 0700; the relay's binary, the agent's listeners and the `connect-tunnel` ProxyCommand) and `hostlink.ports`. Not under `/run/riotbox-egress`, where `ca.crt` is a file mount |
 | `hostlink/` | The relay's `relay.sock`: read-write in the relay, read-only in Envoy |
 | `.lock` | Serialises the commands that change the session |
 
@@ -563,7 +563,7 @@ every port.
 
 **Agent listeners.** `container/entrypoint.sh` calls `egress_hostlink_apply`
 (`scripts/lib/egress-hostlink.sh`), which runs `riotbox-core hostlink-listen`
-in the background when the session has the share dir, logging to
+in the background when `RIOTBOX_EGRESS_HOSTLINK` is set (only when the relay started; every session has the share dir), logging to
 `~/.riotbox/hostlink.log`. It listens on `127.0.0.1:PORT` for each listed
 port and tunnels each connection through the proxy with a CONNECT. It polls
 the ports file every 2 s, opening and closing listeners; open connections
@@ -577,16 +577,27 @@ entry for the name itself (a wildcard does not count) and
 `podman info` reports the rootless network command as pasta. The reason is
 cost: the sidecar's conmon and pasta use about 2 of the user's shared
 `fs.inotify.max_user_instances` (default 128) per session, and Envoy aborts
-when they run out. The order is copy `riotbox-core` into `share/` → networks
+when they run out. The order is copy `riotbox-core` into `share/` (every session, relay or not) → networks
 → sidecar → wait for the relay to answer on `relay.sock` (a stale one is
 removed first) → Envoy, so the relay serves the socket when Envoy starts. Without pasta, `Up` warns that the
 CONNECTs will fail with 503 and starts the session without the sidecar or
-the agent's share mount. A live allow of the name in a session without a
+the agent's `RIOTBOX_EGRESS_HOSTLINK` marker (the share mount stays). A live allow of the name in a session without a
 relay answering on its socket (`HasRelay` dials it, so a crashed relay's
 socket does not count) prints `warnNoRelay`'s warning: restart the session.
 `Down` removes the sidecar with the agent and Envoy, then the socket and
 the `riotbox-core` copy; the sweep tears sessions down through `Down` and
 also removes orphaned `<name>-hostlink` containers (`sweepHostlinks`).
+
+**SSH over a CONNECT tunnel.** `riotbox-core connect-tunnel --proxy
+http://<host>:<port> <host> <port>` is an `ssh` ProxyCommand: it opens a
+CONNECT to `host:port` through the proxy (`hostlink.ConnectStdio`, the same
+`connect` handshake the listeners use) and copies stdin and stdout over it.
+The allowlist decides, so `git.example.com:22` must be an entry; the
+proxy's refusal is printed and the exit status is 1. It checks `host`
+against `[0-9A-Za-z._:-]+` and `port` against 1-65535 before either reaches
+the request line, because ssh's `%h` and `%p` come from the user's ssh
+config. It needs no relay, so the share dir's `riotbox-core` is in every
+session.
 
 ## Telling the agent about denials
 

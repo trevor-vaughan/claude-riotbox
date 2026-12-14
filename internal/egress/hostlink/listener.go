@@ -1,11 +1,9 @@
 package hostlink
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log"
 	"maps"
@@ -13,7 +11,6 @@ import (
 	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/trevor-vaughan/claude-riotbox/internal/egress/policy"
@@ -129,42 +126,11 @@ func (l Listener) serve(ln net.Listener, port int) {
 // tunnel opens a CONNECT to policy.HostLink on port through the proxy and
 // pipes c through it; any answer but 200 closes c.
 func (l Listener) tunnel(c net.Conn, port int) {
-	up, err := net.DialTimeout("tcp", l.Proxy, dialTimeout)
-	if err != nil {
-		l.Log.Printf("port %d: reaching the proxy: %v", port, err)
-		_ = c.Close()
-		return
-	}
-	fail := func(format string, args ...any) {
-		l.Log.Printf("port %d: "+format, append([]any{port}, args...)...)
-		_ = c.Close()
-		_ = up.Close()
-	}
 	authority := net.JoinHostPort(policy.HostLink, strconv.Itoa(port))
-	if err := up.SetDeadline(time.Now().Add(headTimeout)); err != nil {
-		fail("%v", err)
-		return
-	}
-	if _, err := fmt.Fprintf(up, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", authority, authority); err != nil {
-		fail("%v", err)
-		return
-	}
-	br := bufio.NewReaderSize(up, maxHead)
-	head, err := readHead(br)
+	up, br, err := connect(l.Proxy, authority)
 	if err != nil {
-		fail("reading the proxy's answer: %v", err)
-		return
-	}
-	if len(head) == 0 {
-		fail("the proxy sent an empty answer")
-		return
-	}
-	if f := strings.Fields(head[0]); len(f) < 2 || f[1] != "200" {
-		fail("the proxy refused: %q", head[0])
-		return
-	}
-	if err := up.SetDeadline(time.Time{}); err != nil {
-		fail("%v", err)
+		l.Log.Printf("port %d: %v", port, err)
+		_ = c.Close()
 		return
 	}
 	sent, received := pipe(c, c, up, br)
