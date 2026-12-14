@@ -528,7 +528,8 @@ anything the agent can. See
 | `riotbox socket-run "<task>" [dir]`   | Run with shared host podman socket (WARNING: grants host root)                                                                              |
 | `riotbox socket-shell [dir]`          | Shell with shared host podman socket (WARNING: grants host root)                                                                            |
 | `riotbox session-list`                | List all RiotBox sessions                                                                                                                   |
-| `riotbox session-remove [key/path]`   | Remove a session — its session and state dirs — by key or project path (or `--all`)                                                         |
+| `riotbox session-remove [key/path]`   | Remove a session — its session and state dirs — by key or project path, or `--all` with the same options as `session-reset all` (see below)  |
+| `riotbox session-prune [force]`       | List the sessions whose projects no longer exist, then remove them after a prompt (`session-reset all --project-missing`)                  |
 | `riotbox session-reset [all] [force] [--older-than Nd] [--larger-than SIZE] [--project-missing] [--pending-overlays]` | Delete the current dir's session and state dirs, pending overlays too ([see](#session-state-directory)); `all`: every one, narrowed by the options (ANDed; refused without `all`); `force`: no prompt. `all` skips sessions with pending overlay changes unless `--pending-overlays`, and always skips sessions with a running container |
 | `riotbox session-migrate [project...]` | Retry moving the current dir's old session data where an upgrade's move failed ([see](#upgrading-from-a-release-that-kept-state-in-the-session-directory)) |
 | `riotbox overlays`                    | List sessions with pending overlay data (podman-only)                                                                                       |
@@ -842,9 +843,9 @@ The container can change anything in the session directory, including swapping a
 
 Launches of one project sync your config one at a time, which is why RiotBox needs `flock`. If a launch stops with `Error: <entry> in <dir> changed during sync (…); aborting.`, something modified that entry while the launch was replacing it — most likely a running session of the same project writing to its config. Nothing was written through a link; launch again.
 
-**Removing sessions.** `riotbox session-remove` and `riotbox session-reset` delete the state directory together with the session directory, and `riotbox session-list` counts both in a session's size. That deletes the session's unaccepted overlay changes, Pi session history, headroom memory, opencode data and git-ai store, and `session-remove` and a single-session `session-reset` do not check for pending overlay changes first: run `riotbox overlays` before using them. Both act only on directories RiotBox marked as sessions (they hold `.projects`, or their state directory holds the project record a launch writes, so a session launched by this release or later cannot hide by replacing its own `.projects`), and `session-remove` takes a key only as a single name, so `--all` leaves `backups/` and a rootless install's app tree alone; both share `~/.local/share/riotbox/` with the sessions.
+**Removing sessions.** `riotbox session-remove` and `riotbox session-reset` delete the state directory together with the session directory, and `riotbox session-list` counts both in a session's size. That deletes the session's unaccepted overlay changes, Pi session history, headroom memory, opencode data and git-ai store, and `session-remove` by key or path and a single-session `session-reset` do not check for pending overlay changes first (`session-remove --all` and `session-prune` are `session-reset all`, which does): run `riotbox overlays` before using them. Both act only on directories RiotBox marked as sessions (they hold `.projects`, or their state directory holds the project record a launch writes, so a session launched by this release or later cannot hide by replacing its own `.projects`), and `session-remove` takes a key only as a single name, so `--all` leaves `backups/` and a rootless install's app tree alone; both share `~/.local/share/riotbox/` with the sessions.
 
-`riotbox session-reset all` can be narrowed. The options combine with AND and are refused without `all`; giving `--older-than` or `--larger-than` twice is refused too.
+`riotbox session-reset all` and `riotbox session-remove --all` can be narrowed (`session-remove --all` runs `session-reset all`, so it takes the same options and has the same safeguards). `riotbox session-prune` is `session-reset all --project-missing`. The options combine with AND and are refused without `all`; giving `--older-than` or `--larger-than` twice is refused too.
 
 - `--older-than Nd` (N from 1 to 999999): nothing under the session or state directory changed in the last N days. This looks at the newest file anywhere in them, not the directory's own timestamp, and a tree RiotBox cannot fully read is never treated as old.
 - `--larger-than SIZE`: the session and state directories together are bigger than SIZE, with IEC suffixes (`500M`, `1G`).
@@ -1645,6 +1646,7 @@ restarting it:
 
 ```bash
 riotbox egress list                     # running sessions: start, owner, projects, log, strict, permissive, injected keys, allowlist
+riotbox egress list --all               # also the stopped sessions whose state is not yet swept (7 days unused), with when each was last active
 riotbox egress groups                   # every group, its hosts and where it is defined
 riotbox egress allow api.example.com    # allowed now
 riotbox egress allow @pypi              # every host of a group
@@ -1716,6 +1718,12 @@ an older release started). `permissive:` says the same of
 its host, never its value (see [API keys](#api-keys)). A project or
 injection record that cannot be read shows as `project:    unreadable` or
 `inject:     unreadable`, with the reason on stderr.
+
+`riotbox egress list --all` also lists the sessions that have stopped, after
+the running ones, until a sweep removes their state, 7 days after last use.
+Each shows `stopped:    last active <time>` in place of `started:` and
+`owner:`; use its name with `riotbox egress log --session <name>` to read its
+log.
 
 `reload` without `--session` reloads every running session.
 `riotbox egress --help` has the details; a command with wrong arguments

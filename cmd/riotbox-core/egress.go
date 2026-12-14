@@ -176,26 +176,56 @@ func egressSweep(a parsedArgs, _, stderr io.Writer) int {
 // launch that owns it, its project dirs, its log, its own egress.conf if it
 // has one, its strict and permissive settings, the keys its proxy injects and the allowlist
 // its proxy enforces. What the engine or an older session did not record is
-// "unknown".
+// "unknown". With --all it then prints each stopped session whose state dir
+// is still kept, with when it was last active in place of start and owner.
 func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 	running, err := pod.NewManager(a.opts["--engine"], stderr).RunningSessions()
 	if err != nil {
 		return egressFailed(stderr, err)
 	}
-	if len(running) == 0 {
-		_, err := fmt.Fprintln(stdout, "No egress sessions are running.")
+	// listed is a session to print and the lines that open its entry.
+	type listed struct{ name, header string }
+	var sessions []listed
+	live := map[string]bool{}
+	for _, s := range running {
+		live[s.Name] = true
+		started, owner := "unknown", "unknown"
+		if !s.Started.IsZero() {
+			started = s.Started.Format("2006-01-02 15:04:05 MST")
+		}
+		if s.OwnerPID != 0 {
+			owner = "PID " + strconv.Itoa(s.OwnerPID)
+		}
+		sessions = append(sessions, listed{s.Name, fmt.Sprintf("  started:    %s\n  owner:      %s\n", started, owner)})
+	}
+	if a.flags["--all"] {
+		// One session that cannot be examined must not hide the others.
+		stopped, err := state.UnusedSessions(a.opts["--state-root"], live)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %v\n", err)
+		}
+		for _, u := range stopped {
+			sessions = append(sessions, listed{u.Name, "  stopped:    last active " + u.LastUse.Format("2006-01-02 15:04:05 MST") + "\n"})
+		}
+	}
+	if len(sessions) == 0 {
+		msg := "No egress sessions are running."
+		if a.flags["--all"] {
+			msg = "No egress sessions."
+		}
+		_, err := fmt.Fprintln(stdout, msg)
 		return written(err, stderr)
 	}
 	var b strings.Builder
-	for _, s := range running {
-		dir, err := state.Open(a.opts["--state-root"], s.Name)
+	for _, s := range sessions {
+		dir, err := state.Open(a.opts["--state-root"], s.name)
 		if err != nil {
 			return egressFailed(stderr, err)
 		}
 		projects, projectsErr := dir.Projects()
 		if projectsErr != nil {
 			// One session's corrupt record must not hide the others.
-			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.Name, projectsErr)
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, projectsErr)
 		}
 		entries, err := dir.Applied()
 		if err != nil {
@@ -229,21 +259,14 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 		injected, injectedErr := dir.Injected()
 		if injectedErr != nil {
 			// One session's corrupt record must not hide the others.
-			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.Name, injectedErr)
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, injectedErr)
 		}
 		own, ownErr := dir.OwnConf()
 		if ownErr != nil {
 			// One session's corrupt record must not hide the others.
-			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.Name, ownErr)
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, ownErr)
 		}
-		started, owner := "unknown", "unknown"
-		if !s.Started.IsZero() {
-			started = s.Started.Format("2006-01-02 15:04:05 MST")
-		}
-		if s.OwnerPID != 0 {
-			owner = "PID " + strconv.Itoa(s.OwnerPID)
-		}
-		fmt.Fprintf(&b, "%s\n  started:    %s\n  owner:      %s\n", s.Name, started, owner)
+		fmt.Fprintf(&b, "%s\n%s", s.name, s.header)
 		switch {
 		case projectsErr != nil:
 			b.WriteString("  project:    unreadable\n")

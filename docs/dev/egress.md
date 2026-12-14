@@ -55,6 +55,10 @@ while a container with that role label, named `<name>-egress`, runs.
 from that container in `podman ps --format json`; the project dirs, which
 the engine does not hold apart from the agent's other mounts, come from
 `projects.json`.
+`riotbox egress list --all` also lists the session dirs under the state
+root that no running container names (`state.UnusedSessions`), with the
+mtime of `log/envoy.log`, else of the dir, as when each was last active; the
+same scan, with the 7-day age cut, is what `egress-sweep` removes.
 
 Tunnels: the route timeout is off (`0s`; the default 15 s would cut a
 half-closed tunnel) and the stream idle timeout is one hour (the default five

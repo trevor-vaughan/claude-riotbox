@@ -7,7 +7,7 @@ set -euo pipefail
 
 usage() {
 	cat <<'EOF'
-usage: riotbox egress list
+usage: riotbox egress list [--all]
        riotbox egress groups
        riotbox egress allow [--session NAME] [--save] <entry | @group>
        riotbox egress deny  [--session NAME] [--save] <entry | @group>
@@ -26,7 +26,9 @@ omitted), or http://host[:PORT] or http://*.domain[:PORT] for plain HTTP
   list     each running session: when it started, its launch's PID,
            its project dirs, its access log, whether strict mode is on
            and where that comes from, the keys its proxy injects, and
-           what it allows
+           what it allows; --all adds the stopped sessions whose state
+           is not yet swept (7 days after last use), with when each
+           was last active; their names work with `log --session`
   groups   every group: where it is defined, and its hosts
   allow    allow <entry> or @group in the session, now
   deny     stop allowing <entry> or @group in the session, now;
@@ -85,7 +87,7 @@ list | groups | allow | deny | strict | permissive | log | reload)
 	;;
 esac
 
-session="" session_given=0 save=0 mode="" would_deny=0 follow=0
+session="" session_given=0 save=0 mode="" would_deny=0 follow=0 all=0
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--session)
@@ -113,6 +115,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--would-deny)
 		would_deny=1
+		shift
+		;;
+	--all)
+		all=1
 		shift
 		;;
 	--follow)
@@ -167,12 +173,13 @@ fi
 
 log_flags=$((would_deny + follow))
 case "${sub}" in
-list | groups) [[ $# -eq 0 && "${session_given}" = 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
-reload) [[ $# -eq 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
-strict) [[ $# -eq 0 && "${log_flags}" = 0 && "${mode}" != deny ]] ;;
-permissive) [[ $# -eq 0 && "${log_flags}" = 0 ]] ;;
-log) [[ $# -eq 0 && "${save}" = 0 && -z "${mode}" ]] ;;
-*) [[ $# -eq 1 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
+groups) [[ $# -eq 0 && "${all}" = 0 && "${session_given}" = 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
+list) [[ $# -eq 0 && "${session_given}" = 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
+reload) [[ $# -eq 0 && "${all}" = 0 && "${save}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
+strict) [[ $# -eq 0 && "${all}" = 0 && "${log_flags}" = 0 && "${mode}" != deny ]] ;;
+permissive) [[ $# -eq 0 && "${all}" = 0 && "${log_flags}" = 0 ]] ;;
+log) [[ $# -eq 0 && "${all}" = 0 && "${save}" = 0 && -z "${mode}" ]] ;;
+*) [[ $# -eq 1 && "${all}" = 0 && -z "${mode}" && "${log_flags}" = 0 ]] ;;
 esac || {
 	echo "ERROR: wrong arguments or options for ${sub}" >&2
 	usage >&2
@@ -196,7 +203,11 @@ target=()
 [[ "${save}" = 0 ]] || target+=(--save-to "${EGRESS_USER_CONF}")
 # shellcheck disable=SC2154 # RIOTBOX_CORE comes from scripts/lib/riotbox-core.sh, sourced by mount-projects.sh
 case "${sub}" in
-list) exec "${RIOTBOX_CORE}" egress-list "${common[@]}" ;;
+list)
+	flags=()
+	[[ "${all}" = 0 ]] || flags+=(--all)
+	exec "${RIOTBOX_CORE}" egress-list "${common[@]}" "${flags[@]}"
+	;;
 groups) exec "${RIOTBOX_CORE}" egress-groups "${common[@]}" "${conf[@]}" --os-dir "${ROOT_DIR}/os" ;;
 reload) exec "${RIOTBOX_CORE}" egress-reload "${common[@]}" "${conf[@]}" "${target[@]}" ;;
 strict | permissive) exec "${RIOTBOX_CORE}" "egress-${sub}" "${common[@]}" "${conf[@]}" "${target[@]}" -- "${mode}" ;;
