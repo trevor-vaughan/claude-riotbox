@@ -1,0 +1,21 @@
+internal/trace/dir_test.go
+  s_0202a39e59a558::t_7cd33f5b008484 1-129
+internal/trace/dir.go
+  s_0202a39e59a558::t_df09e4b6f2fce4 1-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6eb1823ad6f9ac7bdd8e49b947593f2ee028a43e",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
