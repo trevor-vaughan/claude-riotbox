@@ -4,7 +4,7 @@ tests/session-reset-filters.venom.yml
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.7.7",
-  "base_commit_sha": "8db25e13bdf14153fca160066608e02260627782",
+  "base_commit_sha": "1bee777127dfc33d2e8be7af922c6b69374680e5",
   "prompts": {},
   "sessions": {
     "s_c5fe0e9c063aa1": {
