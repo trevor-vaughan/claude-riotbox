@@ -1,0 +1,59 @@
+scripts/ctx-stats.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 5-6
+tests/pi.venom.yml
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 7
+container/context-mode-summary.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 291
+agents/opencode/context-mode.sh
+  s_fb90eb4d00eea2::t_452f0204fc73e4 18
+docs/dev/egress.md
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 490,837
+docs/usage/anywhere.md
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 47
+agents/claude/context-mode.sh
+  s_fb90eb4d00eea2::t_452f0204fc73e4 15-16
+tests/context-mode-summary.venom.yml
+  s_fb90eb4d00eea2::t_452f0204fc73e4 9
+tests/context-mode-opencode.venom.yml
+  s_fb90eb4d00eea2::t_452f0204fc73e4 12
+scripts/mount-projects.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 860
+scripts/lib/session-state.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 18
+docs/dev/agent-contract.md
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 166
+tests/context-mode.venom.yml
+  s_fb90eb4d00eea2::t_452f0204fc73e4 29,1179
+docs/dev/riotbox-core.md
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 14-15
+docs/dev/context-mode.md
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 460-461
+docs/README.md
+  s_fb90eb4d00eea2::t_85c4366c39df7b 41-42
+agents/pi/manifest.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 13
+THREAT_MODEL.md
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 764-765,1405
+  s_fb90eb4d00eea2::t_452f0204fc73e4 975
+  s_fb90eb4d00eea2::t_27cbc78a1dc65a 1727-1743
+container/anywhere.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 25
+docs/usage/context-compression.md
+  s_fb90eb4d00eea2::t_452f0204fc73e4 466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5148a055bf7bec2c7b62e865b3ff9980fb6fc009",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
