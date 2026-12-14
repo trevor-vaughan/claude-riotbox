@@ -1,0 +1,19 @@
+tests/egress-cli.venom.yml
+  s_8851777f8030e4::t_bbec51f3d16fc6 171,173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1fa4d22b1d35317907e3f15fbe8621736dc01861",
+  "prompts": {},
+  "sessions": {
+    "s_8851777f8030e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7daa2b87-798e-4fe3-aa3c-1eef08876e15",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
