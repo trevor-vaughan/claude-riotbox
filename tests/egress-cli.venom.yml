@@ -168,9 +168,9 @@ testcases:
           egress_test_env "${TMP}"
           egress_seed_session riotbox-proj-11111111
           egress_running riotbox-proj-11111111
-          out="$(bash "{{.root}}/bin/riotbox" egress allow 10.0.0.1 2>&1)"; rc=$?
+          out="$(bash "{{.root}}/bin/riotbox" egress allow 0x0a.0.0.1 2>&1)"; rc=$?
           [ "${rc}" -eq 1 ] || { echo "BAD: exit ${rc}" >&2; exit 1; }
-          [[ "${out}" == *'invalid egress entry "10.0.0.1"'* ]] || { echo "BAD: ${out}" >&2; exit 1; }
+          [[ "${out}" == *'invalid egress entry "0x0a.0.0.1"'* ]] || { echo "BAD: ${out}" >&2; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0
