@@ -242,6 +242,9 @@ RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
         xz \
         which \
         procps-ng \
+        # RIOTBOX_EXEC_TRACE runs the agent under strace (scripts/lib/trace-wrap.sh);
+        # pkill, from procps-ng, forwards SIGTERM to the traced program.
+        strace \
         tmux \
         findutils \
         diffutils \

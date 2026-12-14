@@ -551,6 +551,7 @@ anything the agent can. See
 | `riotbox git-ai [args...]`            | Unified [git-ai](https://usegitai.com/) usage merged across every session store plus your own `~/.git-ai` — see [AI-authorship attribution](#ai-authorship-attribution-git-ai)                     |
 | `riotbox repair-notes [--all]`        | Reattach orphaned git-ai attribution notes to the commits that replaced them after a history rewrite — see [AI-authorship attribution](#ai-authorship-attribution-git-ai) |
 | `riotbox egress <list\|groups\|allow\|deny\|strict\|permissive\|log\|reload>` | Show or change a running `RIOTBOX_EGRESS=1` session's allowlist without restarting it, or see what its proxy allowed and refused — see [Egress proxy](#egress-proxy) |
+| `riotbox trace <list\|log>`        | List or read the exec traces a `RIOTBOX_EXEC_TRACE=fast\|full` launch records — see [Exec trace](#exec-trace) |
 | `riotbox doctor`                      | Walks every preflight check; prints each result with a fix hint. Exits with the first failure's code (0 on full pass).                      |
 
 ## Pre-installed tools
@@ -2113,6 +2114,127 @@ above).
   option.
 
 How it works: [docs/dev/egress.md](docs/dev/egress.md).
+
+## Exec trace
+
+`RIOTBOX_EXEC_TRACE` records every program the agent, and everything it
+starts, executes in a session. Use it to audit what the agent ran ("did it
+curl that?") or to debug why a tool failed. It is off by default.
+
+It is a best-effort audit aid, not a security control: the agent has
+passwordless `sudo` and can edit or delete its own log (see
+[Limits](#limits-of-the-exec-trace)).
+
+### Using it
+
+Set the variable in the environment for one launch, or export it in your
+riotbox config (`~/.config/riotbox/config`, sourced before the launch reads
+it) like any other `RIOTBOX_*` switch.
+
+```bash
+RIOTBOX_EXEC_TRACE=fast riotbox ~/src/myproject
+```
+
+| Value | Records | Cost |
+|---|---|---|
+| unset or `0` | nothing; the launch is unchanged | none |
+| `fast` | every `execve`/`execveat`: time, pid, path, arguments | indicatively 2.2x wall time on an exec-heavy micro-benchmark |
+| `full` | every syscall, with I/O buffers cut at 256 bytes | indicatively 4.6x on the same benchmark, and a large log |
+
+Any other value is refused before anything is created. The overhead figures
+come from one micro-benchmark (200 runs of `/bin/true` plus a `tar`); real
+sessions spend most of their time elsewhere, so treat them as indicative.
+
+Every traced launch prints the log path on stderr. That notice is never
+silenced by a `*_QUIET` variable, because the log is sensitive. `full` adds a
+warning about the slowdown and about secrets in the log.
+
+A traced container is started with `--cap-add=SYS_PTRACE`. Without it the
+kernel ignores the setuid bit of traced programs, which would break the
+agent's `sudo`. The image must contain `strace`; run `riotbox rebuild` once
+after upgrading, because a traced session refuses to start in an image
+without it rather than run untraced.
+
+### Where the log is
+
+```text
+${XDG_DATA_HOME:-~/.local/share}/riotbox-trace/<container-name>/trace.log
+```
+
+The trace root and each session directory are mode 0700 and the log is mode
+0600. The launch refuses to start if the root is a symlink or is owned by
+someone else, or if the session directory already exists. Only the session's
+own directory is mounted into the container, read-write.
+
+A session directory is removed on the next traced launch once its log has not
+been written for 7 days. A modification time set in the future does not keep
+a session alive.
+
+### Reading it
+
+```bash
+riotbox trace list
+riotbox trace log [--session NAME] [--execs] [--follow]
+```
+
+`list` shows each session that has a log, newest write first:
+
+```text
+SESSION       STARTED               LAST-WRITE            SIZE
+demo-session  2026-12-14T05:30:58Z  2026-12-14T05:30:58Z  559
+```
+
+`log` prints the strace output as written, with control and other
+non-printable characters escaped (`\xNN`, `\uNNNN`) so a log cannot drive
+your terminal. Without `--session` it reads the session written last and
+names it on stderr. `--follow` keeps printing new lines until interrupted.
+
+`--execs` prints one line per program run: UTC time, pid, path, arguments,
+and the errno in brackets when the exec failed. It skips every other
+syscall, and reports on stderr how many lines it could not read (a full disk
+can cut the last one short). There is no parent pid: strace does not print
+it. For a log made by
+`strace -f -ttt -e trace=execve,execveat -o trace.log bash -c '/bin/true; /bin/echo hi'`:
+
+```text
+2026-12-14T05:30:58.129Z pid=384276 /usr/bin/bash -c "/bin/true; /bin/echo hi"
+2026-12-14T05:30:58.133Z pid=384277 /bin/true
+2026-12-14T05:30:58.136Z pid=384276 /bin/echo hi
+```
+
+The reader treats the log as hostile, since the agent writes it: it refuses
+a FIFO, symlink or directory in place of `trace.log`, holds at most 4 MiB of
+one line, and rejects an errno that is not an upper-case token.
+
+### Limits of the exec trace
+
+- **Best effort.** The agent has `sudo`, so it can edit, truncate or delete
+  its own log, or stop the tracer. Do not treat the log as evidence.
+- **One tracer per process.** `gdb` or `strace` run inside the session cannot
+  attach to a traced process.
+- **A full disk truncates the log silently.** The agent keeps running.
+- **The log is sensitive.** It holds the arguments of every program, which
+  can include tokens. In `full` mode it also holds I/O buffers. Environment
+  values are not printed. Keep the file private.
+- **`riotbox ~` exposes it.** A project mount that contains the data
+  directory lets the agent read every session's trace log and write the
+  trace root. The launch refuses a planted symlink there but cannot stop
+  tampering.
+- **The tail can be missing.** A program still starting when the session ends
+  may not be in the log; the last line is the last exec that finished
+  starting.
+- **`--follow` follows one file.** It keeps reading the file it opened. If the
+  agent truncates, deletes or replaces the log, follow shows nothing new and
+  gives no warning.
+- **Only podman is verified.** The session directory is mode 0700 and owned by
+  you on the host. Inside the container it is writable only because launch.sh
+  adds `--userns=keep-id` and `--user` for podman. It adds neither for any
+  other engine, so there the container user is likely not you, the log cannot
+  be created, and the session refuses to start.
+- **Not tested:** inner `podman` under strace (`RIOTBOX_NESTED=1`), and the
+  container image itself was not built while this was developed.
+
+How it works: [docs/dev/exec-trace.md](docs/dev/exec-trace.md).
 
 ## Context Mode (opt-in)
 

@@ -1,0 +1,305 @@
+name: exec trace — RIOTBOX_EXEC_TRACE and riotbox trace
+vars:
+  root: "."
+  egress_helpers: "{{.root}}/tests/lib/egress-test-helpers.sh"
+
+# The CLI cases run bin/riotbox against the real riotbox-core on a
+# hand-made trace root.
+
+testcases:
+  - name: riotbox trace — usage, list, log and --execs
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          rb() { bash "{{.root}}/bin/riotbox" trace "$@"; }
+          for args in "" "bogus" "list extra" "log extra" "log --session" "log --session=" "log --nope" "list --follow" "list --execs"; do
+            # shellcheck disable=SC2086 # split on purpose
+            rb ${args} >/dev/null 2>&1; rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD: 'trace ${args}' exited ${rc}, want 2" >&2; exit 1; }
+          done
+          rb --help | grep -q '^usage: riotbox trace list' || { echo "BAD: --help" >&2; exit 1; }
+          bash "{{.root}}/bin/riotbox" --help | grep -q '^  trace <list|log>' || { echo "BAD: top-level help" >&2; exit 1; }
+          out="$(rb list)"; [[ "${out}" == "No traced sessions." ]] || { echo "BAD: empty list: ${out}" >&2; exit 1; }
+          TR="${XDG_DATA_HOME}/riotbox-trace"
+          mkdir -p "${TR}/riotbox-demo"
+          printf '%s\n' \
+            '7 1797224114.872063 execve("/bin/true", ["/bin/true"], 0x1 /* 1 var */) = 0' \
+            '7 1797224114.872100 openat(AT_FDCWD, "/etc/passwd", O_RDONLY) = 3' > "${TR}/riotbox-demo/trace.log"
+          rb list | grep -q '^riotbox-demo ' || { echo "BAD: list lacks the session" >&2; exit 1; }
+          rb log --session riotbox-demo | grep -q openat || { echo "BAD: raw log lacks openat" >&2; exit 1; }
+          out="$(rb log --execs 2>/dev/null)"
+          [[ "${out}" == "2026-12-14T04:55:14.872Z pid=7 /bin/true" ]] || { echo "BAD: --execs: ${out}" >&2; exit 1; }
+          out="$(rb log --session=riotbox-demo --execs 2>/dev/null)"
+          [[ "${out}" == "2026-12-14T04:55:14.872Z pid=7 /bin/true" ]] || { echo "BAD: --session=NAME --execs: ${out}" >&2; exit 1; }
+          timeout 2 bash "{{.root}}/bin/riotbox" trace log --execs --follow --session riotbox-demo > "${TMP}/follow.out" 2>/dev/null; rc=$?
+          [ "${rc}" -eq 124 ] || { echo "BAD: --follow exited ${rc}, want 124 (timeout)" >&2; exit 1; }
+          grep -q 'pid=7 /bin/true' "${TMP}/follow.out" || { echo "BAD: --follow printed no exec line" >&2; exit 1; }
+          err="$(rb log --session ../x 2>&1 >/dev/null)" && { echo "BAD: path in --session accepted" >&2; exit 1; }
+          [[ "${err}" == *"not a session name"* ]] || { echo "BAD: --session ../x stderr: ${err}" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: launch — off by default, and a bad value is refused before anything is created
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          egress_launch >/dev/null 2>&1 || { echo "BAD: plain launch failed" >&2; exit 1; }
+          argv=" $(cat "${CAPTURE}") "
+          [[ "${argv}" != *"SYS_PTRACE"* && "${argv}" != *"RIOTBOX_EXEC_TRACE"* ]] || { echo "BAD: tracing flags without the switch" >&2; exit 1; }
+          RIOTBOX_EXEC_TRACE=0 egress_launch >/dev/null 2>&1 || { echo "BAD: =0 launch failed" >&2; exit 1; }
+          argv=" $(cat "${CAPTURE}") "
+          [[ "${argv}" != *"SYS_PTRACE"* ]] || { echo "BAD: =0 turned tracing on" >&2; exit 1; }
+          : > "${CAPTURE}"
+          for bad in 1 on FAST Full true "fast " ""; do
+            [[ -n "${bad}" ]] || continue
+            err="$(RIOTBOX_EXEC_TRACE="${bad}" egress_launch 2>&1 >/dev/null)"; rc=$?
+            [ "${rc}" -eq 1 ] || { echo "BAD: '${bad}' exited ${rc}, want 1" >&2; exit 1; }
+            [[ "${err}" == *"RIOTBOX_EXEC_TRACE must be fast, full or 0"* ]] || { echo "BAD: message for '${bad}': ${err}" >&2; exit 1; }
+          done
+          [ ! -s "${CAPTURE}" ] || { echo "BAD: the engine ran for a refused value" >&2; exit 1; }
+          [ ! -e "${XDG_DATA_HOME}/riotbox-trace" ] || { echo "BAD: a refused launch made the trace root" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: launch — fast and full mount the session dir, add SYS_PTRACE and tell the user
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          for mode in fast full; do
+            err="$(RIOTBOX_EXEC_TRACE="${mode}" egress_launch 2>&1 >/dev/null)"
+            name="$(egress_agent_name)"
+            argv=" $(cat "${CAPTURE}") "
+            for want in "--cap-add=SYS_PTRACE" "-e RIOTBOX_EXEC_TRACE=${mode}" \
+                "-v ${XDG_DATA_HOME}/riotbox-trace/${name}:/riotbox-trace:z"; do
+              [[ "${argv}" == *" ${want} "* ]] || { echo "BAD (${mode}): argv lacks: ${want}" >&2; exit 1; }
+            done
+            [[ "${err}" == *"exec trace (${mode}): ${XDG_DATA_HOME}/riotbox-trace/${name}/trace.log"* ]] || { echo "BAD (${mode}): notice: ${err}" >&2; exit 1; }
+          done
+          [[ "${err}" == *"WARNING"*"slow"*"secrets"* ]] || { echo "BAD: full mode lacks the slowdown and secrets warning: ${err}" >&2; exit 1; }
+          if RIOTBOX_EXEC_TRACE=fast egress_launch 2>&1 >/dev/null | grep -q WARNING; then echo "BAD: fast mode warns" >&2; exit 1; fi
+          # Not silenced by the quiet switches.
+          err="$(RIOTBOX_EXEC_TRACE=fast RIOTBOX_CHECKPOINT_QUIET=1 egress_launch 2>&1 >/dev/null)"
+          [[ "${err}" == *"exec trace (fast)"* ]] || { echo "BAD: notice silenced: ${err}" >&2; exit 1; }
+          # A dry run (egress_launch) makes no dir.
+          [ ! -e "${XDG_DATA_HOME}/riotbox-trace" ] || { echo "BAD: a dry run made the trace dir" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: trace_start — makes the root and the session dir private, and a failed sweep warns without stopping the launch
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.root}}/libexec/trace-lib.sh"
+          export RIOTBOX_TRACE_ROOT="${TMP}/tr" CONTAINER_NAME=riotbox-demo RIOTBOX_CORE="{{.root}}/libexec/riotbox-core"
+          TRACE_MODE=fast
+          trace_start 2>/dev/null
+          [ "$(stat -c %a "${RIOTBOX_TRACE_ROOT}")" = 700 ] || { echo "BAD: root mode" >&2; exit 1; }
+          [ "$(stat -c %a "${RIOTBOX_TRACE_ROOT}/riotbox-demo")" = 700 ] || { echo "BAD: session dir mode" >&2; exit 1; }
+          # A sweep that fails is a warning, not a refusal.
+          err="$(CONTAINER_NAME=riotbox-demo2 RIOTBOX_CORE=false trace_start 2>&1 >/dev/null)" || { echo "BAD: a failed sweep stopped the launch" >&2; exit 1; }
+          [[ "${err}" == *"could not sweep old exec traces"* ]] || { echo "BAD: no sweep warning: ${err}" >&2; exit 1; }
+          # A dir that cannot be made refuses the launch.
+          touch "${TMP}/file"
+          if RIOTBOX_TRACE_ROOT="${TMP}/file" trace_start 2>/dev/null; then echo "BAD: made a dir under a file" >&2; exit 1; fi
+          # Off: nothing created, no flags.
+          rm -rf "${RIOTBOX_TRACE_ROOT}"; TRACE_MODE=""
+          trace_start
+          [ ! -e "${RIOTBOX_TRACE_ROOT}" ] && [ "${#TRACE_FLAGS[@]}" -eq 0 ] || { echo "BAD: off launch made state" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: wrapper — trace_prefix builds the fast and full strace commands and a 0600 log
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.root}}/scripts/lib/trace-wrap.sh"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          RIOTBOX_EXEC_TRACE=fast trace_prefix "${TMP}"
+          [ "${TRACE_PREFIX[*]}" = "strace -D -I 4 -f -ttt -s 4096 -e trace=execve,execveat -o ${TMP}/trace.log" ] || { echo "BAD fast: ${TRACE_PREFIX[*]}" >&2; exit 1; }
+          [ "$(stat -c %a "${TMP}/trace.log")" = 600 ] || { echo "BAD: log mode" >&2; exit 1; }
+          rm "${TMP}/trace.log"
+          RIOTBOX_EXEC_TRACE=full trace_prefix "${TMP}"
+          [ "${TRACE_PREFIX[*]}" = "strace -D -I 4 -f -ttt -s 256 -o ${TMP}/trace.log" ] || { echo "BAD full: ${TRACE_PREFIX[*]}" >&2; exit 1; }
+          rm "${TMP}/trace.log"
+          for off in "" 0; do
+            RIOTBOX_EXEC_TRACE="${off}" trace_prefix "${TMP}"
+            [ "${#TRACE_PREFIX[@]}" -eq 0 ] && [ ! -e "${TMP}/trace.log" ] || { echo "BAD: prefix or log when off" >&2; exit 1; }
+          done
+          if RIOTBOX_EXEC_TRACE=bogus trace_prefix "${TMP}" 2>/dev/null; then echo "BAD: accepted bogus" >&2; exit 1; fi
+          if RIOTBOX_EXEC_TRACE=fast trace_prefix "${TMP}/missing" 2>/dev/null; then echo "BAD: made a log in a missing dir" >&2; exit 1; fi
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: wrapper — run_main_command traces the command, keeps its exit code, and forwards SIGTERM to the program
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          command -v strace >/dev/null || { echo "SKIP: strace not installed" >&2; echo OK; exit 0; }
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          bash -c '
+            source "$1/container/run-main.sh"
+            source "$1/scripts/lib/trace-wrap.sh"
+            export RIOTBOX_EXEC_TRACE=fast
+            trace_prefix "$2"
+            run_main_command bash -c "exit 7" && rc=0 || rc=$?
+            echo "exit rc=${rc}" > "$2/exit-rc"
+          ' _ "{{.root}}" "${T}"
+          grep -q 'exit rc=7' "${T}/exit-rc" || { echo "BAD: exit code: $(cat "${T}/exit-rc")" >&2; exit 1; }
+          grep -q 'execve("/usr/bin/bash\|execve("/bin/bash' "${T}/trace.log" || { echo "BAD: the exec was not logged" >&2; cat "${T}/trace.log" >&2; exit 1; }
+          # SIGTERM reaches the program, not strace.
+          rm -f "${T}/trace.log"
+          bash -c '
+            source "$1/container/run-main.sh"
+            source "$1/scripts/lib/trace-wrap.sh"
+            export RIOTBOX_EXEC_TRACE=fast
+            trace_prefix "$2"
+            run_main_command bash -c "trap \"touch $2/child-got-term; exit 143\" TERM; touch $2/ready; while :; do sleep 0.1; done"
+            echo "teardown rc=$?" > "$2/after"
+          ' _ "{{.root}}" "${T}" &
+          parent=$!
+          for _ in $(seq 100); do [ -e "${T}/ready" ] && break; sleep 0.1; done
+          sleep 0.5
+          kill -TERM "${parent}"
+          for _ in $(seq 50); do [ -e "${T}/after" ] && break; sleep 0.1; done
+          test -e "${T}/child-got-term" || { echo "BAD: the program never got SIGTERM" >&2; exit 1; }
+          grep -q 'teardown rc=143' "${T}/after" || { echo "BAD: teardown: $(cat "${T}/after")" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: trace_start — refuses a planted symlink or pre-existing dir as the root or the session dir
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.root}}/libexec/trace-lib.sh"
+          export CONTAINER_NAME=riotbox-demo RIOTBOX_CORE="{{.root}}/libexec/riotbox-core"
+          TRACE_MODE=fast
+          # Root is a symlink: refused, the target untouched and empty.
+          mkdir -m 755 "${TMP}/victim"
+          ln -s "${TMP}/victim" "${TMP}/link"
+          err="$(RIOTBOX_TRACE_ROOT="${TMP}/link" trace_start 2>&1 >/dev/null)" && { echo "BAD: symlinked root accepted" >&2; exit 1; }
+          [[ "${err}" == *"${TMP}/link"*"nothing was started"* ]] || { echo "BAD: root message: ${err}" >&2; exit 1; }
+          [ "$(stat -c %a "${TMP}/victim")" = 755 ] || { echo "BAD: symlink target chmod'ed" >&2; exit 1; }
+          [ -z "$(ls -A "${TMP}/victim")" ] || { echo "BAD: something was made in the target" >&2; exit 1; }
+          # A real root owned by the user is accepted, and made private.
+          mkdir -m 755 "${TMP}/real"
+          RIOTBOX_TRACE_ROOT="${TMP}/real" trace_start 2>/dev/null || { echo "BAD: own root refused" >&2; exit 1; }
+          [ "$(stat -c %a "${TMP}/real")" = 700 ] || { echo "BAD: own root not made private" >&2; exit 1; }
+          # The session dir already exists as a real dir: refused.
+          err="$(RIOTBOX_TRACE_ROOT="${TMP}/real" trace_start 2>&1 >/dev/null)" && { echo "BAD: existing session dir accepted" >&2; exit 1; }
+          [[ "${err}" == *"${TMP}/real/riotbox-demo"*"already exists"* ]] || { echo "BAD: session message: ${err}" >&2; exit 1; }
+          # The session dir is a planted symlink: refused, the target untouched.
+          rmdir "${TMP}/real/riotbox-demo"
+          ln -s "${TMP}/victim" "${TMP}/real/riotbox-demo"
+          RIOTBOX_TRACE_ROOT="${TMP}/real" trace_start 2>/dev/null && { echo "BAD: symlinked session dir accepted" >&2; exit 1; }
+          [ "$(stat -c %a "${TMP}/victim")" = 755 ] || { echo "BAD: session symlink target chmod'ed" >&2; exit 1; }
+          # A dry run creates nothing.
+          RIOTBOX_DRY_RUN=1 RIOTBOX_TRACE_ROOT="${TMP}/dry" trace_start 2>/dev/null
+          [ ! -e "${TMP}/dry" ] || { echo "BAD: dry run made the root" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: launch — tracing alongside egress mode keeps both sets of flags
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          RIOTBOX_EXEC_TRACE=fast RIOTBOX_EGRESS=1 egress_launch >/dev/null 2>&1 || { echo "BAD: launch failed" >&2; exit 1; }
+          argv=" $(cat "${CAPTURE}") "
+          for want in "--cap-drop=NET_ADMIN,NET_RAW" "--cap-add=SYS_PTRACE"; do
+            [[ "${argv}" == *" ${want} "* ]] || { echo "BAD: argv lacks: ${want}" >&2; exit 1; }
+          done
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  # strace -f stays alive until every traced descendant exits, so a program
+  # that leaves a background process behind must not hold run_main_command.
+  - name: wrapper — a descendant that outlives the program does not hold run_main_command, and the log keeps its tail
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          command -v strace >/dev/null || { echo "SKIP: strace not installed" >&2; echo OK; exit 0; }
+          T="$(mktemp -d)"
+          trap 'pkill -f "[s]leep 301" 2>/dev/null || true; rm -rf "${T}"' EXIT
+          start=$SECONDS
+          timeout 10 bash -c '
+            source "$1/container/run-main.sh"
+            source "$1/scripts/lib/trace-wrap.sh"
+            export RIOTBOX_EXEC_TRACE=fast
+            trace_prefix "$2"
+            run_main_command bash -c "sleep 301 >/dev/null 2>&1 & /bin/echo done >/dev/null; exit 5" && rc=0 || rc=$?
+            echo "rc=${rc}" > "$2/rc"
+          ' _ "{{.root}}" "${T}" >/dev/null 2>&1 || { echo "BAD: run_main_command did not return in 10s" >&2; exit 1; }
+          [ $((SECONDS - start)) -le 4 ] || { echo "BAD: took $((SECONDS - start))s" >&2; exit 1; }
+          grep -q 'rc=5' "${T}/rc" || { echo "BAD: $(cat "${T}/rc")" >&2; exit 1; }
+          grep -q 'execve("/bin/echo"\|execve("/usr/bin/echo"' "${T}/trace.log" || { echo "BAD: the log lost its tail" >&2; cat "${T}/trace.log" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: wrapper — SIGTERM with a lingering descendant returns the program's exit code promptly
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          command -v strace >/dev/null || { echo "SKIP: strace not installed" >&2; echo OK; exit 0; }
+          T="$(mktemp -d)"
+          trap 'pkill -f "[s]leep 301" 2>/dev/null || true; rm -rf "${T}"' EXIT
+          bash -c '
+            source "$1/container/run-main.sh"
+            source "$1/scripts/lib/trace-wrap.sh"
+            export RIOTBOX_EXEC_TRACE=fast
+            trace_prefix "$2"
+            run_main_command bash -c "trap \"exit 143\" TERM; sleep 301 >/dev/null 2>&1 & touch $2/ready; while :; do sleep 0.1; done"
+            echo "rc=$?" > "$2/rc"
+          ' _ "{{.root}}" "${T}" >/dev/null 2>&1 &
+          parent=$!
+          for _ in $(seq 100); do [ -e "${T}/ready" ] && break; sleep 0.1; done
+          sleep 0.5
+          kill -TERM "${parent}"
+          for _ in $(seq 40); do [ -e "${T}/rc" ] && break; sleep 0.1; done
+          [ -e "${T}/rc" ] || { echo "BAD: the wrapper did not return within 4s of SIGTERM" >&2; exit 1; }
+          grep -q 'rc=143' "${T}/rc" || { echo "BAD: $(cat "${T}/rc")" >&2; exit 1; }
+          pgrep -f "[s]leep 301" >/dev/null || { echo "BAD: the descendant was killed" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK

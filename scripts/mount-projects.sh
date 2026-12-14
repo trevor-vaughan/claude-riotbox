@@ -142,13 +142,14 @@ generate_container_name() {
 	CONTAINER_NAME="${prefix}-${readable:0:${readable_max}}${suffix}"
 }
 
-# Set the three per-user roots every session lives under, from XDG_DATA_HOME:
+# Set the per-user roots every session lives under, from XDG_DATA_HOME:
 #   RIOTBOX_DATA_DIR    session dirs (each mounted at ~/.claude) and backups/;
 #                       on a rootless install, the app tree as well
 #   RIOTBOX_STATE_ROOT  one state dir per session (scripts/lib/session-state.sh)
 #   RIOTBOX_EGRESS_ROOT one dir per RIOTBOX_EGRESS=1 launch (libexec/egress-lib.sh)
+#   RIOTBOX_TRACE_ROOT  one dir per RIOTBOX_EXEC_TRACE launch (libexec/trace-lib.sh)
 # plus the Context Mode ledger root shared by every session:
-#   RIOTBOX_LEDGER_ROOT $RIOTBOX_CONTEXT_LEDGER, else beside the other three
+#   RIOTBOX_LEDGER_ROOT $RIOTBOX_CONTEXT_LEDGER, else beside the others
 # The one place any of them is spelled out for the launch and the session
 # commands, which call this rather than deriving the paths again
 # (scripts/ctx-stats.sh does not source this file and keeps its own ledger
@@ -159,6 +160,8 @@ resolve_data_roots() {
 	RIOTBOX_STATE_ROOT="${data_home}/riotbox-state"
 	# shellcheck disable=SC2034  # used by caller after sourcing
 	RIOTBOX_EGRESS_ROOT="${data_home}/riotbox-egress"
+	# shellcheck disable=SC2034  # used by caller after sourcing
+	RIOTBOX_TRACE_ROOT="${data_home}/riotbox-trace"
 	RIOTBOX_LEDGER_ROOT="${RIOTBOX_CONTEXT_LEDGER:-${data_home}/riotbox-context-mode}"
 }
 
