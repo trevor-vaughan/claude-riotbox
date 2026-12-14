@@ -1,0 +1,23 @@
+libexec/trace.sh
+  s_0202a39e59a558::t_1dcdd3b477d524 20-24
+tests/exec-trace.venom.yml
+  s_0202a39e59a558::t_1dcdd3b477d524 19,36-42
+cmd/riotbox-core/main.go
+  s_0202a39e59a558::t_1dcdd3b477d524 150-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eca4689dee8065f6f11ec81bfd6ad5403f7edd4c",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
