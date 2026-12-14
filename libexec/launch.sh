@@ -4,7 +4,7 @@ set -euo pipefail
 # Required env: CONTAINER_CMD, IMAGE_NAME, ROOT_DIR
 # Optional env: RIOTBOX_PROJECTS, RIOTBOX_NETWORK, RIOTBOX_NESTED, RIOTBOX_SOCKET,
 #               RIOTBOX_HEADROOM, RIOTBOX_CONTEXT_MODE, RIOTBOX_EGRESS,
-#               RIOTBOX_EGRESS_CONF
+#               RIOTBOX_EGRESS_CONF, RIOTBOX_EXEC_TRACE
 # Arguments: command and args to run inside the container
 
 # Source config for persistent defaults (e.g. RIOTBOX_NETWORK=none). These
@@ -107,6 +107,13 @@ if [[ "${RIOTBOX_EGRESS:-}" = "1" ]]; then
 	# shellcheck disable=SC2310 # it has already said why it failed
 	egress_gate || exit 1
 fi
+
+# RIOTBOX_EXEC_TRACE=fast|full records what the agent runs (libexec/trace-lib.sh).
+# A value that is not one of those is refused here, before any side effect.
+# shellcheck source=./trace-lib.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/trace-lib.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+trace_gate || exit 1
 
 # RIOTBOX_ANYWHERE=1 (set only by `riotbox anywhere`) publishes the Yep
 # Anywhere port. Gated here, before any side effect, so a refused bind address
@@ -395,6 +402,11 @@ if [[ "${RIOTBOX_EGRESS:-}" = "1" ]]; then
 	egress_gate_env || exit 1
 fi
 
+# RIOTBOX_EXEC_TRACE: make the session's trace dir and its flags. Last of the
+# checks that can abort, as egress_start is, so an abort leaves nothing behind.
+# shellcheck disable=SC2310 # it has already said why it failed
+trace_start || exit 1
+
 # The riotbox config dir: the container reads plugins.conf and
 # startup_scripts/ from ~/.config/riotbox, and a nested riotbox its config.
 # It gets a copy made for this launch, never the directory: the host runs
@@ -435,6 +447,7 @@ ${CONTAINER_CMD} run --rm -it --log-driver=none ${USERNS_FLAG} ${USER_FLAG} ${IN
 	${NET_FLAG} \
 	"${EGRESS_FLAGS[@]}" \
 	"${ANYWHERE_FLAGS[@]}" \
+	"${TRACE_FLAGS[@]}" \
 	${NESTED_FLAGS} \
 	${OVERLAY_FLAGS} \
 	${SOCKET_FLAGS} \

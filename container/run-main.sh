@@ -4,7 +4,9 @@
 # Sourced by entrypoint.sh. Provides:
 #   run_main_command [cmd args...] — run the command (bash when none is
 #                                    given), forward SIGTERM to it, and
-#                                    return its exit status.
+#                                    return its exit status. Runs the
+#                                    command under TRACE_PREFIX when it is
+#                                    set (scripts/lib/trace-wrap.sh).
 #
 # The entrypoint cannot exec the command: it has to survive to run teardown
 # (overlay summary, session-branch merge). A foreground child is no good
@@ -27,11 +29,16 @@ run_main_command() {
 	if [[ $# -eq 0 ]]; then
 		set -- bash
 	fi
+	# shellcheck disable=SC2154  # TRACE_PREFIX is set by trace-wrap.sh when sourced
 	(
 		trap - INT QUIT
-		exec "$@"
+		exec ${TRACE_PREFIX[@]+"${TRACE_PREFIX[@]}"} "$@"
 	) <&0 &
 	_main_pid=$!
+	# With tracing, strace -D keeps the agent this subshell's own child, so
+	# SIGTERM, wait and the exit status behave as untraced and a descendant
+	# that outlives the agent cannot hold this function (a plain strace -f
+	# parent would stay until every traced descendant exited).
 	trap 'kill -TERM "${_main_pid}" 2>/dev/null' TERM
 	trap ':' INT
 

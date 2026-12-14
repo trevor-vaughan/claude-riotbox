@@ -96,6 +96,8 @@ Session management:
                                Show or change a running session's egress
                                allowlist (RIOTBOX_EGRESS=1, or
                                RIOTBOX_EGRESS_CONF=<file>; see egress --help)
+  trace <list|log>             List or read the exec traces recorded by
+                               RIOTBOX_EXEC_TRACE=fast|full (see trace --help)
 
 Overlay commands (podman-only):
   overlays                     List sessions with pending overlay data
@@ -193,6 +195,7 @@ print_command_help() {
 	case "$1" in
 	audit) exec "${LIBEXEC}/audit.sh" --help ;;
 	egress) exec "${LIBEXEC}/egress.sh" --help ;;
+	trace) exec "${LIBEXEC}/trace.sh" --help ;;
 	hub) exec "${LIBEXEC}/hub.sh" --help ;;
 	install-hooks) exec "${LIBEXEC}/install-hooks.sh" --help ;;
 	ctx-stats) exec "${SCRIPTS}/ctx-stats.sh" --help ;;
@@ -392,6 +395,7 @@ session-reset) exec "${LIBEXEC}/reset-session.sh" "$@" ;;
 session-prune) exec "${LIBEXEC}/reset-session.sh" all --project-missing "$@" ;;
 session-migrate) exec "${LIBEXEC}/migrate-session.sh" "$@" ;;
 egress) exec "${LIBEXEC}/egress.sh" "$@" ;;
+trace) exec "${LIBEXEC}/trace.sh" "$@" ;;
 hub) exec "${LIBEXEC}/hub.sh" "$@" ;;
 
 overlays) exec "${SCRIPTS}/overlay.sh" list ;;

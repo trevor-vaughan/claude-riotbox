@@ -139,6 +139,18 @@ verbs:
                          --would-deny keeps only refused and would-be
                          refused requests; --session also reads a stopped
                          session's log
+  trace-list --state-root <dir>
+                         list the sessions that have an exec trace log
+                         (RIOTBOX_EXEC_TRACE), newest first
+  trace-log --state-root <dir> [--session <name>] [--execs] [--follow]
+                         print a session's trace log; --execs prints one
+                         line per execve; --follow keeps printing until
+                         interrupted; without --session, the session
+                         written last; raw output has control
+                         and other non-printable characters escaped
+                         (\xNN, \uNNNN)
+  trace-sweep --state-root <dir>
+                         remove trace sessions unused for 7 days
   hostlink-relay --socket <path> --ports <file> --target <ip>
                          serve the egress hostlink relay on a Unix socket:
                          tunnel CONNECTs to host.containers.internal:<port>
@@ -253,6 +265,9 @@ var verbs = map[string]verb{
 	"egress-groups":     {options: egressConfOptions, optional: []string{"--os-dir"}, run: egressGroups},
 	"egress-reload":     {options: egressConfOptions, optional: []string{"--session"}, run: egressReload},
 	"egress-log":        {options: []string{"--engine", "--state-root"}, optional: []string{"--session"}, flags: []string{"--would-deny", "--follow"}, run: egressLog},
+	"trace-list":        {options: []string{"--state-root"}, run: traceList},
+	"trace-log":         {options: []string{"--state-root"}, optional: []string{"--session"}, flags: []string{"--execs", "--follow"}, run: traceLog},
+	"trace-sweep":       {options: []string{"--state-root"}, run: traceSweep},
 	"hostlink-relay":    {options: []string{"--socket", "--ports", "--target"}, run: hostlinkRelay},
 	"hostlink-listen":   {options: []string{"--ports", "--proxy"}, run: hostlinkListen},
 	"connect-tunnel":    {options: []string{"--proxy"}, minArgs: 2, maxArgs: 2, run: connectTunnel},

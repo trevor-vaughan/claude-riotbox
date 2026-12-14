@@ -128,6 +128,17 @@ source "${RIOTBOX_SCRIPT_DIR}/plugin-setup.sh"
 source "${RIOTBOX_SCRIPT_DIR}/startup-scripts.sh"
 # shellcheck source=./run-main.sh disable=SC1091
 source "${RIOTBOX_SCRIPT_DIR}/run-main.sh"
+# RIOTBOX_EXEC_TRACE (set by libexec/trace-lib.sh with the log dir mounted at
+# /riotbox-trace): run the agent under strace. A bad value was refused on the
+# host; refuse it here too rather than run the agent untraced.
+# shellcheck source=../scripts/lib/trace-wrap.sh disable=SC1091
+source "${RIOTBOX_SCRIPT_DIR}/lib/trace-wrap.sh"
+trace_prefix /riotbox-trace || exit 1
+# shellcheck disable=SC2154  # TRACE_PREFIX is set by trace_prefix (sourced above)
+if [[ ${#TRACE_PREFIX[@]} -gt 0 ]] && ! command -v strace >/dev/null; then
+	echo "ERROR: RIOTBOX_EXEC_TRACE is set but this image has no strace; rebuild it (riotbox rebuild)." >&2
+	exit 1
+fi
 # shellcheck source=./headroom-summary.sh disable=SC1091
 [[ -f "${RIOTBOX_SCRIPT_DIR}/headroom-summary.sh" ]] && \
 	source "${RIOTBOX_SCRIPT_DIR}/headroom-summary.sh"
