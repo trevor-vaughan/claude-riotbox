@@ -1,0 +1,21 @@
+docs/usage/environment-variables.md
+  s_fb90eb4d00eea2::t_a65be7a5c8be10 52-53,61,68
+docs/usage/context-compression.md
+  s_fb90eb4d00eea2::t_a65be7a5c8be10 20-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "982f4afc635b4289ca86fde53c5fc88039cd6f8b",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
