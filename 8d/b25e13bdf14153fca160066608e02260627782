@@ -1,0 +1,19 @@
+tests/session-reset-filters.venom.yml
+  s_c5fe0e9c063aa1::t_90fcad4ff54d43 297-299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8db25e13bdf14153fca160066608e02260627782",
+  "prompts": {},
+  "sessions": {
+    "s_c5fe0e9c063aa1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ca79f145-6d0d-428f-80bc-a94eb4edb841",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
