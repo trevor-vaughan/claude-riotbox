@@ -1,0 +1,25 @@
+tests/exec-trace.venom.yml
+  s_0202a39e59a558::t_0db9ea005223f1 286
+  s_0202a39e59a558::t_4c87cfdbb82d11 298-299
+  s_0202a39e59a558::t_1e57438bb6ed42 141,145,250-285,287-297,300-305
+container/run-main.sh
+  s_0202a39e59a558::t_0cc6993594a670 38-42
+scripts/lib/trace-wrap.sh
+  s_0202a39e59a558::t_77d4aa04f47adb 14-18,34-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "133deb92159065fb81d670fdeeca2347f0eddc16",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
