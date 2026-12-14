@@ -1,0 +1,26 @@
+cmd/riotbox-core/main.go
+  s_0202a39e59a558::t_93ba7df7a665c7 149-150
+cmd/riotbox-core/trace.go
+  s_0202a39e59a558::t_a9ab73582de316 15-16,79-83,85-88,90-91,95-97,99,103-105,110-115,121,123-137,139,141-148,151-159,164,174-179,181-183,190-211,216-223,228
+  s_0202a39e59a558::t_180aead00b80e7 24-26
+  s_0202a39e59a558::t_93ba7df7a665c7 120,122,212-215
+cmd/riotbox-core/trace_test.go
+  s_0202a39e59a558::t_49bebfb60eec7c 8,119-175
+  s_0202a39e59a558::t_8118b64b7e6f8f 176-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8fdf2241264306cb108e4643d91606db07a1f025",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
