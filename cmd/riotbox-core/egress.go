@@ -122,7 +122,7 @@ func egressUp(a parsedArgs, stdout, stderr io.Writer) int {
 	}
 	core, err := os.Executable()
 	if err != nil {
-		return egressFailed(stderr, fmt.Errorf("finding riotbox-core for the hostlink relay: %w", err))
+		return egressFailed(stderr, fmt.Errorf("finding riotbox-core to install in the session: %w", err))
 	}
 	flags, err := pod.NewManager(a.opts["--engine"], stderr).Up(pod.UpRequest{
 		Dir:         dir,
@@ -176,26 +176,56 @@ func egressSweep(a parsedArgs, _, stderr io.Writer) int {
 // launch that owns it, its project dirs, its log, its own egress.conf if it
 // has one, its strict and permissive settings, the keys its proxy injects and the allowlist
 // its proxy enforces. What the engine or an older session did not record is
-// "unknown".
+// "unknown". With --all it then prints each stopped session whose state dir
+// is still kept, with when it was last active in place of start and owner.
 func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 	running, err := pod.NewManager(a.opts["--engine"], stderr).RunningSessions()
 	if err != nil {
 		return egressFailed(stderr, err)
 	}
-	if len(running) == 0 {
-		_, err := fmt.Fprintln(stdout, "No egress sessions are running.")
+	// listed is a session to print and the lines that open its entry.
+	type listed struct{ name, header string }
+	var sessions []listed
+	live := map[string]bool{}
+	for _, s := range running {
+		live[s.Name] = true
+		started, owner := "unknown", "unknown"
+		if !s.Started.IsZero() {
+			started = s.Started.Format("2006-01-02 15:04:05 MST")
+		}
+		if s.OwnerPID != 0 {
+			owner = "PID " + strconv.Itoa(s.OwnerPID)
+		}
+		sessions = append(sessions, listed{s.Name, fmt.Sprintf("  started:    %s\n  owner:      %s\n", started, owner)})
+	}
+	if a.flags["--all"] {
+		// One session that cannot be examined must not hide the others.
+		stopped, err := state.UnusedSessions(a.opts["--state-root"], live)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %v\n", err)
+		}
+		for _, u := range stopped {
+			sessions = append(sessions, listed{u.Name, "  stopped:    last active " + u.LastUse.Format("2006-01-02 15:04:05 MST") + "\n"})
+		}
+	}
+	if len(sessions) == 0 {
+		msg := "No egress sessions are running."
+		if a.flags["--all"] {
+			msg = "No egress sessions."
+		}
+		_, err := fmt.Fprintln(stdout, msg)
 		return written(err, stderr)
 	}
 	var b strings.Builder
-	for _, s := range running {
-		dir, err := state.Open(a.opts["--state-root"], s.Name)
+	for _, s := range sessions {
+		dir, err := state.Open(a.opts["--state-root"], s.name)
 		if err != nil {
 			return egressFailed(stderr, err)
 		}
 		projects, projectsErr := dir.Projects()
 		if projectsErr != nil {
 			// One session's corrupt record must not hide the others.
-			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.Name, projectsErr)
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, projectsErr)
 		}
 		entries, err := dir.Applied()
 		if err != nil {
@@ -229,21 +259,14 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 		injected, injectedErr := dir.Injected()
 		if injectedErr != nil {
 			// One session's corrupt record must not hide the others.
-			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.Name, injectedErr)
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, injectedErr)
 		}
 		own, ownErr := dir.OwnConf()
 		if ownErr != nil {
 			// One session's corrupt record must not hide the others.
-			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.Name, ownErr)
+			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, ownErr)
 		}
-		started, owner := "unknown", "unknown"
-		if !s.Started.IsZero() {
-			started = s.Started.Format("2006-01-02 15:04:05 MST")
-		}
-		if s.OwnerPID != 0 {
-			owner = "PID " + strconv.Itoa(s.OwnerPID)
-		}
-		fmt.Fprintf(&b, "%s\n  started:    %s\n  owner:      %s\n", s.Name, started, owner)
+		fmt.Fprintf(&b, "%s\n%s", s.name, s.header)
 		switch {
 		case projectsErr != nil:
 			b.WriteString("  project:    unreadable\n")
@@ -352,10 +375,15 @@ func egressEdit(verbName string, remove bool) func(a parsedArgs, stdout, stderr 
 		if strings.HasPrefix(raw, "-") {
 			return egressFailed(stderr, fmt.Errorf("give the entry without a leading -: %s", display.Quote(raw)))
 		}
-		named, err := policy.ParseItem(raw)
-		if err != nil {
-			return egressFailed(stderr, err)
+		spelled := raw
+		if remove {
+			spelled = "-" + raw // Parse guards only additions
 		}
+		named, err := policy.ParseItem(spelled)
+		if err != nil {
+			return egressFailed(stderr, errors.New(strings.Replace(err.Error(), strconv.Quote(spelled), strconv.Quote(raw), 1)))
+		}
+		named.Remove = false // messages name the entry as the user typed it
 		it := named
 		it.Remove = remove
 		m := pod.NewManager(a.opts["--engine"], stderr)
@@ -405,6 +433,9 @@ func egressEdit(verbName string, remove bool) func(a parsedArgs, stdout, stderr 
 			return egressFailed(stderr, err)
 		}
 		warnNoRelay(dir, r, stderr)
+		if !remove {
+			warnWideIP(it, r, stderr)
+		}
 		if save {
 			if err := state.SaveItem(saveTo, it, stderr); err != nil {
 				return egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err))
@@ -540,6 +571,33 @@ func warnNoRelay(dir state.Dir, r policy.Resolved, stderr io.Writer) {
 		_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s is allowed, but whether session %s has a host-loopback relay cannot be told: %v\n", policy.HostLink, dir.Name(), err)
 	case !relay:
 		_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s is allowed, but session %s has no host-loopback relay (it starts only when the allowlist names %s at launch, on rootless podman with pasta); restart the session to reach it. Until then its CONNECTs fail with 503.\n", policy.HostLink, dir.Name(), policy.HostLink)
+	}
+}
+
+// wideIPBits is the longest prefix warnWideIP still calls wide: a /16 is
+// 65536 addresses, the most a user typically means by "my lab network".
+const wideIPBits = 15
+
+// warnWideIP warns on stderr about each IP entry just allowed, for it or
+// each member of its group, that spans more than a /16 or allows every
+// port. An IP range reaches every host in it, the bridge gateway and the
+// host's LAN address included, and those can expose host services outside
+// the per-port host.containers.internal allowlist.
+func warnWideIP(it policy.Item, r policy.Resolved, stderr io.Writer) {
+	allowed := []policy.Entry{it.Entry}
+	if it.Group != "" {
+		allowed = r.Groups[it.Group].Members
+	}
+	for _, e := range allowed {
+		if !e.IsIP() {
+			continue
+		}
+		if e.Prefix.Bits() <= wideIPBits {
+			_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s allows %d addresses, including the host's own LAN address and the container bridge gateway; narrow it if you can\n", e, uint64(1)<<(32-e.Prefix.Bits()))
+		}
+		if e.Port == 1 && e.PortEnd == 65535 {
+			_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s allows every port of its addresses, including any host service bound to them; narrow it to the ports you need\n", e)
+		}
 	}
 }
 

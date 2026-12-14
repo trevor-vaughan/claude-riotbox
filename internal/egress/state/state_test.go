@@ -161,7 +161,7 @@ var _ = Describe("Dir", func() {
 		It("says what failed when riotbox-core cannot be read", func() {
 			Expect(d.Create()).To(Succeed())
 			Expect(d.InstallCore(filepath.Join(GinkgoT().TempDir(), "missing"))).
-				To(MatchError(ContainSubstring("copying riotbox-core for the hostlink relay")))
+				To(MatchError(ContainSubstring("copying riotbox-core into the session's share dir")))
 		})
 
 		It("has a relay only while the relay's socket is there", func() {
@@ -214,6 +214,21 @@ var _ = Describe("Dir", func() {
 			Expect(got.StrictLabel()).To(Equal("off (default)"))
 			Expect(got.Entries).To(ContainElements(policy.Entry{Host: "api.agent.example", Port: 443}, policy.Entry{Host: "pypi.org", Port: 443}))
 			Expect(got.Entries).To(HaveLen(13))
+		})
+
+		It("returns an IP entry from the user conf", func() {
+			Expect(os.WriteFile(user, []byte("10.1.0.0/24:22\n"), 0o600)).To(Succeed())
+			got, err := d.Policy(sys, user)
+			Expect(err).NotTo(HaveOccurred())
+			var ips []policy.Entry
+			for _, e := range got.Entries {
+				if e.IsIP() {
+					ips = append(ips, e)
+				}
+			}
+			Expect(ips).To(HaveLen(1))
+			Expect(ips[0].Prefix.String()).To(Equal("10.1.0.0/24"))
+			Expect(ips[0].Port).To(Equal(22))
 		})
 
 		It("merges agent, system and user files, then applies the session overlay on top", func() {
@@ -270,7 +285,7 @@ var _ = Describe("Dir", func() {
 		})
 
 		It("reports a bad entry with the file and line", func() {
-			Expect(os.WriteFile(user, []byte("ok.example\n10.1.2.3\n"), 0o600)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("ok.example\n0x0a.1.2.3\n"), 0o600)).To(Succeed())
 			_, err := d.Policy(sys, user)
 			Expect(err).To(MatchError(HavePrefix(user + ":2: invalid egress entry")))
 		})
@@ -305,6 +320,25 @@ var _ = Describe("Dir", func() {
 			Expect(d.Create()).To(Succeed())
 			Expect(os.WriteFile(d.AgentConf(), []byte("api.agent.example\n*.agent.example:8443\n"), 0o600)).To(Succeed())
 			Expect(d.AgentHosts()).To(Equal([]policy.Entry{{Host: "api.agent.example", Port: 443}, {Host: "*.agent.example", Port: 8443}}))
+		})
+
+		It("refuses an IP entry in agent.conf", func() {
+			Expect(d.Create()).To(Succeed())
+			Expect(os.WriteFile(d.AgentConf(), []byte("10.1.0.0/24\n"), 0o600)).To(Succeed())
+			_, err := d.AgentHosts()
+			Expect(err).To(MatchError(And(HavePrefix(d.AgentConf()), ContainSubstring("IP and CIDR entries are accepted only in egress.conf"))))
+		})
+	})
+
+	Describe("Applied", func() {
+		It("keeps an IP entry from applied.conf", func() {
+			Expect(d.Create()).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(d.Path(), "applied.conf"), []byte("10.1.0.0/24:22\n"), 0o600)).To(Succeed())
+			got, err := d.Applied()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(HaveLen(1))
+			Expect(got[0].IsIP()).To(BeTrue())
+			Expect(got[0].Port).To(Equal(22))
 		})
 	})
 
@@ -396,6 +430,17 @@ var _ = Describe("Dir", func() {
 			rds, err = os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(rds)).To(ContainSubstring(badRE))
+		})
+
+		It("writes an IP entry as a CONNECT regex route, with no host.containers.internal vhost", func() {
+			Expect(os.WriteFile(d.SessionConf(), []byte("10.1.0.0/24:22\n"), 0o600)).To(Succeed())
+			r, err := d.Policy("/nonexistent/sys", "/nonexistent/user")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(d.WriteConfig(r)).To(Succeed())
+			rds, err := os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).To(ContainSubstring(`(?:10)\\.(?:1)\\.(?:0)\\.`))
+			Expect(string(rds)).NotTo(ContainSubstring("host.containers.internal"))
 		})
 
 		It("refuses to write or reload a deny list over the deny-route cap", func() {
@@ -1072,6 +1117,40 @@ var _ = Describe("Stale", func() {
 		age(filepath.Join(root, "-bad"), 30*24*time.Hour)
 		Expect(state.Stale(root, nil, week, now)).To(BeEmpty())
 		Expect(state.Stale(filepath.Join(root, "nope"), nil, week, now)).To(BeEmpty())
+	})
+})
+
+var _ = Describe("UnusedSessions", func() {
+	var root string
+	BeforeEach(func() { root = GinkgoT().TempDir() })
+
+	It("lists every dir live does not name, with its Envoy log's mtime, else the dir's", func() {
+		for _, name := range []string{"logged", "bare", "live"} {
+			Expect(mustOpen(root, name).Create()).To(Succeed())
+		}
+		logged := mustOpen(root, "logged").EnvoyLog()
+		Expect(os.WriteFile(logged, nil, 0o600)).To(Succeed())
+		loggedAt := time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC)
+		Expect(os.Chtimes(logged, loggedAt, loggedAt)).To(Succeed())
+		bareAt := time.Date(2026, 10, 2, 8, 0, 0, 0, time.UTC)
+		Expect(os.Chtimes(mustOpen(root, "bare").Path(), bareAt, bareAt)).To(Succeed())
+		got, err := state.UnusedSessions(root, map[string]bool{"live": true})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveLen(2))
+		byName := map[string]time.Time{}
+		for _, u := range got {
+			byName[u.Name] = u.LastUse
+		}
+		Expect(byName["logged"]).To(BeTemporally("==", loggedAt))
+		Expect(byName["bare"]).To(BeTemporally("==", bareAt))
+	})
+
+	It("ignores symlinks, invalid names and files, and a missing root", func() {
+		Expect(os.Symlink("/", filepath.Join(root, "link"))).To(Succeed())
+		Expect(os.Mkdir(filepath.Join(root, "-bad"), 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(root, "file"), nil, 0o600)).To(Succeed())
+		Expect(state.UnusedSessions(root, nil)).To(BeEmpty())
+		Expect(state.UnusedSessions(filepath.Join(root, "nope"), nil)).To(BeEmpty())
 	})
 })
 

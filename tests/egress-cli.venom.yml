@@ -131,6 +131,33 @@ testcases:
           - 'result.systemout ShouldContainSubstring "  log:        "'
           - result.systemout ShouldContainSubstring OK
 
+  - name: list --all also shows stopped sessions, and only list takes --all
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.egress_helpers}}"
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          egress_test_env "${TMP}"
+          egress_seed_session --project "${HOME}/proj" riotbox-run-11111111
+          egress_seed_session --project "${HOME}/old" riotbox-stopped-22222222
+          export FAKE_GATEWAYS_JSON='[{"Names":["riotbox-run-11111111-egress"],"Labels":{"riotbox.egress":"riotbox-run-11111111","riotbox.egress-role":"gateway"}}]'
+          bash "{{.root}}/bin/riotbox" egress list >"${TMP}/plain"
+          if grep -q 'riotbox-stopped-22222222' "${TMP}/plain"; then echo "BAD: plain list shows a stopped session" >&2; exit 1; fi
+          bash "{{.root}}/bin/riotbox" egress list --all >"${TMP}/all"
+          cat "${TMP}/all"
+          grep -qx 'riotbox-stopped-22222222' "${TMP}/all" || { echo "BAD: --all lacks the stopped session" >&2; exit 1; }
+          grep -q '^  stopped:    last active ' "${TMP}/all" || { echo "BAD: --all does not say when it was last active" >&2; exit 1; }
+          grep -qx "  project:    ${HOME}/old" "${TMP}/all" || { echo "BAD: --all lacks the stopped session's project" >&2; exit 1; }
+          grep -qx 'riotbox-run-11111111' "${TMP}/all" || { echo "BAD: --all lost the running session" >&2; exit 1; }
+          for verb in groups reload log; do
+            if bash "{{.root}}/bin/riotbox" egress "${verb}" --all >/dev/null 2>&1; then echo "BAD: ${verb} accepted --all" >&2; exit 1; fi
+          done
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
   - name: an invalid entry is refused with the reason
     steps:
       - type: exec
@@ -141,9 +168,9 @@ testcases:
           egress_test_env "${TMP}"
           egress_seed_session riotbox-proj-11111111
           egress_running riotbox-proj-11111111
-          out="$(bash "{{.root}}/bin/riotbox" egress allow 10.0.0.1 2>&1)"; rc=$?
+          out="$(bash "{{.root}}/bin/riotbox" egress allow 0x0a.0.0.1 2>&1)"; rc=$?
           [ "${rc}" -eq 1 ] || { echo "BAD: exit ${rc}" >&2; exit 1; }
-          [[ "${out}" == *'invalid egress entry "10.0.0.1"'* ]] || { echo "BAD: ${out}" >&2; exit 1; }
+          [[ "${out}" == *'invalid egress entry "0x0a.0.0.1"'* ]] || { echo "BAD: ${out}" >&2; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0

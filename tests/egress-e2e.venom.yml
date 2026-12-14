@@ -429,6 +429,40 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring OK
 
+  - name: an allowed CIDR tunnels, and a neighbour, a non-canonical spelling and a plain-HTTP request are refused
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          source "{{.e2e_helpers}}"
+          e2e_require
+          e2e_setup
+          name="rbx-e2e-ip-$$"
+          printf 'strict\n@agent\n1.1.1.0/24:443\n' >"${E2E_TMP}/user.conf"
+          e2e_up "${name}" $$
+          check() { local got; got="$(e2e_codes "$@")"; echo "$* -> ${got}"; [ "${got%% *}" = "${want}" ] || { echo "BAD: want CONNECT ${want}" >&2; exit 1; }; }
+          want=200 check https://1.1.1.1
+          want=403 check https://1.0.0.1
+          # A hand-sent CONNECT shows the refusal itself. Zero-padded, trailing
+          # dot, decimal and hex spellings, an IPv4-mapped IPv6 literal, a
+          # userinfo trick and a port outside the entry must all miss the route.
+          raw_connect='p="${https_proxy#http://}"; p="${p%/}"
+            exec 3<>"/dev/tcp/${p%:*}/${p##*:}"
+            printf "CONNECT %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" "$1" "$1" >&3
+            timeout 20 cat <&3'
+          for target in '001.001.001.001:443' '1.1.1.1.:443' '1.1.1.1:0443' '0x01010101:443' '16843009:443' '[::ffff:1.1.1.1]:443' 'user@1.1.1.1:443' '1.1.1.1:80'; do
+            reply="$(e2e_agent "${E2E_AGENT_IMAGE}" bash -c "${raw_connect}" bash "${target}" | tr -d '\r')"
+            echo "${target} -> ${reply%%$'\n'*}"
+            [[ "${reply}" == "HTTP/1.1 403 "* || "${reply}" == "HTTP/1.1 400 "* ]] || { echo "BAD: CONNECT ${target} was not refused with 403 or 400" >&2; exit 1; }
+          done
+          e2e_core egress-deny --session "${name}" -- 1.1.1.0/24
+          e2e_eventually 403 https://1.1.1.1
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
   # Issue #48: with the egress root under a mounted project (`riotbox ~`),
   # the agent, the host user, could rewrite its own proxy's rds.json.
   - name: an agent whose project holds the egress root sees an empty dir there and cannot reach the proxy's config

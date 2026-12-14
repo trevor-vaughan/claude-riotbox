@@ -460,12 +460,12 @@ func (d Dir) Remove() error { return os.RemoveAll(d.Path()) }
 
 // InstallCore copies the riotbox-core binary at src to Core, mode 0700,
 // replacing a reused session dir's copy. The hostlink sidecar and the
-// agent run the copy: mounting the installed binary would need the :z
+// agent (its listeners and connect-tunnel) run the copy: mounting the installed binary would need the :z
 // option, which relabels the user's install on an SELinux host.
 func (d Dir) InstallCore(src string) error {
 	data, err := os.ReadFile(src)
 	if err != nil {
-		return fmt.Errorf("copying riotbox-core for the hostlink relay: %w", err)
+		return fmt.Errorf("copying riotbox-core into the session's share dir: %w", err)
 	}
 	return writeAtomicMode(d.Core(), data, 0o700)
 }
@@ -562,7 +562,14 @@ func (d Dir) AgentHosts() ([]policy.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return policy.ParseList(d.AgentConf(), data)
+	entries, err := policy.ParseList(d.AgentConf(), data)
+	if err != nil {
+		return nil, err
+	}
+	if err := policy.NoIPEntries(d.AgentConf(), entries); err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
 
 // ReadConf parses the egress.conf at path (policy.ParseFile); a missing
@@ -1070,15 +1077,21 @@ func (d Dir) EnvoyLogTail() ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, maxLogLine))
 }
 
-// Stale returns the names of the session dirs under root that live does not
-// name and whose last sign of use (log/envoy.log, written as the proxy
-// starts and stops; else the dir itself) is older than maxAge at now.
-// Entries that are not dirs (symlinks included) or not valid names are
-// left alone, as is an envoy.log that is not a regular file. A missing root
-// has none. One session that cannot be examined does not stop the sweep: the
-// error returned joins one error per such session, and the names returned
+// Unused is a session dir that no live session names, and when it last
+// showed use.
+type Unused struct {
+	Name    string
+	LastUse time.Time // log/envoy.log's mtime (written as the proxy starts and stops); else the dir's
+}
+
+// UnusedSessions returns the session dirs under root that live does not
+// name, sorted by name. Entries that are not dirs (symlinks included) or
+// not valid names are left alone, as is an envoy.log that is not a regular
+// file (the dir's own mtime is used then). A missing root has none. One
+// session that cannot be examined does not stop the scan: the error
+// returned joins one error per such session, and the sessions returned
 // are valid whether or not it is non-nil, so callers should act on them.
-func Stale(root string, live map[string]bool, maxAge time.Duration, now time.Time) ([]string, error) {
+func UnusedSessions(root string, live map[string]bool) ([]Unused, error) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -1086,7 +1099,7 @@ func Stale(root string, live map[string]bool, maxAge time.Duration, now time.Tim
 	if err != nil {
 		return nil, err
 	}
-	var stale []string
+	var found []Unused
 	var errs []error
 	for _, e := range entries {
 		name := e.Name()
@@ -1102,15 +1115,28 @@ func Stale(root string, live map[string]bool, maxAge time.Duration, now time.Tim
 			info, err = os.Lstat(d.Path())
 		}
 		if errors.Is(err, fs.ErrNotExist) {
-			continue // removed since ReadDir; nothing left to sweep
+			continue // removed since ReadDir; nothing left to report
 		}
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if now.Sub(info.ModTime()) > maxAge {
-			stale = append(stale, name)
+		found = append(found, Unused{Name: name, LastUse: info.ModTime()})
+	}
+	return found, errors.Join(errs...)
+}
+
+// Stale returns the names of the session dirs under root that live does not
+// name and whose last sign of use (see UnusedSessions) is older than maxAge
+// at now. Its error is UnusedSessions's, and the names returned are valid
+// whether or not it is non-nil.
+func Stale(root string, live map[string]bool, maxAge time.Duration, now time.Time) ([]string, error) {
+	unused, err := UnusedSessions(root, live)
+	var stale []string
+	for _, u := range unused {
+		if now.Sub(u.LastUse) > maxAge {
+			stale = append(stale, u.Name)
 		}
 	}
-	return stale, errors.Join(errs...)
+	return stale, err
 }

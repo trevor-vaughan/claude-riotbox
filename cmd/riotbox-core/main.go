@@ -92,11 +92,13 @@ verbs:
                          remove egress sessions whose launch is gone, their
                          secrets after an hour unused, and state dirs
                          unused for 7 days
-  egress-list --engine <engine> --state-root <dir>
+  egress-list --engine <engine> --state-root <dir> [--all]
                          print each running egress session's start, owner
                          PID, projects, log, own conf, strict setting,
                          permissive setting, injected keys
-                         and allowlist
+                         and allowlist; --all adds the stopped sessions
+                         whose state dir is not yet swept, with when each
+                         was last active
   egress-allow --engine <engine> --state-root <dir> --system-conf <file>
                --user-conf <file> [--session <name>] [--save-to <file>]
                <entry | @group>
@@ -144,6 +146,9 @@ verbs:
   hostlink-listen --ports <file> --proxy http://<host>:<port>
                          listen on 127.0.0.1 for each port the file lists
                          and tunnel each connection through the proxy
+  connect-tunnel --proxy http://<host>:<port> <host> <port>
+                         ssh ProxyCommand: tunnel stdin and stdout through
+                         the proxy as a CONNECT to <host>:<port>
   hub --engine <engine> --state-root <dir> --data-dir <dir> --listen <addr:port>
                          serve the page that lists running riotbox anywhere
                          sessions; prints its link, runs until killed
@@ -240,7 +245,7 @@ var verbs = map[string]verb{
 	},
 	"egress-down":       {options: []string{"--engine", "--state-root"}, minArgs: 1, maxArgs: 1, run: egressDown},
 	"egress-sweep":      {options: []string{"--engine", "--state-root"}, run: egressSweep},
-	"egress-list":       {options: []string{"--engine", "--state-root"}, run: egressList},
+	"egress-list":       {options: []string{"--engine", "--state-root"}, flags: []string{"--all"}, run: egressList},
 	"egress-allow":      {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-allow", false)},
 	"egress-deny":       {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressEdit("egress-deny", true)},
 	"egress-strict":     {options: egressConfOptions, optional: []string{"--session", "--save-to"}, minArgs: 1, maxArgs: 1, run: egressStrict},
@@ -250,6 +255,7 @@ var verbs = map[string]verb{
 	"egress-log":        {options: []string{"--engine", "--state-root"}, optional: []string{"--session"}, flags: []string{"--would-deny", "--follow"}, run: egressLog},
 	"hostlink-relay":    {options: []string{"--socket", "--ports", "--target"}, run: hostlinkRelay},
 	"hostlink-listen":   {options: []string{"--ports", "--proxy"}, run: hostlinkListen},
+	"connect-tunnel":    {options: []string{"--proxy"}, minArgs: 2, maxArgs: 2, run: connectTunnel},
 	"hub":               {options: []string{"--engine", "--state-root", "--data-dir", "--listen"}, run: hubServe},
 	"hub-link":          {options: []string{"--data-dir", "--listen"}, run: hubLink},
 	"hub-new-token":     {options: []string{"--data-dir", "--listen"}, run: hubNewToken},

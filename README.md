@@ -528,7 +528,8 @@ anything the agent can. See
 | `riotbox socket-run "<task>" [dir]`   | Run with shared host podman socket (WARNING: grants host root)                                                                              |
 | `riotbox socket-shell [dir]`          | Shell with shared host podman socket (WARNING: grants host root)                                                                            |
 | `riotbox session-list`                | List all RiotBox sessions                                                                                                                   |
-| `riotbox session-remove [key/path]`   | Remove a session — its session and state dirs — by key or project path (or `--all`)                                                         |
+| `riotbox session-remove [key/path]`   | Remove a session — its session and state dirs — by key or project path, or `--all` with the same options as `session-reset all` (see below)  |
+| `riotbox session-prune [force]`       | List the sessions whose projects no longer exist, then remove them after a prompt (`session-reset all --project-missing`)                  |
 | `riotbox session-reset [all] [force] [--older-than Nd] [--larger-than SIZE] [--project-missing] [--pending-overlays]` | Delete the current dir's session and state dirs, pending overlays too ([see](#session-state-directory)); `all`: every one, narrowed by the options (ANDed; refused without `all`); `force`: no prompt. `all` skips sessions with pending overlay changes unless `--pending-overlays`, and always skips sessions with a running container |
 | `riotbox session-migrate [project...]` | Retry moving the current dir's old session data where an upgrade's move failed ([see](#upgrading-from-a-release-that-kept-state-in-the-session-directory)) |
 | `riotbox overlays`                    | List sessions with pending overlay data (podman-only)                                                                                       |
@@ -842,9 +843,9 @@ The container can change anything in the session directory, including swapping a
 
 Launches of one project sync your config one at a time, which is why RiotBox needs `flock`. If a launch stops with `Error: <entry> in <dir> changed during sync (…); aborting.`, something modified that entry while the launch was replacing it — most likely a running session of the same project writing to its config. Nothing was written through a link; launch again.
 
-**Removing sessions.** `riotbox session-remove` and `riotbox session-reset` delete the state directory together with the session directory, and `riotbox session-list` counts both in a session's size. That deletes the session's unaccepted overlay changes, Pi session history, headroom memory, opencode data and git-ai store, and `session-remove` and a single-session `session-reset` do not check for pending overlay changes first: run `riotbox overlays` before using them. Both act only on directories RiotBox marked as sessions (they hold `.projects`, or their state directory holds the project record a launch writes, so a session launched by this release or later cannot hide by replacing its own `.projects`), and `session-remove` takes a key only as a single name, so `--all` leaves `backups/` and a rootless install's app tree alone; both share `~/.local/share/riotbox/` with the sessions.
+**Removing sessions.** `riotbox session-remove` and `riotbox session-reset` delete the state directory together with the session directory, and `riotbox session-list` counts both in a session's size. That deletes the session's unaccepted overlay changes, Pi session history, headroom memory, opencode data and git-ai store, and `session-remove` by key or path and a single-session `session-reset` do not check for pending overlay changes first (`session-remove --all` and `session-prune` are `session-reset all`, which does): run `riotbox overlays` before using them. Both act only on directories RiotBox marked as sessions (they hold `.projects`, or their state directory holds the project record a launch writes, so a session launched by this release or later cannot hide by replacing its own `.projects`), and `session-remove` takes a key only as a single name, so `--all` leaves `backups/` and a rootless install's app tree alone; both share `~/.local/share/riotbox/` with the sessions.
 
-`riotbox session-reset all` can be narrowed. The options combine with AND and are refused without `all`; giving `--older-than` or `--larger-than` twice is refused too.
+`riotbox session-reset all` and `riotbox session-remove --all` can be narrowed (`session-remove --all` runs `session-reset all`, so it takes the same options and has the same safeguards). `riotbox session-prune` is `session-reset all --project-missing`. The options combine with AND and are refused without `all`; giving `--older-than` or `--larger-than` twice is refused too.
 
 - `--older-than Nd` (N from 1 to 999999): nothing under the session or state directory changed in the last N days. This looks at the newest file anywhere in them, not the directory's own timestamp, and a tree RiotBox cannot fully read is never treated as old.
 - `--larger-than SIZE`: the session and state directories together are bigger than SIZE, with IEC suffixes (`500M`, `1G`).
@@ -1486,6 +1487,7 @@ Unless strict mode is on, the allowlist is the union of:
   example.com:8000-8100     # a range (at most 1024 ports)
   example.com:*             # every port
   *.example.com             # any subdomain at any depth, not example.com itself
+  10.1.0.0/24:22            # an IPv4 address or CIDR: tunnels to that range, e.g. SSH
   http://mirror.example.org # plain HTTP to one host, port 80 (http://host:port for another)
   @agent                    # the agent's own API hosts (needed under strict)
   @containers               # every host of a group
@@ -1502,8 +1504,19 @@ is refused with `403`. Plain HTTP is refused too, unless an `http://` entry or
 path can read or change it, so prefer one `http://` entry over
 `allow_plain`. `allow_plain` is read from the files only; under it, a
 live `riotbox egress allow`/`deny` of a host covers its plain HTTP
-too. Only names are accepted,
-never IP addresses. A bad line stops the launch, and every
+too. Entries are names, or IPv4 addresses and CIDRs (`10.1.2.3`,
+`10.1.0.0/24:22`, with the port forms above). An IP entry matches only a
+request that spells the address in canonical dotted-decimal; a name that
+resolves into the range still needs its own entry. A CIDR with host bits set
+(`10.1.0.5/24`) is read as the network it names (`10.1.0.0/24`). Refused: IPv6, `/0`, leading zeros, hex, short and
+integer forms, `http://` with an IP (the proxy tunnels IP entries only), and
+an allowed range that overlaps loopback (127.0.0.0/8), link-local
+(169.254.0.0/16) or 0.0.0.0/8; a removal (`-10.0.0.0/8`) is never refused for
+that. Multicast is accepted, but the proxy carries TCP only, so it cannot
+carry multicast traffic. IP entries are read from the two `egress.conf`
+files (including their `[group]` sections), the session conf and
+`riotbox egress allow`/`deny`, never from an OS plugin or an agent's own
+list. A rendering holds at most 256 IP entries. A bad line stops the launch, and every
 `riotbox egress` command that reads the file, with
 `<file>:<line>: <reason>`, for example: an invalid entry or group name, an
 unknown section or setting, a `strict` after the first section, an `@name`
@@ -1638,6 +1651,39 @@ connections fail with `503`. Notes:
   host's network address, and is allowed or refused by name like any other
   host. See [THREAT_MODEL.md](THREAT_MODEL.md).
 
+#### Git and SSH through the proxy
+
+SSH to a host is a CONNECT tunnel like any other, so allow the host and
+port, then give `ssh` the session's `connect-tunnel` helper as its
+ProxyCommand. For a git server without HTTP:
+
+```ini
+git.example.com:22
+```
+
+```sshconfig
+# ~/.ssh/config in the session
+Host git.example.com
+  ProxyCommand /run/riotbox-egress-share/riotbox-core connect-tunnel --proxy "$HTTPS_PROXY" %h %p
+```
+
+Or per command, without a config file:
+`GIT_SSH_COMMAND='ssh -o "ProxyCommand=/run/riotbox-egress-share/riotbox-core connect-tunnel --proxy $HTTPS_PROXY %h %p"' git clone ...`.
+
+- A CIDR entry allows a network: `10.1.0.0/24:22` opens SSH to every
+  address in that range. **A range exposes everything in it**, including the
+  container network's gateway and the host's LAN address, which can reach
+  host services bound to 0.0.0.0 on any port. Allow the narrowest range, or
+  single addresses. `riotbox egress allow` warns when a range spans more
+  than a /16 or allows every port. A wildcard such as `*.corp.example.com:22` likewise
+  opens SSH to every host under it. For restricted management access prefer
+  an `ssh -L` forward on the host (see above), which names the exact target.
+- The session has no SSH key (`~/.ssh` is never mounted). A key you put in
+  the session is readable by the agent: use a read-only deploy key scoped
+  to the repositories it needs.
+- A refused host prints the proxy's refusal (`the proxy refused: "HTTP/1.1
+  403 Forbidden"`) and `ssh` exits with `Connection closed`.
+
 ### Changing a running session
 
 `egress.conf` is read when a session starts. To change a session without
@@ -1645,6 +1691,7 @@ restarting it:
 
 ```bash
 riotbox egress list                     # running sessions: start, owner, projects, log, strict, permissive, injected keys, allowlist
+riotbox egress list --all               # also the stopped sessions whose state is not yet swept (7 days unused), with when each was last active
 riotbox egress groups                   # every group, its hosts and where it is defined
 riotbox egress allow api.example.com    # allowed now
 riotbox egress allow @pypi              # every host of a group
@@ -1716,6 +1763,12 @@ an older release started). `permissive:` says the same of
 its host, never its value (see [API keys](#api-keys)). A project or
 injection record that cannot be read shows as `project:    unreadable` or
 `inject:     unreadable`, with the reason on stderr.
+
+`riotbox egress list --all` also lists the sessions that have stopped, after
+the running ones, until a sweep removes their state, 7 days after last use.
+Each shows `stopped:    last active <time>` in place of `started:` and
+`owner:`; use its name with `riotbox egress log --session <name>` to read its
+log.
 
 `reload` without `--session` reloads every running session.
 `riotbox egress --help` has the details; a command with wrong arguments
@@ -1866,6 +1919,11 @@ them too (`-http://bad.example`, `-bad.example:8443`, or
 that an upstream may still accept are refused too: a trailing dot
 (`bad.example.:443`), a port with leading zeros (`bad.example:0443`), and,
 under a denied `*.domain`, labels with any characters (`a_b.domain`).
+
+A denied IP entry (`-10.1.0.0/24`, `riotbox egress deny 10.1.0.5`) also
+refuses leading zeros, a trailing dot and a zero-padded port, but not hex or
+integer spellings of the address (`0x0a010005`). It refuses tunnels only:
+plain HTTP to a denied IP is forwarded, as `would-deny`.
 
 > **Deny mode is a convenience, not a boundary.** It matches names, not
 > servers: another name for the same server (a CNAME, a CDN name) or its
@@ -2023,7 +2081,9 @@ above).
 - dnf in a session no longer checks repository metadata against its mirror
   list's checksum; packages are still GPG-checked, and fetched over TLS from
   the distro's own mirror.
-- Git over SSH does not work; use HTTPS remotes.
+- Git over SSH works only in an egress session, through the proxy (see
+  [Git and SSH through the proxy](#git-and-ssh-through-the-proxy)); elsewhere
+  use HTTPS remotes.
 - Nested podman (`RIOTBOX_NESTED=1`) needs `@containers` (or your
   registries) allowed; the template has it, commented out.
 - An allowed name can resolve to a private or loopback address; the proxy

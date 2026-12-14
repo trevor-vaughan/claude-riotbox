@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"regexp"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -52,18 +54,53 @@ func hostlinkRelay(a parsedArgs, _, stderr io.Writer) int {
 // hostlinkListen runs the agent's host-loopback listeners
 // (hostlink.Listener) until SIGTERM or SIGINT.
 func hostlinkListen(a parsedArgs, _, stderr io.Writer) int {
-	u, err := url.Parse(a.opts["--proxy"])
-	if err != nil || u.Scheme != "http" || u.Hostname() == "" || u.Port() == "" {
-		_, _ = fmt.Fprintf(stderr, "riotbox-core: hostlink-listen: --proxy %s is not http://host:port\n", display.Quote(a.opts["--proxy"]))
+	proxy, ok := proxyAddr("hostlink-listen", a.opts["--proxy"], stderr)
+	if !ok {
 		return badUsage(stderr)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	hostlink.Listener{
 		PortsFile: a.opts["--ports"],
-		Proxy:     u.Host,
+		Proxy:     proxy,
 		Poll:      2 * time.Second,
 		Log:       log.New(stderr, "hostlink-listen: ", log.LstdFlags),
 	}.Run(ctx)
+	return 0
+}
+
+// proxyAddr returns the host:port of an http://host:port proxy URL. Otherwise
+// it says so on stderr, naming verb, and reports false.
+func proxyAddr(verb, raw string, stderr io.Writer) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.Hostname() == "" || u.Port() == "" {
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: %s: --proxy %s is not http://host:port\n", verb, display.Quote(raw))
+		return "", false
+	}
+	return u.Host, true
+}
+
+// tunnelHost is what connect-tunnel accepts as a host: a name or an IP
+// literal, with nothing that could end or extend the CONNECT request line.
+var tunnelHost = regexp.MustCompile(`^[0-9A-Za-z._:-]+$`)
+
+// connectTunnel is an ssh ProxyCommand: it opens a CONNECT to host:port
+// through the egress proxy and carries stdin and stdout over it. host and
+// port come from ssh's %h and %p, so it checks both before they reach the
+// request line.
+func connectTunnel(a parsedArgs, stdout, stderr io.Writer) int {
+	proxy, ok := proxyAddr("connect-tunnel", a.opts["--proxy"], stderr)
+	if !ok {
+		return badUsage(stderr)
+	}
+	host, port := a.args[0], a.args[1]
+	if n, err := strconv.Atoi(port); !tunnelHost.MatchString(host) || err != nil || n < 1 || n > 65535 {
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: connect-tunnel: %s %s is not a host and a port\n", display.Quote(host), display.Quote(port))
+		return badUsage(stderr)
+	}
+	if err := hostlink.ConnectStdio(proxy, net.JoinHostPort(host, port), os.Stdin, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: connect-tunnel: %v\n", err)
+		return 1
+	}
 	return 0
 }

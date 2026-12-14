@@ -57,9 +57,14 @@ const AgentCACert = "/run/riotbox-egress/ca.crt"
 
 // ShareMount is where the hostlink sidecar and the agent find the
 // session's share dir (state.Dir.ShareDir), read-only: the riotbox-core
-// copy and the host-loopback ports file. It is not under
+// copy (the relay's binary, and the agent's listeners and connect-tunnel)
+// and the host-loopback ports file. It is not under
 // /run/riotbox-egress, where AgentCACert is a file mount.
 const ShareMount = "/run/riotbox-egress-share"
+
+// HostlinkEnv is set in the agent when the session has a hostlink relay:
+// scripts/lib/egress-hostlink.sh starts the localhost listeners only then.
+const HostlinkEnv = "RIOTBOX_EGRESS_HOSTLINK"
 
 // hostlinkTarget is the address pasta maps to the host's loopback in the
 // hostlink sidecar (--map-host-loopback): a link-local address, so it
@@ -167,7 +172,7 @@ type UpRequest struct {
 	SessionKey string
 	OwnerPID   int      // the launch.sh process that owns the session
 	Image      string   // the Envoy image, by digest
-	Core       string   // the host's riotbox-core (static); when the relay starts, Up copies it into the share dir for the hostlink sidecar and the agent
+	Core       string   // the host's riotbox-core (static); Up copies it into the share dir for the agent and, when the relay starts, the hostlink sidecar
 	AgentHosts []byte   // the agent's egress_hosts output, saved as agent.conf
 	Projects   []string // the launch's project dirs, saved for riotbox egress list
 	OSDir      string   // the OS plugins (state.LoadOS), saved as os.conf; "" for none
@@ -222,12 +227,14 @@ type UpRequest struct {
 // When the resolved allowlist has an entry for policy.HostLink itself and
 // rootless podman runs on pasta, Up first starts the session's hostlink
 // sidecar, <name>-hostlink: the relay (internal/egress/hostlink) on a
-// copy of riotbox-core (UpRequest.Core, which must then be set), on pasta
-// alone with the host's loopback mapped to hostlinkTarget, serving a
-// socket the proxy reaches, and waits for that socket; and it mounts the
-// share dir into the agent at ShareMount, whose entrypoint starts the
-// localhost listeners. Otherwise it starts the session without them,
-// warning when the allowlist names policy.HostLink but there is no pasta.
+// copy of riotbox-core, on pasta alone with the host's loopback mapped to
+// hostlinkTarget, serving a socket the proxy reaches, and waits for that
+// socket; and it sets HostlinkEnv in the agent, whose entrypoint starts the
+// localhost listeners. Every session, relay or not, gets UpRequest.Core
+// (which must be set) copied into the share dir and the dir mounted into
+// the agent at ShareMount. Without the relay, Up starts the session without
+// the sidecar and listeners, warning when the allowlist names
+// policy.HostLink but there is no pasta.
 func (m Manager) Up(r UpRequest) (_ []string, err error) {
 	// The image is a positional engine argument and the state paths are
 	// part of a -v src:dst:opts argument, so neither may be able to change
@@ -312,13 +319,13 @@ func (m Manager) Up(r UpRequest) (_ []string, err error) {
 			_, _ = fmt.Fprintf(m.Stderr, "WARNING: egress: %s is on the allowlist, but reaching the host's loopback needs rootless podman with pasta (this podman's rootless network command: %q); its CONNECTs will fail with 503\n", policy.HostLink, netCmd)
 		}
 	}
-	if relay {
-		if r.Core == "" {
-			return nil, errors.New("no riotbox-core to run the hostlink relay on")
-		}
-		if err := r.Dir.InstallCore(r.Core); err != nil {
-			return nil, err
-		}
+	// Every session gets the copy, for the agent's connect-tunnel
+	// ProxyCommand as well as the relay.
+	if r.Core == "" {
+		return nil, errors.New("no riotbox-core to install in the session's share dir")
+	}
+	if err := r.Dir.InstallCore(r.Core); err != nil {
+		return nil, err
 	}
 	n := namesFor(r.Dir.Name())
 	labels := []string{
@@ -424,8 +431,10 @@ func (m Manager) Up(r UpRequest) (_ []string, err error) {
 		"-e", "RIOTBOX_EGRESS_SESSION=" + r.Dir.Name(),
 	}
 	if relay {
-		flags = append(flags, "-v", r.Dir.ShareDir()+":"+ShareMount+":ro,z")
+		// The entrypoint starts the localhost listeners only on this marker.
+		flags = append(flags, "-e", HostlinkEnv+"=1")
 	}
+	flags = append(flags, "-v", r.Dir.ShareDir()+":"+ShareMount+":ro,z")
 	if len(r.Credentials) == 0 {
 		return flags, nil
 	}

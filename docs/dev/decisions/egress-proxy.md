@@ -337,3 +337,54 @@ listeners (`hostlink-listen`) that tunnel through the proxy.
 rootless podman on pasta only (otherwise `Up` warns and starts without it);
 plain `http://host.containers.internal` and `[inject]` rows for it are
 refused; no listeners for `host.containers.internal:*`.
+
+## IP and CIDR entries, 2026-12-13
+
+The original grammar refused every IP literal, which THREAT_MODEL.md relied
+on as input validation. It left no way to reach an internal host that has no
+name, such as SSH to a management network.
+
+**Chosen:** `egress.conf` accepts canonical dotted-decimal IPv4 addresses
+and CIDRs (`10.1.0.0/24:22`) with the usual port syntax. Each allowed entry
+is one CONNECT route in the catch-all `*` virtual host, matching
+`:authority` with a Go-generated RE2 regex (per-octet ranges, then the port
+as a numeric-range regex). Only the canonical spelling matches, so every
+odd spelling (leading zeros, hex, short, integer) falls to the `403`.
+
+- **IPv4 only.** An IPv6 allow route could never match (the regexes never
+  match `[`), and matching an IPv6 CIDR on text means handling every `::`
+  compression. IPv6 is refused with an error naming the limit.
+- **The literal in the request only.** A name resolving into a range still
+  needs a name entry; no DNS answer is trusted.
+- **The guard applies to allow only.** An allowed range may not overlap
+  0.0.0.0/8, 127.0.0.0/8 or 169.254.0.0/16. A removal or deny is not
+  guarded, so a stale entry can always be removed. The guard does not
+  bind permissive mode, which forwards 169.254.169.254 anyway. Multicast is
+  accepted for troubleshooting; the proxy carries TCP CONNECT only.
+- **Sources.** Only the two `egress.conf` files, `session.conf` and the CLI.
+  OS plugins and `agent.conf` are refused (`policy.NoIPEntries`): an install
+  tree or a plugin must not widen the user's network exposure.
+- **Tunnels only.** `http://` with an IP is refused.
+- **Deny side is looser.** IP denies in `permissive = deny` take leading
+  zeros, a trailing dot and a zero-padded port, as name denies do. Hex and
+  integer spellings are a documented residual, and plain HTTP to a denied
+  IP cannot be denied.
+
+**Turned down:**
+
+- `ext_authz` or a Lua filter: a new moving part in the request path, and
+  the allowlist would then live in code that runs per request instead of in
+  generated, validated configuration.
+- RBAC on `destination_ip`: for a CONNECT through a forward proxy it is the
+  proxy's own address, not the tunnel's target, so it cannot express the
+  rule. The target exists only in `:authority`.
+- A virtual-host domain per IP: domains are matched by string, which cannot
+  express a prefix.
+- Resolving names and allowing by address: trusts DNS answers, which is the
+  rebinding exposure the name-only design avoids.
+
+**Cost:** a regex per entry, bounded by `MaxIPEntries` (256) and validated
+against the pinned Envoy by the e2e spec. A range can include the container
+network's gateway or the host's LAN address, which reach host services
+outside the per-port `host.containers.internal` allowlist; this is
+documented, not prevented.

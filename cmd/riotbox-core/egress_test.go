@@ -479,9 +479,9 @@ var _ = Describe("egress verbs", func() {
 		})
 
 		It("refuses an invalid entry", func() {
-			s := runEgress(append(confArgs("egress-allow"), "--", "10.0.0.1")...)
+			s := runEgress(append(confArgs("egress-allow"), "--", "0x0a.0.0.1")...)
 			Expect(s.ExitCode()).To(Equal(1))
-			Expect(string(s.Err.Contents())).To(ContainSubstring(`invalid egress entry "10.0.0.1"`))
+			Expect(string(s.Err.Contents())).To(ContainSubstring(`invalid egress entry "0x0a.0.0.1"`))
 		})
 
 		It("refuses when no session runs, and when several do and none is named", func() {
@@ -510,6 +510,109 @@ var _ = Describe("egress verbs", func() {
 			s := runEgress(append(confArgs("egress-deny"), "--", "a.example.org")...)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
 			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("note"))
+		})
+
+		It("allows a CIDR entry in a running session, live, and denies it again", func() {
+			d := seed("s1")
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-allow"), "--", "10.1.0.0/24:22")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: allowed 10.1.0.0/24:22\n"))
+			Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("10.1.0.0/24:22\n")))
+			rds, err := os.ReadFile(filepath.Join(d.ConfigDir(), "rds.json"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).To(ContainSubstring(`(?:10)\\.(?:1)\\.(?:0)\\.`))
+
+			s = runEgress(append(confArgs("egress-deny"), "--", "10.1.0.0/24:22")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: denied 10.1.0.0/24:22\n"))
+			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("note"))
+			Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("-10.1.0.0/24:22\n")))
+		})
+
+		It("allows a CIDR written with host bits set as the network it names", func() {
+			d := seed("s1")
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-allow"), "--", "10.1.0.5/24:22")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: allowed 10.1.0.0/24:22\n"))
+			Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("10.1.0.0/24:22\n")))
+		})
+
+		DescribeTable("warns when an allowed IP range is wide",
+			func(entry, warns string) {
+				seed("s1")
+				env = append(env, gatewaysJSON("s1"))
+				s := runEgress(append(confArgs("egress-allow"), "--", entry)...)
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				if warns == "" {
+					Expect(string(s.Err.Contents())).NotTo(ContainSubstring("WARNING"))
+					return
+				}
+				Expect(string(s.Err.Contents())).To(ContainSubstring("WARNING: egress: " + warns))
+			},
+			Entry("a /8", "10.0.0.0/8:22", "10.0.0.0/8:22 allows 16777216 addresses"),
+			Entry("every port of a /24", "10.1.0.0/24:*", "10.1.0.0/24:* allows every port"),
+			Entry("every port of one host", "10.1.2.3:*", "10.1.2.3:* allows every port"),
+			Entry("a /16 on one port is not wide", "10.1.0.0/16:22", ""),
+			Entry("a /24 on one port is not wide", "10.1.0.0/24:22", ""),
+			Entry("a name on every port is not an IP range", "example.org:*", ""),
+		)
+
+		It("does not warn when a wide IP range is denied", func() {
+			seed("s1")
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-deny"), "--", "10.0.0.0/8:*")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Err.Contents())).NotTo(ContainSubstring("WARNING"))
+		})
+
+		It("refuses a loopback address, changing nothing", func() {
+			d := seed("s1")
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-allow"), "--", "127.0.0.1")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("loopback"))
+			Expect(d.SessionConf()).NotTo(BeAnExistingFile())
+		})
+
+		DescribeTable("denies a guarded address or range, which allow refuses",
+			func(entry, guard string) {
+				d := seed("s1")
+				env = append(env, gatewaysJSON("s1"))
+				s := runEgress(append(confArgs("egress-allow"), "--", entry)...)
+				Expect(s.ExitCode()).To(Equal(1))
+				Expect(string(s.Err.Contents())).To(ContainSubstring(guard))
+				Expect(d.SessionConf()).NotTo(BeAnExistingFile())
+
+				s = runEgress(append(confArgs("egress-deny"), "--save-to", user, "--", entry)...)
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("-" + entry + "\n")))
+				Expect(os.ReadFile(user)).To(Equal([]byte("-" + entry + "\n")))
+				// the saved line must re-parse on the next deny
+				s = runEgress(append(confArgs("egress-deny"), "--save-to", user, "--", entry)...)
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			},
+			Entry("link-local metadata", "169.254.169.254", "link-local"),
+			Entry("loopback range", "127.0.0.0/8", "loopback"),
+			Entry("unspecified range", "0.0.0.0/8", "unspecified"),
+		)
+
+		It("quotes a bad entry as the user typed it when denying", func() {
+			s := runEgress(append(confArgs("egress-deny"), "--", "0x0a.0.0.1")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring(`invalid egress entry "0x0a.0.0.1"`))
+		})
+
+		It("notes a wider CIDR that still allows a denied address", func() {
+			Expect(os.MkdirAll(filepath.Dir(user), 0o700)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("10.1.0.0/16:22\n"), 0o600)).To(Succeed())
+			d := seed("s1")
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-deny"), "--", "10.1.2.3:22")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("egress: note: 10.1.2.3:22 is still allowed by 10.1.0.0/16:22\n"))
+			Expect(os.ReadFile(d.SessionConf())).To(Equal([]byte("-10.1.2.3:22\n")))
 		})
 
 		It("lets a saved allow undo an earlier saved deny of the same entry", func() {
@@ -588,7 +691,7 @@ var _ = Describe("egress verbs", func() {
 			d := seed("s1")
 			env = append(env, gatewaysJSON("s1"))
 			Expect(os.MkdirAll(filepath.Dir(user), 0o700)).To(Succeed())
-			Expect(os.WriteFile(user, []byte("10.0.0.1\n"), 0o600)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("0x0a.0.0.1\n"), 0o600)).To(Succeed())
 
 			s := runEgress(append(confArgs("egress-allow"), "--", "x.example")...)
 			Expect(s.ExitCode()).To(Equal(1))
@@ -856,7 +959,7 @@ var _ = Describe("egress verbs", func() {
 
 			It("fails closed, keeping the line, when a conf file cannot be read", func() {
 				Expect(os.WriteFile(d.SessionConf(), []byte("-@corp\n"), 0o600)).To(Succeed())
-				Expect(os.WriteFile(user, []byte("strict\n10.0.0.1\n"), 0o600)).To(Succeed())
+				Expect(os.WriteFile(user, []byte("strict\n0x0a.0.0.1\n"), 0o600)).To(Succeed())
 				s := runEgress(append(confArgs("egress-deny"), "--", "@corp")...)
 				Expect(s.ExitCode()).To(Equal(1))
 				Expect(string(s.Err.Contents())).To(ContainSubstring("@corp was not applied: " + user + ":2:"))
@@ -966,6 +1069,44 @@ var _ = Describe("egress verbs", func() {
 				"  log:        " + d2.AccessLog() + "\n" +
 				"  strict:     off (default)\n" +
 				"  permissive: off (default)\n"))
+		})
+
+		Context("with --all", func() {
+			It("lists stopped sessions after the running ones, showing when each was last active", func() {
+				run := seed("run1")
+				gone := seed("gone1", policy.Entry{Host: "a.example", Port: 443})
+				Expect(gone.WriteProjects([]string{"/home/u/old"})).To(Succeed())
+				Expect(os.WriteFile(gone.EnvoyLog(), nil, 0o600)).To(Succeed())
+				at := time.Date(2026, 10, 1, 8, 30, 0, 0, time.UTC)
+				Expect(os.Chtimes(gone.EnvoyLog(), at, at)).To(Succeed())
+				env = append(env, "TZ=UTC", gatewaysJSON("run1"))
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root, "--all")
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				Expect(string(s.Out.Contents())).To(Equal("run1\n  started:    unknown\n  owner:      unknown\n  project:    unknown\n" +
+					"  log:        " + run.AccessLog() + "\n  strict:     off (default)\n  permissive: off (default)\n" +
+					"gone1\n  stopped:    last active 2026-10-01 08:30:00 UTC\n  project:    /home/u/old\n" +
+					"  log:        " + gone.AccessLog() + "\n  strict:     off (default)\n  permissive: off (default)\n" +
+					"  allow:      a.example\n"))
+			})
+
+			It("lists stopped sessions when none runs", func() {
+				seed("gone1")
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root, "--all")
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				Expect(string(s.Out.Contents())).To(HavePrefix("gone1\n  stopped:    last active "))
+			})
+
+			It("says so when there are no sessions at all", func() {
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root, "--all")
+				Expect(s.ExitCode()).To(Equal(0))
+				Expect(string(s.Out.Contents())).To(Equal("No egress sessions.\n"))
+			})
+
+			It("is the only way stopped sessions are shown", func() {
+				seed("gone1")
+				s := runEgress("egress-list", "--engine", engine, "--state-root", root)
+				Expect(string(s.Out.Contents())).To(Equal("No egress sessions are running.\n"))
+			})
 		})
 
 		It("names each injected key's variable and host, never its value, between strict and allow", func() {

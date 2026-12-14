@@ -55,6 +55,10 @@ while a container with that role label, named `<name>-egress`, runs.
 from that container in `podman ps --format json`; the project dirs, which
 the engine does not hold apart from the agent's other mounts, come from
 `projects.json`.
+`riotbox egress list --all` also lists the session dirs under the state
+root that no running container names (`state.UnusedSessions`), with the
+mtime of `log/envoy.log`, else of the dir, as when each was last active; the
+same scan, with the 7-day age cut, is what `egress-sweep` removes.
 
 Tunnels: the route timeout is off (`0s`; the default 15 s would cut a
 half-closed tunnel) and the stream idle timeout is one hour (the default five
@@ -223,7 +227,8 @@ minutes would cut a quiet model stream).
      is emitted even when no entry names or covers
      `host.containers.internal`: otherwise the `*` host would forward the
      name, bare or with any port, to the DFP cluster, that is to the host's
-     network address. Any other name or IP literal is forwarded, so a
+     network address. Any other name, and any IP literal that no IP deny
+     covers (canonical or zero-padded spelling), is forwarded, so a
      permissive session reaches what a session without `RIOTBOX_EGRESS`
      does (the LAN, the host's non-loopback addresses). `localReply` is
      unchanged. `Check` takes no mode and counts the same in both: with no
@@ -318,7 +323,7 @@ mode 0700 (`state.Dir.Create` refuses a link in place of the session,
 | `secrets/` | Only in sessions an earlier build started: the secrets dir now lives on the runtime tmpfs (below). `RemoveSecrets`, and so `egress-down` and the sweep, still delete it |
 | `ca.crt` | The session CA's certificate (0600; the agent runs as the owning uid), mounted read-only into the agent at `/run/riotbox-egress/ca.crt`. Its key is never written |
 | `injected` | One `VARIABLE host header` line per injected key, never a value. `WriteConfig` and `Reload` render the interception from it; `list` prints it |
-| `share/` | The one dir the agent sees besides `ca.crt`, mounted read-only at `/run/riotbox-egress-share` into the agent (and the sidecar) only when the relay starts: `riotbox-core` (a copy of the host's, mode 0700, only when the relay starts) and `hostlink.ports`. Not under `/run/riotbox-egress`, where `ca.crt` is a file mount |
+| `share/` | The one dir the agent sees besides `ca.crt`, mounted read-only at `/run/riotbox-egress-share` into the agent in every egress session, and into the sidecar when the relay starts: `riotbox-core` (a copy of the host's, mode 0700; the relay's binary, the agent's listeners and the `connect-tunnel` ProxyCommand) and `hostlink.ports`. Not under `/run/riotbox-egress`, where `ca.crt` is a file mount |
 | `hostlink/` | The relay's `relay.sock`: read-write in the relay, read-only in Envoy |
 | `.lock` | Serialises the commands that change the session |
 
@@ -367,7 +372,7 @@ skipped, a trailing CR is ignored. A preamble, then sections:
   file with no sections, as every `egress.conf` was before sections
   existed, is all preamble, so it parses unchanged.
 - **`[allow]`**: `host[:port]`, `*.domain[:port]`, `http://host[:port]`,
-  `http://*.domain[:port]`, `-entry`, `@group`, `-@group`, one per line (`policy.ParseItem`). Several `[allow]` sections
+  `http://*.domain[:port]`, an IPv4 address or CIDR with `[:port]` (see [IP entries](#ip-entries)), `-entry`, `@group`, `-@group`, one per line (`policy.ParseItem`). Several `[allow]` sections
   concatenate.
   A port is a number from 1 to 65535, a range `low-high`, or `*` (every
   port). A range covers at most 1024 ports (`policy.MaxPortRange`), `low-low`
@@ -401,6 +406,53 @@ group defines is caught by resolution, which knows every file's groups.
 the same grammar, entries only: `ParseList` also refuses `[inject]` and
 every setting). `os.conf` holds `[group]` sections only and refuses every
 setting too (`Dir.OSGroups`).
+
+### IP entries
+
+- **Model.** `Entry.Prefix` (`netip.Prefix`) is valid for an IP entry, which
+  has an empty `Host`; `IsIP()` tells the kinds apart. A single address is a
+  /32. `HostCovers`/`Covers` are false across kinds; two IP entries cover
+  each other by prefix containment and ports. `merge` sorts names first,
+  then IP entries by address, prefix length and port.
+- **`Parse` dispatch**, after the port is split off: a `:`, `[` or `]` left
+  in the host is the IPv6 error; a host shaped like `d+.d+.d+.d+` (optionally
+  `/n`) goes to `parseIPEntry`; anything else goes to `checkHost`, whose IP
+  literal error (`1.2.3`, `0x7f.1`) is reworded to name the canonical form.
+  `parseIPEntry` refuses `http://`, leading zeros, anything `netip` does not
+  read as IPv4, a prefix length outside 1-32 (so `/0`), and masks host bits
+  (`10.1.0.5/24` becomes `10.1.0.0/24`) before the guard sees the range. Its
+  own error texts, not `netip`'s, reach the user. `Parse` also refuses any `@`
+  (userinfo) up front.
+- **Wide-range warning.** `warnWideIP` (`cmd/riotbox-core/egress.go`) prints a
+  `WARNING:` on stderr after a live `egress allow` of an IP entry spanning
+  more than a /16 or every port. It is advisory only: nothing is refused, and
+  entries loaded from `egress.conf` at launch are not checked.
+- **Guard** (`guarded`): an entry being added is refused when it overlaps
+  0.0.0.0/8, 127.0.0.0/8 or 169.254.0.0/16. A removal and a deny are not
+  guarded, so a stale entry can always be taken out. Multicast passes: the
+  proxy tunnels TCP only. The guard is an allowlist control; permissive mode
+  forwards 169.254.169.254 regardless.
+- **Sources.** `egress.conf` (both files, `[group]` too), `session.conf`
+  and the CLI. `policy.NoIPEntries` refuses them in `agent.conf` and OS
+  plugin lists, so an install tree or a plugin cannot widen the user's
+  network exposure. `[inject]` hosts go through `checkHost`, so a name only.
+- **Rendering.** IP entries are not vhost domains and do not count toward
+  `MaxDomains`. Each becomes one CONNECT route in the catch-all `*` vhost,
+  after the wildcard routes and before the refusals, matching `:authority`
+  with `ipAllowRE`: the prefix split into per-octet ranges (`ipRE`), a
+  colon, and the ports as a numeric-range regex (`numRangeRE`, never an
+  alternation of ports, which exceeds RE2's program size). Only the
+  canonical text matches; every other spelling falls to the `403`.
+  `Check` refuses more than `MaxIPEntries` (256) IP entries; the e2e
+  validate spec renders the worst case against the pinned Envoy.
+- **Deny side.** `denyRoutes` uses `ipRE(prefix, true)`: `0*` before each
+  octet, an optional trailing dot and `:0*` before the port. Hex, short and
+  integer spellings are not matched (residual, see THREAT_MODEL.md). IP
+  denies are CONNECT routes only: plain HTTP to a denied IP is forwarded
+  as `would-deny`.
+- **Matching is on the request's text.** A name that resolves into an
+  allowed range still needs a name entry; no DNS answer is trusted. IPv6,
+  plain HTTP to an IP and allowing a name by its address are not supported.
 
 ## Resolution
 
@@ -559,7 +611,7 @@ every port.
 
 **Agent listeners.** `container/entrypoint.sh` calls `egress_hostlink_apply`
 (`scripts/lib/egress-hostlink.sh`), which runs `riotbox-core hostlink-listen`
-in the background when the session has the share dir, logging to
+in the background when `RIOTBOX_EGRESS_HOSTLINK` is set (only when the relay started; every session has the share dir), logging to
 `~/.riotbox/hostlink.log`. It listens on `127.0.0.1:PORT` for each listed
 port and tunnels each connection through the proxy with a CONNECT. It polls
 the ports file every 2 s, opening and closing listeners; open connections
@@ -573,16 +625,27 @@ entry for the name itself (a wildcard does not count) and
 `podman info` reports the rootless network command as pasta. The reason is
 cost: the sidecar's conmon and pasta use about 2 of the user's shared
 `fs.inotify.max_user_instances` (default 128) per session, and Envoy aborts
-when they run out. The order is copy `riotbox-core` into `share/` → networks
+when they run out. The order is copy `riotbox-core` into `share/` (every session, relay or not) → networks
 → sidecar → wait for the relay to answer on `relay.sock` (a stale one is
 removed first) → Envoy, so the relay serves the socket when Envoy starts. Without pasta, `Up` warns that the
 CONNECTs will fail with 503 and starts the session without the sidecar or
-the agent's share mount. A live allow of the name in a session without a
+the agent's `RIOTBOX_EGRESS_HOSTLINK` marker (the share mount stays). A live allow of the name in a session without a
 relay answering on its socket (`HasRelay` dials it, so a crashed relay's
 socket does not count) prints `warnNoRelay`'s warning: restart the session.
 `Down` removes the sidecar with the agent and Envoy, then the socket and
 the `riotbox-core` copy; the sweep tears sessions down through `Down` and
 also removes orphaned `<name>-hostlink` containers (`sweepHostlinks`).
+
+**SSH over a CONNECT tunnel.** `riotbox-core connect-tunnel --proxy
+http://<host>:<port> <host> <port>` is an `ssh` ProxyCommand: it opens a
+CONNECT to `host:port` through the proxy (`hostlink.ConnectStdio`, the same
+`connect` handshake the listeners use) and copies stdin and stdout over it.
+The allowlist decides, so `git.example.com:22` must be an entry; the
+proxy's refusal is printed and the exit status is 1. It checks `host`
+against `[0-9A-Za-z._:-]+` and `port` against 1-65535 before either reaches
+the request line, because ssh's `%h` and `%p` come from the user's ssh
+config. It needs no relay, so the share dir's `riotbox-core` is in every
+session.
 
 ## Telling the agent about denials
 

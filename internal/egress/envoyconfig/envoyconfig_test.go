@@ -3,6 +3,7 @@ package envoyconfig_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -523,6 +524,25 @@ var _ = Describe("the pinned Envoy image", Label("e2e"), func() {
 			Expect(os.WriteFile(filepath.Join(secrets, name), data, 0o600)).To(Succeed())
 		}
 		validate(envoyconfig.RenderStatic("s1", sample, []envoyconfig.Intercept{{Host: host, Header: "x-api-key"}}, envoyconfig.Permissiveness{}), secrets)
+	})
+
+	It("accepts the worst-case IP rendering, allowed and denied", func() {
+		var ips, denied []policy.Entry
+		for i := 0; i < envoyconfig.MaxIPEntries-16; i++ { // 16 more follow, below
+			ips = append(ips, policy.Entry{Prefix: netip.MustParsePrefix(fmt.Sprintf("10.%d.%d.0/22", i/64, (i%64)*4)), Port: 1000, PortEnd: 2023})
+			denied = append(denied, policy.Entry{Prefix: netip.MustParsePrefix(fmt.Sprintf("172.%d.%d.0/22", 16+i/64, (i%64)*4)), Port: 1000, PortEnd: 2023})
+		}
+		for i := 0; i < 8; i++ {
+			ips = append(ips,
+				policy.Entry{Prefix: netip.MustParsePrefix(fmt.Sprintf("%d.128.0.0/9", 20+i)), Port: 1001, PortEnd: 2024},
+				policy.Entry{Prefix: netip.MustParsePrefix(fmt.Sprintf("192.%d.32.0/19", 100+i)), Port: 1001, PortEnd: 2024})
+		}
+		odd := []policy.Entry{
+			{Prefix: netip.MustParsePrefix("100.128.0.0/9"), Port: 1001, PortEnd: 2024},
+			{Prefix: netip.MustParsePrefix("198.100.32.0/19"), Port: 1001, PortEnd: 2024},
+		}
+		validate(envoyconfig.RenderStatic("s1", append(slices.Clone(sample), ips...), nil, envoyconfig.Permissiveness{}), "")
+		validate(envoyconfig.RenderStatic("s1", slices.Clone(sample), nil, envoyconfig.Permissiveness{On: true, Denied: append(denied[:6:6], odd[0], odd[1])}), "")
 	})
 
 	It("accepts a rendering with plain-HTTP entries, one sharing an authority with a tunnel", func() {

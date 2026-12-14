@@ -116,6 +116,27 @@ var _ = Describe("Groups", func() {
 var _ = Describe("Resolve", func() {
 	agent := []policy.Entry{entry("api.agent.example", 443)}
 
+	It("sorts name entries before IP entries, IPs by address", func() {
+		r, err := policy.Resolve(policy.Sources{User: conf("user", "strict\n10.2.0.0/24:22\nb.example\n10.1.0.0/24:22\na.example\n")})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Entries).To(Equal([]policy.Entry{
+			entry("a.example", 443), entry("b.example", 443),
+			ipEntry("10.1.0.0/24", 22, 0), ipEntry("10.2.0.0/24", 22, 0),
+		}))
+	})
+
+	It("sorts the same address by prefix length", func() {
+		r, err := policy.Resolve(policy.Sources{User: conf("user", "strict\n10.1.0.0/24:22\n10.1.0.0/16:22\n")})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Entries).To(Equal([]policy.Entry{ipEntry("10.1.0.0/16", 22, 0), ipEntry("10.1.0.0/24", 22, 0)}))
+	})
+
+	It("derives no plain-HTTP entry from an IP entry under allow_plain", func() {
+		r, err := policy.Resolve(policy.Sources{User: conf("user", "strict\nallow_plain = on\n10.1.0.0/24:22\n")})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Entries).To(Equal([]policy.Entry{ipEntry("10.1.0.0/24", 22, 0)}))
+	})
+
 	It("keeps a range and its single ports apart, and removes a range only exactly", func() {
 		r, err := policy.Resolve(policy.Sources{User: conf("user", "strict\na.example:8000-8100\na.example:8080\n-a.example:8000-8001\n")})
 		Expect(err).NotTo(HaveOccurred())

@@ -172,6 +172,9 @@ func OSGroup(name, path string, data []byte) (GroupDef, error) {
 	if err != nil {
 		return GroupDef{}, err
 	}
+	if err := NoIPEntries(path, members); err != nil {
+		return GroupDef{}, err
+	}
 	if len(members) == 0 {
 		return GroupDef{}, fmt.Errorf("%s: lists no hosts", path)
 	}

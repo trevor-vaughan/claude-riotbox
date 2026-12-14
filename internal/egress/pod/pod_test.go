@@ -165,6 +165,7 @@ var _ = Describe("Manager", func() {
 				"-e", "http_proxy=" + proxy, "-e", "https_proxy=" + proxy,
 				"-e", "NO_PROXY=localhost,127.0.0.1", "-e", "no_proxy=localhost,127.0.0.1",
 				"-e", "RIOTBOX_EGRESS_SESSION=s1",
+				"-v", dir.ShareDir() + ":/run/riotbox-egress-share:ro,z",
 			}))
 			Expect(stderr.String()).NotTo(ContainSubstring("WARNING"))
 		})
@@ -238,7 +239,7 @@ var _ = Describe("Manager", func() {
 		})
 
 		It("refuses an invalid agent host before touching the engine", func() {
-			req.AgentHosts = []byte("10.0.0.1\n")
+			req.AgentHosts = []byte("0x0a.0.0.1\n")
 			_, err := m.Up(req)
 			Expect(err).To(MatchError(ContainSubstring(dir.AgentConf() + ":1: invalid egress entry")))
 			Expect(engine.calls).To(BeEmpty())
@@ -460,15 +461,16 @@ var _ = Describe("Manager", func() {
 				req.AgentHosts = []byte("api.agent.example\nhost.containers.internal:2222\n")
 			})
 
-			It("on pasta, starts no sidecar, copies no riotbox-core and mounts nothing new when the allowlist does not name the host", func() {
+			It("on pasta, starts no sidecar and sets no listener marker when the allowlist does not name the host, but still shares riotbox-core", func() {
 				req.AgentHosts = []byte("api.agent.example\n*.containers.internal:2222\n")
 				withPasta()
 				flags, err := m.Up(req)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(engine.lines()).NotTo(ContainElement(ContainSubstring("s1-hostlink")))
 				Expect(engine.lines()).NotTo(ContainElement(HavePrefix("info ")))
-				Expect(strings.Join(flags, " ")).NotTo(ContainSubstring("riotbox-egress-share"))
-				Expect(dir.Core()).NotTo(BeAnExistingFile())
+				Expect(strings.Join(flags, " ")).NotTo(ContainSubstring("RIOTBOX_EGRESS_HOSTLINK"))
+				Expect(flags).To(ContainElements("-v", dir.ShareDir()+":/run/riotbox-egress-share:ro,z"))
+				Expect(os.ReadFile(dir.Core())).To(Equal([]byte("core-binary")))
 				Expect(stderr.String()).NotTo(ContainSubstring("WARNING"))
 			})
 
@@ -486,7 +488,7 @@ var _ = Describe("Manager", func() {
 				req.Credentials = []inject.Credential{{Env: "ANTHROPIC_API_KEY", Host: "api.anthropic.com", Header: "x-api-key", Value: "sk-ant-for-core-spec"}}
 				withPasta()
 				_, err := m.Up(req)
-				Expect(err).To(MatchError(ContainSubstring("copying riotbox-core for the hostlink relay")))
+				Expect(err).To(MatchError(ContainSubstring("copying riotbox-core into the session's share dir")))
 				Expect(engine.lines()).NotTo(ContainElement(HavePrefix("network create")))
 				Expect(engine.lines()).NotTo(ContainElement(HavePrefix("run ")))
 				Expect(dir.SecretsDir()).NotTo(BeAnExistingFile())
@@ -526,7 +528,7 @@ var _ = Describe("Manager", func() {
 				envoy := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "run -d --name s1-egress ") })
 				Expect(envoy).To(BeNumerically(">", 4))
 				Expect(os.ReadFile(dir.Core())).To(Equal([]byte("core-binary")))
-				Expect(flags[len(flags)-2:]).To(Equal([]string{"-v", dir.ShareDir() + ":/run/riotbox-egress-share:ro,z"}))
+				Expect(flags[len(flags)-4:]).To(Equal([]string{"-e", "RIOTBOX_EGRESS_HOSTLINK=1", "-v", dir.ShareDir() + ":/run/riotbox-egress-share:ro,z"}))
 			})
 
 			It("rolls back, without starting the proxy, when the sidecar exits before its socket appears", func() {
@@ -546,13 +548,14 @@ var _ = Describe("Manager", func() {
 				Expect(engine.lines()).To(ContainElement(HavePrefix("rm --force --ignore s1 s1-egress s1-hostlink")))
 			})
 
-			It("without pasta starts no sidecar and mounts nothing new into the agent", func() {
+			It("without pasta starts no sidecar and no listener marker, and still shares riotbox-core with the agent", func() {
 				engine.respond = healthy(dir)
 				flags, err := m.Up(req)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(engine.lines()).NotTo(ContainElement(ContainSubstring("s1-hostlink")))
-				Expect(strings.Join(flags, " ")).NotTo(ContainSubstring("riotbox-egress-share"))
-				Expect(dir.Core()).NotTo(BeAnExistingFile())
+				Expect(strings.Join(flags, " ")).NotTo(ContainSubstring("RIOTBOX_EGRESS_HOSTLINK"))
+				Expect(flags).To(ContainElements("-v", dir.ShareDir()+":/run/riotbox-egress-share:ro,z"))
+				Expect(os.ReadFile(dir.Core())).To(Equal([]byte("core-binary")))
 			})
 
 			It("without pasta warns when the allowlist names the host", func() {
@@ -587,8 +590,8 @@ var _ = Describe("Manager", func() {
 				Expect(run).To(ContainSubstring(" -v " + dir.SecretsDir() + ":/etc/riotbox-egress-secrets:ro,z "))
 				Expect(run).To(HaveSuffix(" --entrypoint /usr/local/bin/envoy " + image + " -c /etc/riotbox-egress/bootstrap.json --log-path /var/log/riotbox-egress/envoy.log --file-flush-interval-msec 1000"))
 				Expect(run).NotTo(ContainSubstring(dir.CACert()))
-				Expect(flags).To(HaveLen(29))
-				Expect(flags[21:]).To(Equal([]string{
+				Expect(flags).To(HaveLen(31))
+				Expect(flags[23:]).To(Equal([]string{
 					"-v", dir.CACert() + ":/run/riotbox-egress/ca.crt:ro,z",
 					"-e", "NODE_EXTRA_CA_CERTS=/run/riotbox-egress/ca.crt",
 					"-e", "RIOTBOX_EGRESS_CA=/run/riotbox-egress/ca.crt",
