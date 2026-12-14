@@ -1,0 +1,27 @@
+THREAT_MODEL.md
+  s_0202a39e59a558::t_82da8ac9450a03 3761
+README.md
+  s_0202a39e59a558::t_c99cb7725eb8c1 554,2118-2225
+  s_0202a39e59a558::t_462e7112a49d4c 2226
+docs/README.md
+  s_0202a39e59a558::t_6a57efeff2ba5f 18,32
+docs/dev/exec-trace.md
+  s_0202a39e59a558::t_6a57efeff2ba5f 1-74,77-97
+  s_0202a39e59a558::t_7a8c1b366b429e 75-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58a5bef7aaf1d37e72bd0cd62748a436c40848ed",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
