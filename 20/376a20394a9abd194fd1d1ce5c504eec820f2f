@@ -1,0 +1,29 @@
+README.md
+  s_0202a39e59a558::t_a66c942522119e 2130-2132,2223-2233
+internal/trace/parse_test.go
+  s_0202a39e59a558::t_9b5a68dd01ffc7 4,146-188
+  s_0202a39e59a558::t_a79ed113a44227 189
+internal/trace/export_test.go
+  s_0202a39e59a558::t_9b5a68dd01ffc7 1-9
+internal/trace/parse.go
+  s_0202a39e59a558::t_e5facb3d3ff94c 63-67,133-134
+  s_0202a39e59a558::t_e4b6ee7d3cdb98 135
+docs/dev/exec-trace.md
+  s_0202a39e59a558::t_a66c942522119e 48,57,91-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "20376a20394a9abd194fd1d1ce5c504eec820f2f",
+  "prompts": {},
+  "sessions": {
+    "s_0202a39e59a558": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d05aaced-1c59-4038-887f-339ddd28753a",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
