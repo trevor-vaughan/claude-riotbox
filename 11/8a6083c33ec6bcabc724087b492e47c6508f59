@@ -4,7 +4,7 @@ tests/egress-cli.venom.yml
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.7.7",
-  "base_commit_sha": "1fa4d22b1d35317907e3f15fbe8621736dc01861",
+  "base_commit_sha": "118a6083c33ec6bcabc724087b492e47c6508f59",
   "prompts": {},
   "sessions": {
     "s_8851777f8030e4": {
