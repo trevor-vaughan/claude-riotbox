@@ -1,0 +1,21 @@
+README.md
+  s_fb90eb4d00eea2::t_64bbdc6e8edacb 13-14,92
+SUPPORT.md
+  s_fb90eb4d00eea2::t_64bbdc6e8edacb 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8e9fb72af051be13293774f94850f1d8f05d4f21",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
