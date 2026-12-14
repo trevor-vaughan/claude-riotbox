@@ -1,0 +1,57 @@
+tests/session-state.venom.yml
+  s_fb90eb4d00eea2::t_6dd538f7eb61bf 1357
+bin/riotbox
+  s_fb90eb4d00eea2::t_3ebe16a5f7c11c 67
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 48,74
+scripts/configs/egress.conf
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 4
+internal/migrate/migrate.go
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 224
+internal/egress/inject/certs.go
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 20
+libexec/trace.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 29
+scripts/configs/config
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 46,234
+container/git-ai-setup.sh
+  s_fb90eb4d00eea2::t_3ebe16a5f7c11c 36
+libexec/egress.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 71
+scripts/lib/overlay-ignore.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 76
+scripts/lib/host-config.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 83,181,187,205,244,253,261,267,275,287
+internal/migrate/failed_test.go
+  s_fb90eb4d00eea2::t_6dd538f7eb61bf 84
+install.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 76
+libexec/checkpoint.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 384,388
+libexec/install-hooks.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 36
+tests/pi.venom.yml
+  s_fb90eb4d00eea2::t_6d9a313b6cd7ab 813,822,825
+  s_fb90eb4d00eea2::t_0a81a5ded2793c 819-820
+libexec/egress-lib.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 253,298,308,322,366,374,380,399,419
+libexec/launch.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 43,67
+internal/egress/policy/groups.go
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "445eda3b0d4bc5589384156a632b564642ece44a",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
