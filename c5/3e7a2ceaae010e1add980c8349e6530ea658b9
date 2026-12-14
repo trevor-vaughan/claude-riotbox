@@ -1,0 +1,37 @@
+docs/dev/exec-trace.md
+  s_fb90eb4d00eea2::t_1e5824b9876764 9
+README.md
+  s_fb90eb4d00eea2::t_1e5824b9876764 21,78-86,90,94
+docs/usage/README.md
+  s_fb90eb4d00eea2::t_1e5824b9876764 21-22
+docs/usage/installation.md
+  s_fb90eb4d00eea2::t_1e5824b9876764 107
+docs/usage/commands-and-tools.md
+  s_fb90eb4d00eea2::t_1e5824b9876764 48
+libexec/trace.sh
+  s_fb90eb4d00eea2::t_1e5824b9876764 29
+scripts/build.sh
+  s_fb90eb4d00eea2::t_1e5824b9876764 137
+docs/usage/safety.md
+  s_fb90eb4d00eea2::t_1e5824b9876764 3,359-479
+docs/usage/troubleshooting.md
+  s_fb90eb4d00eea2::t_1e5824b9876764 1,3,27,114-206
+tests/build-idmap.venom.yml
+  s_fb90eb4d00eea2::t_1e5824b9876764 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c53e7a2ceaae010e1add980c8349e6530ea658b9",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
