@@ -1,6 +1,7 @@
 package policy_test
 
 import (
+	"net/netip"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -19,6 +20,10 @@ var longName = strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + s
 
 func ports(host string, lo, hi int) policy.Entry {
 	return policy.Entry{Host: host, Port: lo, PortEnd: hi}
+}
+
+func ipEntry(cidr string, port, end int) policy.Entry {
+	return policy.Entry{Prefix: netip.MustParsePrefix(cidr), Port: port, PortEnd: end}
 }
 
 var _ = Describe("Parse", func() {
@@ -58,6 +63,14 @@ var _ = Describe("Parse", func() {
 		Entry("a plain-HTTP range", "http://a.example:8000-8001", policy.Entry{Host: "a.example", Port: 8000, PortEnd: 8001, Plain: true}, false),
 		Entry("plain HTTP on every port", "http://a.example:*", policy.Entry{Host: "a.example", Port: 1, PortEnd: 65535, Plain: true}, false),
 		Entry("a range removal", "-a.example:8000-8100", ports("a.example", 8000, 8100), true),
+		Entry("a single IPv4 address, as a /32 on 443", "10.1.2.3", ipEntry("10.1.2.3/32", 443, 0), false),
+		Entry("an explicit /32", "10.1.2.3/32:22", ipEntry("10.1.2.3/32", 22, 0), false),
+		Entry("a CIDR and port", "10.1.0.0/24:22", ipEntry("10.1.0.0/24", 22, 0), false),
+		Entry("a CIDR with a port range", "10.1.0.0/22:2000-2010", ipEntry("10.1.0.0/22", 2000, 2010), false),
+		Entry("a CIDR on every port", "10.0.0.0/8:*", ipEntry("10.0.0.0/8", 1, 65535), false),
+		Entry("a multicast address", "224.0.0.251:5353", ipEntry("224.0.0.251/32", 5353, 0), false),
+		Entry("an IP removal", "-10.1.0.0/24:22", ipEntry("10.1.0.0/24", 22, 0), true),
+		Entry("a removal of a guarded range, so a stale entry can go", "-127.0.0.0/8", ipEntry("127.0.0.0/8", 443, 0), true),
 	)
 
 	DescribeTable("rejects",
@@ -65,10 +78,8 @@ var _ = Describe("Parse", func() {
 			_, _, err := policy.Parse(raw)
 			Expect(err).To(MatchError(ContainSubstring(reason)))
 		},
-		Entry("an IPv4 literal", "10.0.0.1", "IP address"),
-		Entry("an IPv4 literal with a port", "10.0.0.1:443", "IP address"),
-		Entry("a bracketed IPv6 literal", "[::1]:443", "IP address"),
-		Entry("a bare IPv6 literal", "::1", "IP address"),
+		Entry("a bracketed IPv6 literal", "[::1]:443", "IPv6"),
+		Entry("a bare IPv6 literal", "::1", "IPv6"),
 		Entry("a hex IPv4 literal", "0x7f.0x1", "IP address"),
 		Entry("a mixed decimal and hex IPv4 literal", "127.0.0.0x1", "IP address"),
 		Entry("an empty hex last label", "a.0x", "IP address"),
@@ -257,5 +268,117 @@ var _ = Describe("Entry, port ranges", func() {
 		Expect(policy.Covering(list, entry("a.example", 8080))).To(Equal([]policy.Entry{ports("a.example", 8000, 8100)}))
 		Expect(policy.Allows(list, entry("a.example", 8080))).To(BeTrue())
 		Expect(policy.Allows(list, entry("a.example", 9000))).To(BeFalse())
+	})
+})
+
+var _ = Describe("Parse of IP entries", func() {
+	DescribeTable("refuses an IP entry",
+		func(raw, reason string) {
+			_, _, err := policy.Parse(raw)
+			Expect(err).To(MatchError(ContainSubstring(reason)))
+		},
+		Entry("leading zeros", "010.1.2.3", "leading zeros"),
+		Entry("leading zeros in a CIDR", "10.01.0.0/24", "leading zeros"),
+		Entry("a prefix length with a leading zero", "10.0.0.0/024", "prefix length"),
+		Entry("a /0", "10.0.0.0/0", "/0"),
+		Entry("a /33", "10.0.0.0/33", "prefix length must be 1 to 32"),
+		Entry("an octet over 255", "10.0.0.256", "not an IPv4 address"),
+		Entry("hex", "0x0a.0.0.1", "looks like an IP address"),
+		Entry("a short form", "10.1.2", "looks like an IP address"),
+		Entry("a trailing dot", "10.1.2.3.", "valid DNS label"),
+		Entry("userinfo on an address", "user@10.1.2.3", "give just the host"),
+		Entry("userinfo on a name", "user@example.com", "give just the host"),
+		Entry("a bracketed IPv6 literal", "[::1]:22", "IPv6"),
+		Entry("a bare IPv6 literal", "2001:db8::1", "IPv6"),
+		Entry("an IPv4-mapped IPv6 literal", "[::ffff:10.1.2.3]:22", "IPv6"),
+		Entry("plain HTTP to an address", "http://10.1.2.3", "plain HTTP to an IP"),
+		Entry("loopback", "127.0.0.1", "loopback"),
+		Entry("a range covering loopback", "127.0.0.0/8", "loopback"),
+		Entry("cloud metadata", "169.254.169.254", "link-local"),
+		Entry("the unspecified address", "0.0.0.0", "unspecified"),
+		Entry("a half of the space that holds loopback", "0.0.0.0/1", "unspecified"),
+		Entry("a half of the space that holds link-local", "128.0.0.0/1", "link-local"),
+		Entry("a removal of a /0", "-10.0.0.0/0", "/0"),
+	)
+
+	DescribeTable("refuses without leaking the parser's own error text",
+		func(raw string) {
+			_, _, err := policy.Parse(raw)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).NotTo(ContainSubstring("netip."))
+			Expect(err.Error()).NotTo(ContainSubstring("ParseAddr"))
+		},
+		Entry("leading zeros", "010.1.2.3"),
+		Entry("a /33", "10.0.0.0/33"),
+		Entry("an octet over 255", "10.0.0.256"),
+	)
+
+	DescribeTable("masks host bits instead of refusing them",
+		func(raw, want string, wantRemove bool) {
+			e, remove, err := policy.Parse(raw)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(remove).To(Equal(wantRemove))
+			Expect(e.String()).To(Equal(want))
+		},
+		Entry("an allow", "10.1.0.5/24", "10.1.0.0/24", false),
+		Entry("a removal", "-10.1.0.5/24:22", "10.1.0.0/24:22", true),
+		Entry("a /31", "10.1.0.7/31", "10.1.0.6/31", false),
+	)
+
+	It("still guards a range whose host bits were masked into a guarded one", func() {
+		_, _, err := policy.Parse("127.5.5.5/8")
+		Expect(err).To(MatchError(ContainSubstring("loopback")))
+	})
+
+	DescribeTable("accepts the removal of a guarded address",
+		func(raw string) {
+			_, remove, err := policy.Parse(raw)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(remove).To(BeTrue())
+		},
+		Entry("cloud metadata", "-169.254.169.254"),
+		Entry("the unspecified range", "-0.0.0.0/8"),
+	)
+})
+
+var _ = Describe("IP entries", func() {
+	It("round-trips through String", func() {
+		for _, raw := range []string{"10.1.2.3", "10.1.0.0/24:22", "10.0.0.0/8:*", "10.1.0.0/22:2000-2010"} {
+			e, _, err := policy.Parse(raw)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(e.String()).To(Equal(raw))
+		}
+	})
+
+	It("spells a /32 on a non-default port as address:port", func() {
+		e := ipEntry("10.1.2.3/32", 22, 0)
+		Expect(e.String()).To(Equal("10.1.2.3:22"))
+		Expect(e.Authority()).To(Equal("10.1.2.3:22"))
+	})
+
+	It("covers an equal prefix on a wider port range, not a narrower one", func() {
+		Expect(policy.Covers(ipEntry("10.1.0.0/24", 20, 30), ipEntry("10.1.0.0/24", 22, 0))).To(BeTrue())
+		Expect(policy.Covers(ipEntry("10.1.0.0/24", 22, 0), ipEntry("10.1.0.0/24", 20, 30))).To(BeFalse())
+	})
+
+	It("covers by prefix and port containment, and never across kinds", func() {
+		wide := ipEntry("10.0.0.0/8", 22, 0)
+		narrow := ipEntry("10.1.0.0/24", 22, 0)
+		Expect(policy.Covers(wide, narrow)).To(BeTrue())
+		Expect(policy.Covers(narrow, wide)).To(BeFalse())
+		Expect(policy.Covers(wide, ipEntry("10.1.0.0/24", 23, 0))).To(BeFalse())
+		Expect(policy.Covers(wide, entry("a.example", 22))).To(BeFalse())
+		Expect(policy.Covers(entry("*.example", 22), narrow)).To(BeFalse())
+		Expect(policy.Covers(ipEntry("10.1.0.0/24", 22, 0), ipEntry("10.2.0.0/24", 22, 0))).To(BeFalse())
+	})
+
+	It("ignores an overlapping range whose ports do not intersect", func() {
+		Expect(policy.Overlapping([]policy.Entry{ipEntry("10.1.0.0/25", 80, 0)}, ipEntry("10.1.0.0/24", 22, 0))).To(BeEmpty())
+	})
+
+	It("overlaps only entries whose ranges intersect", func() {
+		a := ipEntry("10.1.0.0/24", 22, 0)
+		Expect(policy.Overlapping([]policy.Entry{ipEntry("10.1.0.0/25", 22, 0), ipEntry("10.2.0.0/24", 22, 0), entry("a.example", 22)}, a)).
+			To(Equal([]policy.Entry{ipEntry("10.1.0.0/25", 22, 0)}))
 	})
 })

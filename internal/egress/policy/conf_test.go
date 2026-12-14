@@ -40,7 +40,7 @@ var _ = Describe("ParseItem", func() {
 		Entry("a group name that starts with a dash", "@-a", "invalid group name"),
 		Entry("a group name over 63 characters", "@"+strings.Repeat("a", 64), "invalid group name"),
 		Entry("a double @", "@@x", "invalid group name"),
-		Entry("an invalid entry, naming it", "10.0.0.1", `invalid egress entry "10.0.0.1": host looks like an IP address`),
+		Entry("an invalid entry, naming it", "0x0a.0.0.1", `invalid egress entry "0x0a.0.0.1": host looks like an IP address`),
 	)
 
 	It("spells an item as a conf file does", func() {
@@ -205,9 +205,9 @@ var _ = Describe("ParseFile", func() {
 		Entry("allow_plain = deny", "allow_plain = deny\n", `x:1: allow_plain must be on or off, not "deny"`),
 		Entry("permissive as a bare word", "permissive\n", `x:1: invalid egress entry "permissive"`),
 		Entry("permissive in an allow section", "[allow]\npermissive = on\n", "x:2: the permissive setting must come before the first [section]"),
-		Entry("an invalid entry", "a.example\n10.0.0.1\n", `x:2: invalid egress entry "10.0.0.1": `),
+		Entry("an invalid entry", "a.example\n0x0a.0.0.1\n", `x:2: invalid egress entry "0x0a.0.0.1": `),
 		Entry("an invalid group reference", "@Bad\n", `x:1: invalid group name "Bad"`),
-		Entry("an invalid group member", "[group a]\n10.0.0.1\n", `x:2: invalid egress entry "10.0.0.1": `),
+		Entry("an invalid group member", "[group a]\n0x0a.0.0.1\n", `x:2: invalid egress entry "0x0a.0.0.1": `),
 		Entry("a control character in a header, quoted", "[\x1b]\n", `x:1: unknown section "[\x1b]"`),
 		Entry("a non-ASCII section name", "[allöw]\n", `x:1: unknown section "[allöw]"`),
 		Entry("a non-ASCII setting name", "stríct = on\n", `x:1: unknown setting "stríct"`),
@@ -244,7 +244,7 @@ var _ = Describe("ParseList", func() {
 		Entry("permissive", "permissive = on\n", "agent.conf:1: a setting is not allowed here"),
 		Entry("a group", "[group a]\na.example\n", "agent.conf:1: a section is not allowed here"),
 		Entry("an [inject] row", "[inject]\nK a.k.example x-api-key\n", "agent.conf:2: a section is not allowed here"),
-		Entry("an invalid entry", "10.0.0.1\n", `agent.conf:1: invalid egress entry "10.0.0.1"`),
+		Entry("an invalid entry", "0x0a.0.0.1\n", `agent.conf:1: invalid egress entry "0x0a.0.0.1"`),
 	)
 })
 

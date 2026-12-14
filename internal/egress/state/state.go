@@ -562,7 +562,14 @@ func (d Dir) AgentHosts() ([]policy.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return policy.ParseList(d.AgentConf(), data)
+	entries, err := policy.ParseList(d.AgentConf(), data)
+	if err != nil {
+		return nil, err
+	}
+	if err := policy.NoIPEntries(d.AgentConf(), entries); err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
 
 // ReadConf parses the egress.conf at path (policy.ParseFile); a missing

@@ -1487,6 +1487,7 @@ Unless strict mode is on, the allowlist is the union of:
   example.com:8000-8100     # a range (at most 1024 ports)
   example.com:*             # every port
   *.example.com             # any subdomain at any depth, not example.com itself
+  10.1.0.0/24:22            # an IPv4 address or CIDR: tunnels to that range, e.g. SSH
   http://mirror.example.org # plain HTTP to one host, port 80 (http://host:port for another)
   @agent                    # the agent's own API hosts (needed under strict)
   @containers               # every host of a group
@@ -1503,8 +1504,19 @@ is refused with `403`. Plain HTTP is refused too, unless an `http://` entry or
 path can read or change it, so prefer one `http://` entry over
 `allow_plain`. `allow_plain` is read from the files only; under it, a
 live `riotbox egress allow`/`deny` of a host covers its plain HTTP
-too. Only names are accepted,
-never IP addresses. A bad line stops the launch, and every
+too. Entries are names, or IPv4 addresses and CIDRs (`10.1.2.3`,
+`10.1.0.0/24:22`, with the port forms above). An IP entry matches only a
+request that spells the address in canonical dotted-decimal; a name that
+resolves into the range still needs its own entry. A CIDR with host bits set
+(`10.1.0.5/24`) is read as the network it names (`10.1.0.0/24`). Refused: IPv6, `/0`, leading zeros, hex, short and
+integer forms, `http://` with an IP (the proxy tunnels IP entries only), and
+an allowed range that overlaps loopback (127.0.0.0/8), link-local
+(169.254.0.0/16) or 0.0.0.0/8; a removal (`-10.0.0.0/8`) is never refused for
+that. Multicast is accepted, but the proxy carries TCP only, so it cannot
+carry multicast traffic. IP entries are read from the two `egress.conf`
+files (including their `[group]` sections), the session conf and
+`riotbox egress allow`/`deny`, never from an OS plugin or an agent's own
+list. A rendering holds at most 256 IP entries. A bad line stops the launch, and every
 `riotbox egress` command that reads the file, with
 `<file>:<line>: <reason>`, for example: an invalid entry or group name, an
 unknown section or setting, a `strict` after the first section, an `@name`
@@ -1658,10 +1670,14 @@ Host git.example.com
 Or per command, without a config file:
 `GIT_SSH_COMMAND='ssh -o "ProxyCommand=/run/riotbox-egress-share/riotbox-core connect-tunnel --proxy $HTTPS_PROXY %h %p"' git clone ...`.
 
-- Entries are names, not networks: there is no CIDR rule, and a wildcard
-  such as `*.corp.example.com:22` opens SSH to every host under it. For
-  restricted management access prefer an `ssh -L` forward on the host (see
-  above), which names the exact target.
+- A CIDR entry allows a network: `10.1.0.0/24:22` opens SSH to every
+  address in that range. **A range exposes everything in it**, including the
+  container network's gateway and the host's LAN address, which can reach
+  host services bound to 0.0.0.0 on any port. Allow the narrowest range, or
+  single addresses. `riotbox egress allow` warns when a range spans more
+  than a /16 or allows every port. A wildcard such as `*.corp.example.com:22` likewise
+  opens SSH to every host under it. For restricted management access prefer
+  an `ssh -L` forward on the host (see above), which names the exact target.
 - The session has no SSH key (`~/.ssh` is never mounted). A key you put in
   the session is readable by the agent: use a read-only deploy key scoped
   to the repositories it needs.
@@ -1903,6 +1919,11 @@ them too (`-http://bad.example`, `-bad.example:8443`, or
 that an upstream may still accept are refused too: a trailing dot
 (`bad.example.:443`), a port with leading zeros (`bad.example:0443`), and,
 under a denied `*.domain`, labels with any characters (`a_b.domain`).
+
+A denied IP entry (`-10.1.0.0/24`, `riotbox egress deny 10.1.0.5`) also
+refuses leading zeros, a trailing dot and a zero-padded port, but not hex or
+integer spellings of the address (`0x0a010005`). It refuses tunnels only:
+plain HTTP to a denied IP is forwarded, as `would-deny`.
 
 > **Deny mode is a convenience, not a boundary.** It matches names, not
 > servers: another name for the same server (a CNAME, a CDN name) or its

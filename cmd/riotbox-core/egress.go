@@ -375,10 +375,15 @@ func egressEdit(verbName string, remove bool) func(a parsedArgs, stdout, stderr 
 		if strings.HasPrefix(raw, "-") {
 			return egressFailed(stderr, fmt.Errorf("give the entry without a leading -: %s", display.Quote(raw)))
 		}
-		named, err := policy.ParseItem(raw)
-		if err != nil {
-			return egressFailed(stderr, err)
+		spelled := raw
+		if remove {
+			spelled = "-" + raw // Parse guards only additions
 		}
+		named, err := policy.ParseItem(spelled)
+		if err != nil {
+			return egressFailed(stderr, errors.New(strings.Replace(err.Error(), strconv.Quote(spelled), strconv.Quote(raw), 1)))
+		}
+		named.Remove = false // messages name the entry as the user typed it
 		it := named
 		it.Remove = remove
 		m := pod.NewManager(a.opts["--engine"], stderr)
@@ -428,6 +433,9 @@ func egressEdit(verbName string, remove bool) func(a parsedArgs, stdout, stderr 
 			return egressFailed(stderr, err)
 		}
 		warnNoRelay(dir, r, stderr)
+		if !remove {
+			warnWideIP(it, r, stderr)
+		}
 		if save {
 			if err := state.SaveItem(saveTo, it, stderr); err != nil {
 				return egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err))
@@ -563,6 +571,33 @@ func warnNoRelay(dir state.Dir, r policy.Resolved, stderr io.Writer) {
 		_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s is allowed, but whether session %s has a host-loopback relay cannot be told: %v\n", policy.HostLink, dir.Name(), err)
 	case !relay:
 		_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s is allowed, but session %s has no host-loopback relay (it starts only when the allowlist names %s at launch, on rootless podman with pasta); restart the session to reach it. Until then its CONNECTs fail with 503.\n", policy.HostLink, dir.Name(), policy.HostLink)
+	}
+}
+
+// wideIPBits is the longest prefix warnWideIP still calls wide: a /16 is
+// 65536 addresses, the most a user typically means by "my lab network".
+const wideIPBits = 15
+
+// warnWideIP warns on stderr about each IP entry just allowed, for it or
+// each member of its group, that spans more than a /16 or allows every
+// port. An IP range reaches every host in it, the bridge gateway and the
+// host's LAN address included, and those can expose host services outside
+// the per-port host.containers.internal allowlist.
+func warnWideIP(it policy.Item, r policy.Resolved, stderr io.Writer) {
+	allowed := []policy.Entry{it.Entry}
+	if it.Group != "" {
+		allowed = r.Groups[it.Group].Members
+	}
+	for _, e := range allowed {
+		if !e.IsIP() {
+			continue
+		}
+		if e.Prefix.Bits() <= wideIPBits {
+			_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s allows %d addresses, including the host's own LAN address and the container bridge gateway; narrow it if you can\n", e, uint64(1)<<(32-e.Prefix.Bits()))
+		}
+		if e.Port == 1 && e.PortEnd == 65535 {
+			_, _ = fmt.Fprintf(stderr, "WARNING: egress: %s allows every port of its addresses, including any host service bound to them; narrow it to the ports you need\n", e)
+		}
 	}
 }
 

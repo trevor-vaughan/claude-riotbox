@@ -24,8 +24,9 @@ var _ = Describe("OSGroup", func() {
 		Entry("the built-in os", "os", "a.example\n", "already a group"),
 		Entry("a built-in's name", "pypi", "a.example\n", "already a group"),
 		Entry("no hosts", "fedora", "# only a comment\n", "lists no hosts"),
-		Entry("an invalid entry", "fedora", "10.0.0.1\n", "invalid egress entry"),
+		Entry("an invalid entry", "fedora", "0x0a.0.0.1\n", "invalid egress entry"),
 		Entry("a group reference", "fedora", "@pypi\n", "only host entries"),
+		Entry("an IP entry", "fedora", "10.1.0.0/24\n", "IP and CIDR entries are accepted only in egress.conf"),
 	)
 })
 

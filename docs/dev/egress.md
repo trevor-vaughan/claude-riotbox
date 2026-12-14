@@ -227,7 +227,8 @@ minutes would cut a quiet model stream).
      is emitted even when no entry names or covers
      `host.containers.internal`: otherwise the `*` host would forward the
      name, bare or with any port, to the DFP cluster, that is to the host's
-     network address. Any other name or IP literal is forwarded, so a
+     network address. Any other name, and any IP literal that no IP deny
+     covers (canonical or zero-padded spelling), is forwarded, so a
      permissive session reaches what a session without `RIOTBOX_EGRESS`
      does (the LAN, the host's non-loopback addresses). `localReply` is
      unchanged. `Check` takes no mode and counts the same in both: with no
@@ -371,7 +372,7 @@ skipped, a trailing CR is ignored. A preamble, then sections:
   file with no sections, as every `egress.conf` was before sections
   existed, is all preamble, so it parses unchanged.
 - **`[allow]`**: `host[:port]`, `*.domain[:port]`, `http://host[:port]`,
-  `http://*.domain[:port]`, `-entry`, `@group`, `-@group`, one per line (`policy.ParseItem`). Several `[allow]` sections
+  `http://*.domain[:port]`, an IPv4 address or CIDR with `[:port]` (see [IP entries](#ip-entries)), `-entry`, `@group`, `-@group`, one per line (`policy.ParseItem`). Several `[allow]` sections
   concatenate.
   A port is a number from 1 to 65535, a range `low-high`, or `*` (every
   port). A range covers at most 1024 ports (`policy.MaxPortRange`), `low-low`
@@ -405,6 +406,53 @@ group defines is caught by resolution, which knows every file's groups.
 the same grammar, entries only: `ParseList` also refuses `[inject]` and
 every setting). `os.conf` holds `[group]` sections only and refuses every
 setting too (`Dir.OSGroups`).
+
+### IP entries
+
+- **Model.** `Entry.Prefix` (`netip.Prefix`) is valid for an IP entry, which
+  has an empty `Host`; `IsIP()` tells the kinds apart. A single address is a
+  /32. `HostCovers`/`Covers` are false across kinds; two IP entries cover
+  each other by prefix containment and ports. `merge` sorts names first,
+  then IP entries by address, prefix length and port.
+- **`Parse` dispatch**, after the port is split off: a `:`, `[` or `]` left
+  in the host is the IPv6 error; a host shaped like `d+.d+.d+.d+` (optionally
+  `/n`) goes to `parseIPEntry`; anything else goes to `checkHost`, whose IP
+  literal error (`1.2.3`, `0x7f.1`) is reworded to name the canonical form.
+  `parseIPEntry` refuses `http://`, leading zeros, anything `netip` does not
+  read as IPv4, a prefix length outside 1-32 (so `/0`), and masks host bits
+  (`10.1.0.5/24` becomes `10.1.0.0/24`) before the guard sees the range. Its
+  own error texts, not `netip`'s, reach the user. `Parse` also refuses any `@`
+  (userinfo) up front.
+- **Wide-range warning.** `warnWideIP` (`cmd/riotbox-core/egress.go`) prints a
+  `WARNING:` on stderr after a live `egress allow` of an IP entry spanning
+  more than a /16 or every port. It is advisory only: nothing is refused, and
+  entries loaded from `egress.conf` at launch are not checked.
+- **Guard** (`guarded`): an entry being added is refused when it overlaps
+  0.0.0.0/8, 127.0.0.0/8 or 169.254.0.0/16. A removal and a deny are not
+  guarded, so a stale entry can always be taken out. Multicast passes: the
+  proxy tunnels TCP only. The guard is an allowlist control; permissive mode
+  forwards 169.254.169.254 regardless.
+- **Sources.** `egress.conf` (both files, `[group]` too), `session.conf`
+  and the CLI. `policy.NoIPEntries` refuses them in `agent.conf` and OS
+  plugin lists, so an install tree or a plugin cannot widen the user's
+  network exposure. `[inject]` hosts go through `checkHost`, so a name only.
+- **Rendering.** IP entries are not vhost domains and do not count toward
+  `MaxDomains`. Each becomes one CONNECT route in the catch-all `*` vhost,
+  after the wildcard routes and before the refusals, matching `:authority`
+  with `ipAllowRE`: the prefix split into per-octet ranges (`ipRE`), a
+  colon, and the ports as a numeric-range regex (`numRangeRE`, never an
+  alternation of ports, which exceeds RE2's program size). Only the
+  canonical text matches; every other spelling falls to the `403`.
+  `Check` refuses more than `MaxIPEntries` (256) IP entries; the e2e
+  validate spec renders the worst case against the pinned Envoy.
+- **Deny side.** `denyRoutes` uses `ipRE(prefix, true)`: `0*` before each
+  octet, an optional trailing dot and `:0*` before the port. Hex, short and
+  integer spellings are not matched (residual, see THREAT_MODEL.md). IP
+  denies are CONNECT routes only: plain HTTP to a denied IP is forwarded
+  as `would-deny`.
+- **Matching is on the request's text.** A name that resolves into an
+  allowed range still needs a name entry; no DNS answer is trusted. IPv6,
+  plain HTTP to an IP and allowing a name by its address are not supported.
 
 ## Resolution
 

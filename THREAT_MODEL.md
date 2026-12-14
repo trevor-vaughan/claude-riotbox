@@ -1455,7 +1455,8 @@ egress proxy; without the flag the agent's HTTPS goes out directly.
   allowlist; the OS groups a later launch reads come from the install tree,
   which has its own exposure (see OS package mirrors). Verified by
   `tests/egress-e2e.venom.yml` on real podman. Entries are validated (RFC 1123 names, ASCII
-  checked before case folding, no IP literals in any resolver-readable form)
+  checked before case folding, or canonical IPv4 addresses and CIDRs; IPv6,
+  leading zeros, hex, short and integer forms refused)
   before being serialised to Envoy JSON with `encoding/json`.
   `[inject]` rows decide where a real API key is sent, so they are read
   only from the two `egress.conf` files, which the agent cannot write;
@@ -1512,8 +1513,22 @@ egress proxy; without the flag the agent's HTTPS goes out directly.
   `bad.example:443` tunnels only, not plain `http://bad.example`). The
   spellings an upstream may still accept for a denied name, a trailing
   dot, a port with leading zeros, and any label characters under a denied
-  wildcard, are refused. Use it to keep a known host out of a discovery
-  run, not to contain an agent: that needs the enforced allowlist.
+  wildcard, are refused. A denied IP entry also refuses leading zeros, a
+  trailing dot and a zero-padded port, but RESIDUAL: it does not match hex
+  or integer spellings of the address, and it covers tunnels only, so plain
+  HTTP to a denied IP is forwarded as `would-deny`. Use it to keep a known
+  host out of a discovery run, not to contain an agent: that needs the
+  enforced allowlist.
+- **A user-allowed range can include the host.** An IP or CIDR entry allows
+  every address in it, which can include the container network's gateway or
+  the host's LAN address. Those reach host services bound to 0.0.0.0 on any
+  port, outside the per-port `host.containers.internal` allowlist. The
+  guard refuses only 0.0.0.0/8, 127.0.0.0/8 and 169.254.0.0/16 and does not
+  cover this; RESIDUAL, documented in the README (allow the narrowest
+  range). IP entries come only from the user's own `egress.conf` files,
+  session conf and `riotbox egress allow`, never an OS plugin or
+  `agent.conf`, and match only a literal IP in the request, so a name
+  resolving into a range gains nothing.
 - **Denial text.** Every 403 the proxy sends carries a `text/plain` body and
   an `x-riotbox-egress: denied <authority>` header; a refused CONNECT's body
   names the session and the `riotbox egress allow` command, and the agent's

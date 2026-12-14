@@ -167,9 +167,10 @@ func Resolve(s Sources) (Resolved, error) {
 	if r.AllowPlain {
 		var derived []Entry
 		for _, e := range r.Entries {
-			// HostLink is tunnels only: Parse refuses its http:// entry, so
-			// one derived here could be neither asked for nor denied.
-			if e.Host == HostLink {
+			// HostLink and IP entries are tunnels only: Parse refuses their
+			// http:// entry, so one derived here could be neither asked for
+			// nor denied.
+			if e.Host == HostLink || e.IsIP() {
 				continue
 			}
 			if p := (Entry{Host: e.Host, Port: PlainPort, Plain: true}); !e.Plain && !slices.Contains(plainRemoved, p) {

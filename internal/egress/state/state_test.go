@@ -216,6 +216,21 @@ var _ = Describe("Dir", func() {
 			Expect(got.Entries).To(HaveLen(13))
 		})
 
+		It("returns an IP entry from the user conf", func() {
+			Expect(os.WriteFile(user, []byte("10.1.0.0/24:22\n"), 0o600)).To(Succeed())
+			got, err := d.Policy(sys, user)
+			Expect(err).NotTo(HaveOccurred())
+			var ips []policy.Entry
+			for _, e := range got.Entries {
+				if e.IsIP() {
+					ips = append(ips, e)
+				}
+			}
+			Expect(ips).To(HaveLen(1))
+			Expect(ips[0].Prefix.String()).To(Equal("10.1.0.0/24"))
+			Expect(ips[0].Port).To(Equal(22))
+		})
+
 		It("merges agent, system and user files, then applies the session overlay on top", func() {
 			Expect(os.WriteFile(d.AgentConf(), []byte("api.agent.example\n"), 0o600)).To(Succeed())
 			Expect(os.WriteFile(sys, []byte("sys.example\n-pypi.org\n"), 0o600)).To(Succeed())
@@ -270,7 +285,7 @@ var _ = Describe("Dir", func() {
 		})
 
 		It("reports a bad entry with the file and line", func() {
-			Expect(os.WriteFile(user, []byte("ok.example\n10.1.2.3\n"), 0o600)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("ok.example\n0x0a.1.2.3\n"), 0o600)).To(Succeed())
 			_, err := d.Policy(sys, user)
 			Expect(err).To(MatchError(HavePrefix(user + ":2: invalid egress entry")))
 		})
@@ -305,6 +320,25 @@ var _ = Describe("Dir", func() {
 			Expect(d.Create()).To(Succeed())
 			Expect(os.WriteFile(d.AgentConf(), []byte("api.agent.example\n*.agent.example:8443\n"), 0o600)).To(Succeed())
 			Expect(d.AgentHosts()).To(Equal([]policy.Entry{{Host: "api.agent.example", Port: 443}, {Host: "*.agent.example", Port: 8443}}))
+		})
+
+		It("refuses an IP entry in agent.conf", func() {
+			Expect(d.Create()).To(Succeed())
+			Expect(os.WriteFile(d.AgentConf(), []byte("10.1.0.0/24\n"), 0o600)).To(Succeed())
+			_, err := d.AgentHosts()
+			Expect(err).To(MatchError(And(HavePrefix(d.AgentConf()), ContainSubstring("IP and CIDR entries are accepted only in egress.conf"))))
+		})
+	})
+
+	Describe("Applied", func() {
+		It("keeps an IP entry from applied.conf", func() {
+			Expect(d.Create()).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(d.Path(), "applied.conf"), []byte("10.1.0.0/24:22\n"), 0o600)).To(Succeed())
+			got, err := d.Applied()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(HaveLen(1))
+			Expect(got[0].IsIP()).To(BeTrue())
+			Expect(got[0].Port).To(Equal(22))
 		})
 	})
 
@@ -396,6 +430,17 @@ var _ = Describe("Dir", func() {
 			rds, err = os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(rds)).To(ContainSubstring(badRE))
+		})
+
+		It("writes an IP entry as a CONNECT regex route, with no host.containers.internal vhost", func() {
+			Expect(os.WriteFile(d.SessionConf(), []byte("10.1.0.0/24:22\n"), 0o600)).To(Succeed())
+			r, err := d.Policy("/nonexistent/sys", "/nonexistent/user")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(d.WriteConfig(r)).To(Succeed())
+			rds, err := os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(rds)).To(ContainSubstring(`(?:10)\\.(?:1)\\.(?:0)\\.`))
+			Expect(string(rds)).NotTo(ContainSubstring("host.containers.internal"))
 		})
 
 		It("refuses to write or reload a deny list over the deny-route cap", func() {

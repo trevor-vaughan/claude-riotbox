@@ -9,6 +9,7 @@ package policy
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -42,15 +43,39 @@ var (
 	// The input is already lowercase.
 	numericLabel = regexp.MustCompile(`^([0-9]+|0x[0-9a-f]*)$`)
 	portDigits   = regexp.MustCompile(`^[0-9]{1,5}$`)
+	// prefixDigits is a CIDR prefix length, without leading zeros.
+	prefixDigits = regexp.MustCompile(`^(0|[1-9][0-9]?)$`)
+	// leadingZeroOctet finds an octet like 010, which inet_aton reads as octal.
+	leadingZeroOctet = regexp.MustCompile(`(^|\.)0[0-9]`)
+	// ipv4Shape is a host with the shape of an IPv4 address or CIDR, whether
+	// or not it is canonical; parseIPEntry decides.
+	ipv4Shape = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$`)
 )
 
 var errIPLiteral = errors.New("host looks like an IP address; only names are allowed")
+
+var (
+	errNotCanonicalIP = errors.New("host looks like an IP address; write IPv4 as a.b.c.d or a.b.c.d/n (no leading zeros, hex or short forms), or use a name")
+	errIPv6           = errors.New("IPv6 addresses are not supported; use an IPv4 address or a name")
+)
+
+// guarded are the ranges an allow entry may not overlap: they reach the
+// agent's own loopback, cloud metadata or no host at all. Multicast is
+// allowed on purpose (troubleshooting); the proxy tunnels TCP only.
+var guarded = []struct {
+	prefix netip.Prefix
+	name   string
+}{
+	{netip.MustParsePrefix("0.0.0.0/8"), "unspecified (0.0.0.0/8)"},
+	{netip.MustParsePrefix("127.0.0.0/8"), "loopback (127.0.0.0/8)"},
+	{netip.MustParsePrefix("169.254.0.0/16"), "link-local, cloud metadata (169.254.0.0/16)"},
+}
 
 // Entry is one allowed destination.
 type Entry struct {
 	// Host is a lowercase DNS name, or "*." and one: a wildcard matching
 	// any name that ends in "." and the rest, at any depth, but not the
-	// rest itself.
+	// rest itself. It is empty for an IP entry (see Prefix).
 	Host string
 	Port int
 	// PortEnd is the last port of a range host:Port-PortEnd, or 0 for the
@@ -59,6 +84,25 @@ type Entry struct {
 	// Plain is true for plain (non-CONNECT) HTTP to Host:Port, which a
 	// conf file spells http://host[:port]; false for a CONNECT tunnel.
 	Plain bool
+	// Prefix is the IPv4 range of an IP entry, whose Host is empty; the
+	// zero Prefix for a name entry.
+	Prefix netip.Prefix
+}
+
+// IsIP reports whether e is an IP entry: an IPv4 address or CIDR, not a name.
+func (e Entry) IsIP() bool { return e.Prefix.IsValid() }
+
+// hostText is e's host as a conf file spells it: the name, or the address
+// (with /n unless it is a single address).
+func (e Entry) hostText() string {
+	switch {
+	case !e.IsIP():
+		return e.Host
+	case e.Prefix.Bits() == 32:
+		return e.Prefix.Addr().String()
+	default:
+		return e.Prefix.String()
+	}
 }
 
 // AllPorts reports whether e allows every port (host:*).
@@ -82,31 +126,39 @@ func (e Entry) String() string {
 	}
 	switch {
 	case e.AllPorts():
-		return scheme + e.Host + ":*"
+		return scheme + e.hostText() + ":*"
 	case e.PortEnd != 0:
-		return scheme + e.Host + ":" + strconv.Itoa(e.Port) + "-" + strconv.Itoa(e.PortEnd)
+		return scheme + e.hostText() + ":" + strconv.Itoa(e.Port) + "-" + strconv.Itoa(e.PortEnd)
 	case e.Port == port:
-		return scheme + e.Host
+		return scheme + e.hostText()
 	default:
-		return scheme + e.Host + ":" + strconv.Itoa(e.Port)
+		return scheme + e.hostText() + ":" + strconv.Itoa(e.Port)
 	}
 }
 
 // Authority is a single-port entry as Envoy matches a request's authority:
 // always host:port.
 func (e Entry) Authority() string {
-	return e.Host + ":" + strconv.Itoa(e.Port)
+	return e.hostText() + ":" + strconv.Itoa(e.Port)
 }
 
-// Parse reads one entry: ["-"] ["http://"] host [":" (port | low "-" high | "*")], where host is
-// a DNS name of at least two labels or "*." and one. "http://" makes it a
-// plain-HTTP entry, port 80 unless one is given; without it the entry is
-// a CONNECT tunnel, port 443 unless one is given. A range covers at most
-// MaxPortRange ports and low-low is the single port low; "*" is every
-// port. remove reports the leading "-". Only printable ASCII is accepted, and it is checked before
-// lowercasing: Unicode case folding maps some non-ASCII letters (U+212A
-// KELVIN SIGN) to ASCII ones, which would let a look-alike pass
-// validation.
+// Parse reads one entry:
+// ["-"] ["http://"] host [":" (port | low "-" high | "*")], where host is a
+// DNS name of at least two labels or "*." and one, or an IPv4 address or
+// CIDR. "http://" makes it a plain-HTTP entry, port 80 unless one is given;
+// without it the entry is a CONNECT tunnel, port 443 unless one is given. A
+// range covers at most MaxPortRange ports and low-low is the single port
+// low; "*" is every port. remove reports the leading "-".
+//
+// An IP entry tunnels only (http:// is refused) and is canonical dotted
+// decimal: a /0 is refused, host bits below the prefix are masked off
+// (10.1.0.5/24 is 10.1.0.0/24), and a range overlapping loopback,
+// link-local or unspecified is refused, except on removal so a stale entry
+// can go. The guard sees the masked range.
+//
+// Only printable ASCII is accepted, and it is checked before lowercasing:
+// Unicode case folding maps some non-ASCII letters (U+212A KELVIN SIGN) to
+// ASCII ones, which would let a look-alike pass validation.
 func Parse(raw string) (e Entry, remove bool, err error) {
 	for i := 0; i < len(raw); i++ {
 		if raw[i] < 0x21 || raw[i] > 0x7e {
@@ -121,6 +173,9 @@ func Parse(raw string) (e Entry, remove bool, err error) {
 			return Entry{}, false, errors.New("a URL is not an entry; give host or host:port")
 		}
 		return Entry{}, false, errors.New("give http://host or http://host:port, without a path, query or user")
+	}
+	if strings.Contains(s, "@") {
+		return Entry{}, false, errors.New("a user@ part is not allowed; give just the host")
 	}
 	host, port := s, DefaultPort
 	if plain {
@@ -159,15 +214,59 @@ func Parse(raw string) (e Entry, remove bool, err error) {
 		}
 	}
 	if strings.ContainsAny(host, ":[]") {
-		return Entry{}, false, errIPLiteral
+		return Entry{}, false, errIPv6
+	}
+	if ipv4Shape.MatchString(host) {
+		e, err := parseIPEntry(host, port, end, plain, remove)
+		return e, remove, err
 	}
 	if cerr := checkHost(strings.TrimPrefix(host, "*.")); cerr != nil {
+		// checkHost sees hex and short forms as IP literals; tell the user
+		// how to write IPv4 now that it is allowed.
+		if errors.Is(cerr, errIPLiteral) {
+			return Entry{}, false, errNotCanonicalIP
+		}
 		return Entry{}, false, cerr
 	}
 	if plain && host == HostLink {
 		return Entry{}, false, hostLinkPlainError(remove, port, end)
 	}
 	return Entry{Host: host, Port: port, PortEnd: end, Plain: plain}, remove, nil
+}
+
+// parseIPEntry builds the entry for host, which has the shape of an IPv4
+// address or CIDR. An entry to allow (not remove) may not overlap a
+// guarded range.
+func parseIPEntry(host string, port, end int, plain, remove bool) (Entry, error) {
+	if plain {
+		return Entry{}, errors.New("plain HTTP to an IP address is not supported; the proxy tunnels IP entries only")
+	}
+	addr, bits, hasBits := strings.Cut(host, "/")
+	if leadingZeroOctet.MatchString(addr) {
+		return Entry{}, fmt.Errorf("%q has leading zeros; write each octet without them (10.1.2.3, not 010.1.2.3)", host)
+	}
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return Entry{}, fmt.Errorf("%q is not an IPv4 address; write a.b.c.d or a.b.c.d/n", host)
+	}
+	n := 32
+	if hasBits {
+		if n, err = strconv.Atoi(bits); !prefixDigits.MatchString(bits) || err != nil || n > 32 {
+			return Entry{}, fmt.Errorf("%q: the prefix length must be 1 to 32", host)
+		}
+	}
+	if n == 0 {
+		return Entry{}, errors.New("a /0 would allow every address")
+	}
+	prefix := netip.PrefixFrom(a, n).Masked()
+	if !remove {
+		for _, g := range guarded {
+			if prefix.Overlaps(g.prefix) {
+				return Entry{}, fmt.Errorf("%s overlaps %s, which is never allowed", host, g.name)
+			}
+		}
+	}
+	return Entry{Prefix: prefix, Port: port, PortEnd: end}, nil
 }
 
 // hostLinkPlainError refuses an http:// entry for HostLink and names the
@@ -244,6 +343,13 @@ func HostCovers(pattern, host string) bool {
 // Covers reports whether w allows every host and port e names, whatever
 // either one's kind.
 func Covers(w, e Entry) bool {
+	if w.IsIP() != e.IsIP() {
+		return false
+	}
+	if w.IsIP() {
+		return w.Prefix.Bits() <= e.Prefix.Bits() && w.Prefix.Contains(e.Prefix.Addr()) &&
+			w.Port <= e.Port && e.Last() <= w.Last()
+	}
 	return HostCovers(w.Host, e.Host) && w.Port <= e.Port && e.Last() <= w.Last()
 }
 
@@ -267,7 +373,7 @@ func Overlapping(entries []Entry, e Entry) []Entry {
 	var out []Entry
 	for _, w := range entries {
 		if w != e && w.Plain == e.Plain && !Covers(w, e) &&
-			(HostCovers(w.Host, e.Host) || HostCovers(e.Host, w.Host)) &&
+			sameKindOverlap(w, e) &&
 			w.Port <= e.Last() && e.Port <= w.Last() {
 			out = append(out, w)
 		}
@@ -275,8 +381,21 @@ func Overlapping(entries []Entry, e Entry) []Entry {
 	return out
 }
 
-// merge returns add minus remove, each entry once, sorted by host, port, port end, then
-// tunnel before plain.
+// sameKindOverlap reports whether a and b are both IP entries whose
+// ranges intersect, or both name entries one of whose hosts covers the other.
+func sameKindOverlap(a, b Entry) bool {
+	if a.IsIP() != b.IsIP() {
+		return false
+	}
+	if a.IsIP() {
+		return a.Prefix.Overlaps(b.Prefix)
+	}
+	return HostCovers(a.Host, b.Host) || HostCovers(b.Host, a.Host)
+}
+
+// merge returns add minus remove, each entry once, sorted name entries
+// first (by host), then IP entries (by address, then prefix length), then by
+// port, port end, and tunnel before plain.
 func merge(add, remove []Entry) []Entry {
 	removed := map[Entry]bool{}
 	for _, e := range remove {
@@ -292,8 +411,23 @@ func merge(add, remove []Entry) []Entry {
 		out = append(out, e)
 	}
 	slices.SortFunc(out, func(a, b Entry) int {
-		if c := strings.Compare(a.Host, b.Host); c != 0 {
-			return c
+		if a.IsIP() != b.IsIP() {
+			if a.IsIP() {
+				return 1
+			}
+			return -1
+		}
+		if a.IsIP() {
+			if c := a.Prefix.Addr().Compare(b.Prefix.Addr()); c != 0 {
+				return c
+			}
+			if c := a.Prefix.Bits() - b.Prefix.Bits(); c != 0 {
+				return c
+			}
+		} else {
+			if c := strings.Compare(a.Host, b.Host); c != 0 {
+				return c
+			}
 		}
 		if a.Port != b.Port {
 			return a.Port - b.Port

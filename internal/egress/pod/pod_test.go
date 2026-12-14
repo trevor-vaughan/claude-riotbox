@@ -239,7 +239,7 @@ var _ = Describe("Manager", func() {
 		})
 
 		It("refuses an invalid agent host before touching the engine", func() {
-			req.AgentHosts = []byte("10.0.0.1\n")
+			req.AgentHosts = []byte("0x0a.0.0.1\n")
 			_, err := m.Up(req)
 			Expect(err).To(MatchError(ContainSubstring(dir.AgentConf() + ":1: invalid egress entry")))
 			Expect(engine.calls).To(BeEmpty())

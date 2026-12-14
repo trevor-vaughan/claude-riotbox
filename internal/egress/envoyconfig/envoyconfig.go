@@ -391,6 +391,14 @@ const MaxDomains = 65536
 // its kind, so their count is the product of the two.
 const MaxDenyRoutes = 4096
 
+// MaxIPEntries is the most IP entries a rendering may hold. Each is a
+// regex route in the "*" virtual host, which Envoy compiles with RE2. The
+// value is checked against the pinned Envoy by the e2e validate spec
+// ("accepts the worst-case IP rendering"); lower it if that spec fails.
+// That spec's worst case is /22 prefixes with a 1024-port range, plus
+// non-aligned prefixes (/9, /19) and a high-digit port range (1001-2024).
+const MaxIPEntries = 256
+
 // Check returns an error when entries would render more than MaxDomains
 // single-port domains, or p more than MaxDenyRoutes deny routes.
 // RenderRDS and the others do not check it; a caller that writes their
@@ -407,6 +415,15 @@ func Check(entries []policy.Entry, intercepts []Intercept, p Permissiveness) err
 	n += len(open) + len(closed)
 	if n > MaxDomains {
 		return fmt.Errorf("the allowlist needs %d single-port domains, more than the %d allowed; use fewer or narrower port ranges, or host:* for every port", n, MaxDomains)
+	}
+	ips := 0
+	for _, e := range entries {
+		if e.IsIP() {
+			ips++
+		}
+	}
+	if ips > MaxIPEntries {
+		return fmt.Errorf("the allowlist holds %d IP entries, more than the %d allowed; use wider ranges", ips, MaxIPEntries)
 	}
 	if !p.On || len(p.Denied) == 0 {
 		return nil
@@ -437,7 +454,8 @@ func Check(entries []policy.Entry, intercepts []Intercept, p Permissiveness) err
 // routeConfig), the *.s:* entries that only the "*" host's regex routes
 // can say, and the intercepted host:port entries that get a virtual host
 // of their own. Entries for policy.HostLink are left to hostlinkVHosts, and
-// it is never intercepted.
+// it is never intercepted. IP entries get routes of their own
+// (routeConfig).
 func planDomains(entries []policy.Entry, intercepts []Intercept) (domains []domain, wildAll []policy.Entry, intercepted map[policy.Entry]bool) {
 	intercepted = map[policy.Entry]bool{}
 	for _, i := range intercepts {
@@ -457,7 +475,7 @@ func planDomains(entries []policy.Entry, intercepts []Intercept) (domains []doma
 	}
 	isWild := func(host string) bool { return strings.HasPrefix(host, "*.") }
 	for _, e := range entries {
-		if e.Host == policy.HostLink {
+		if e.Host == policy.HostLink || e.IsIP() {
 			continue
 		}
 		switch {
@@ -531,6 +549,9 @@ const portRE = "(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|
 // policy.HostLink always means the host's loopback (hostlinkVHosts): its
 // allowed CONNECTs go to the hostlink relay, never to the forward proxy,
 // and no wildcard covers it.
+//
+// An IP entry is a CONNECT route in the "*" host (ipAllowRE), after the
+// wildcards; it never becomes a domain.
 //
 // With no entries only the deny host is emitted.
 //
@@ -651,10 +672,16 @@ func routeConfig(entries []policy.Entry, intercepts []Intercept, p Permissivenes
 			wildRoutes = append(wildRoutes, matchAuthority(connectRoute("egress"), sub+":"+portRE+"$"))
 		}
 	}
+	var ipRoutes []any
+	for _, e := range entries {
+		if e.IsIP() {
+			ipRoutes = append(ipRoutes, matchAuthority(connectRoute("egress"), ipAllowRE(e)))
+		}
+	}
 	vhosts = append(vhosts, obj{
 		"name":    "deny",
 		"domains": []any{"*"},
-		"routes":  slices.Concat(wildRoutes, refusalConnect, refusalRest),
+		"routes":  slices.Concat(wildRoutes, ipRoutes, refusalConnect, refusalRest),
 	})
 	return obj{"name": "egress", "virtual_hosts": vhosts}
 }
@@ -679,7 +706,9 @@ const denyRangeChunk = 200
 // The regexes are looser than the allow side's, on purpose: they also
 // take a trailing dot on the host, leading zeros on the port and any
 // label characters under a wildcard, spellings an upstream resolver may
-// still reach but no allow regex or domain accepts. A deny route sits
+// still reach but no allow regex or domain accepts. An IP entry's host
+// accepts leading zeros on each octet as well; hex and integer spellings
+// are not matched (a residual, THREAT_MODEL.md). A deny route sits
 // after every allow route of its virtual host, so looseness here can
 // only refuse what would otherwise be forwarded as would-deny.
 func denyRoutes(denied []policy.Entry, plain bool) []any {
@@ -709,9 +738,13 @@ func denyRoutes(denied []policy.Entry, plain bool) []any {
 				chunks = append(chunks, c)
 			}
 		}
-		host := "(?i)^" + regexp.QuoteMeta(e.Host)
+		var host string
 		if s, ok := strings.CutPrefix(e.Host, "*."); ok {
 			host = "(?i)^(?:[^.:/]+\\.)+" + regexp.QuoteMeta(s)
+		} else if e.IsIP() {
+			host = "^" + ipRE(e.Prefix, true)
+		} else {
+			host = "(?i)^" + regexp.QuoteMeta(e.Host)
 		}
 		host += "\\.?"
 		for _, c := range chunks {

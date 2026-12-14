@@ -368,3 +368,16 @@ func ParseList(name string, data []byte) ([]Entry, error) {
 	}
 	return entries, nil
 }
+
+// NoIPEntries returns an error, naming path, for the first IP entry of
+// entries. agent.conf and an OS plugin's egress-hosts come from an agent's
+// manifest or an install tree, which must not widen the user's network
+// exposure.
+func NoIPEntries(path string, entries []Entry) error {
+	for _, e := range entries {
+		if e.IsIP() {
+			return fmt.Errorf("%s: %s is an IP entry; IP and CIDR entries are accepted only in egress.conf, session.conf and riotbox egress allow", path, e)
+		}
+	}
+	return nil
+}
