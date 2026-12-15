@@ -1,0 +1,21 @@
+tests/ensure-image.venom.yml
+  s_cde2e22df8b5d3::t_bdf8ff84bede5c 125,137,167-182
+libexec/ensure-image.sh
+  s_cde2e22df8b5d3::t_bdf8ff84bede5c 42-45,53-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "68e423375c3f7c2d28d7b2ebc83704e3a06b440f",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
