@@ -1,0 +1,23 @@
+libexec/setup.sh
+  s_cde2e22df8b5d3::t_39ec270f519cd9 182,191,345-346,355
+docs/usage/installation.md
+  s_cde2e22df8b5d3::t_39ec270f519cd9 76,81
+tests/setup.venom.yml
+  s_cde2e22df8b5d3::t_771025569f2c63 709-766
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a94dffd488ac2d74dcb6801981a12acc9942fe4c",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
