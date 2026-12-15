@@ -33,7 +33,7 @@ RIOTBOX_GIT_AI_BIN="${RIOTBOX_GIT_AI_BIN:-${HOME}/.local/bin/git-ai}"
 # git-ai is the first RiotBox feature that is ON by default, so the gate reads
 # :-1 where every other flag reads :-0. The strict "1" comparison is kept to
 # match the rest of the codebase rather than introducing truthy parsing for one
-# feature; the consequence, documented in the README, is that any value other
+# feature; the consequence, documented in docs/usage/authorship.md, is that any value other
 # than 1 — including "true" — switches it off.
 git_ai_enabled() {
 	[[ "${RIOTBOX_GIT_AI:-1}" = "1" ]]

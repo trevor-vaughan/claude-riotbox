@@ -1,5 +1,7 @@
 # OS plugin contract
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 In an egress session (`RIOTBOX_EGRESS=1`) the agent reaches the network only
 through its proxy, which allows HTTPS to the hosts on an allowlist and never
 forwards plain HTTP. Stock package-manager configs do not fit: dnf's
@@ -64,7 +66,9 @@ per session start, as root, in the container, from
 `container/entrypoint.sh`), and only in an egress session. The helper runs
 it directly when the entrypoint is root, else under `sudo -n`; sudo resets
 the environment, so the rewrite receives only the registry path and the
-plugin name. It must be idempotent, keep everything it does not need to
+plugin name.
+
+It must be idempotent, keep everything it does not need to
 change, and return non-zero with a message on stderr when it cannot do its
 job; the entrypoint then prints `WARNING: egress: ...` and the session
 starts anyway. A distro with no plugin also warns and starts. Omit the
@@ -86,10 +90,10 @@ The shared helpers:
   unless `--optional`.
 - `os_apt_https HOST...` switches `http://HOST/` to `https://HOST/` in
   `sources.list` and every `sources.list.d/*.list` and `*.sources`. It
-  refuses, changing nothing, with no host or an empty one, with no sources
-  file, and without a non-empty `/etc/ssl/certs/ca-certificates.crt`
-  (resolved with `os_resolve`): apt cannot verify HTTPS without a CA
-  bundle, and the stock Debian and Ubuntu images have none. The files are
+  refuses, changing nothing, when given no host or an empty one, when there
+  is no sources file, or when `/etc/ssl/certs/ca-certificates.crt` is
+  missing or empty (resolved with `os_resolve`): apt needs a CA bundle to
+  verify HTTPS, and the stock Debian and Ubuntu images have none. The files are
   rewritten one by one, so a failure part-way leaves the earlier ones
   rewritten.
 

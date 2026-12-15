@@ -33,7 +33,7 @@ Detection:
     files. RiotBox does not auto-merge with these; the script prints
     inline contents you can paste, plus a manager-specific snippet.
 
-See README "Reclaiming authorship" for context.
+See docs/usage/authorship.md "Reclaiming authorship" for context.
 EOF
 		exit 0
 		;;

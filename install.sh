@@ -73,7 +73,7 @@ BIN_DIR="${BIN_DIR:-${HOME}/.local/bin}"
 # Each entry is removed from DATA_DIR before re-copying. Anything in DATA_DIR
 # that is NOT in this list (notably session dirs, backups/, and any user
 # additions) is preserved across upgrades — wiping DATA_DIR wholesale would
-# destroy the safety backups described in README and silently lose work.
+# destroy the safety backups described in docs/usage/session-state.md and silently lose work.
 APP_PATHS=(bin libexec scripts agents os container Containerfile .dockerignore VERSION)
 APP_MARKER=".riotbox-app"
 

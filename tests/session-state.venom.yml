@@ -1354,7 +1354,7 @@ testcases:
           (cd "${PROJ}" && bash "{{.riotbox_dir}}/libexec/migrate-session.sh") >"${T}/out" 2>"${T}/err3" || rc=$?
           [ "${rc}" -eq 1 ] || { echo "FAIL: exit ${rc}, want 1"; cat "${T}/out" "${T}/err3"; exit 1; }
           grep -qF "diff -rq ${SESSION}/git-ai ${STATE}/git-ai" "${T}/err3" || { echo "FAIL: no compare command"; cat "${T}/err3"; exit 1; }
-          grep -qF 'README' "${T}/err3" || { echo "FAIL: no README pointer"; cat "${T}/err3"; exit 1; }
+          grep -qF 'session-state.md' "${T}/err3" || { echo "FAIL: no session-state.md pointer"; cat "${T}/err3"; exit 1; }
           [ "$(cat "${SESSION}/git-ai/config.json")" = old ] && [ "$(cat "${STATE}/git-ai/config.json")" = new ] || { echo "FAIL: a side was changed"; exit 1; }
           # The user keeps the new git-ai copy and the old headroom one.
           rm -rf "${SESSION}/git-ai" "${STATE}/headroom"

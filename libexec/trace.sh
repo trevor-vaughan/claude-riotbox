@@ -26,7 +26,7 @@ days after their last write.
                   without it, the session written last (named on stderr)
 
 The log holds the arguments of every program the agent ran, and in full
-mode what it read and wrote. Treat it as sensitive. See README "Exec trace".
+mode what it read and wrote. Treat it as sensitive. See docs/usage/safety.md "Exec trace".
 USAGE
 }
 

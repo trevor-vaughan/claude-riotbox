@@ -45,7 +45,7 @@ socket_warning() {
 	echo "WARNING: Socket mode bind-mounts the host podman socket into the container." >&2
 	echo "         This grants the container effective root on the host. Use only" >&2
 	echo "         with trusted code — this is a broader trust delegation than nested" >&2
-	echo "         mode. See README \"Container runtime modes\" for alternatives." >&2
+	echo "         mode. See docs/usage/runtime-modes.md \"Container runtime modes\" for alternatives." >&2
 	echo "" >&2
 }
 
@@ -64,14 +64,14 @@ Session commands:
   resume [projects...]         Resume the last session
   audit [args...]              Audit an untrusted repo (read-only workspace)
   anywhere [projects...]       Serve Yep Anywhere, a phone-friendly web UI that
-                               drives Claude Code and opencode (see README)
+                               drives Claude Code and opencode (see docs/usage/anywhere.md)
   hub [install|status|logs|link|new-token|uninstall]
                                Serve one page listing every running
                                riotbox anywhere session, with links; install
                                runs it as a systemd user service
   reown [flags...]             Rewrite the agent's commits to your git identity
 
-Privileged session modes (reduced isolation — see README):
+Privileged session modes (reduced isolation — see docs/usage/runtime-modes.md):
   nested-run / nested-shell    Enable nested podman (disables SELinux confinement)
   socket-run / socket-shell    Share the host podman socket (grants host root)
 

@@ -1,9 +1,9 @@
 # RiotBox documentation
 
-**Using RiotBox?** Start at the [root README](../README.md) — install, quick
-start, commands, and every user-facing feature.
+**Using RiotBox?** Start at the [project README](../README.md), then the
+[usage guide](usage/README.md): install, commands, and every user-facing feature.
 
-Everything under `docs/` is **maintainer-facing**: how the internals work, and why
+The pages under `dev/` are **maintainer-facing**: how the internals work, and why
 they are the way they are.
 
 ## What are you trying to do?
@@ -18,13 +18,15 @@ they are the way they are.
 | Change how the exec trace (`RIOTBOX_EXEC_TRACE`) is launched, run under strace or read | [dev/exec-trace.md](dev/exec-trace.md) |
 | Change `scripts/mount-projects.sh` without breaking it | [dev/mount-projects.md](dev/mount-projects.md) |
 | Build, test or release `riotbox-core`, or change how session keys are computed | [dev/riotbox-core.md](dev/riotbox-core.md) |
-| Find out *why* something was built this way | [dev/decisions/](dev/decisions/) |
+| Set up a dev environment, run the tasks, cut a release | [dev/development.md](dev/development.md) |
 
 ## Layout
 
 ```
 docs/
+  usage/                for people running RiotBox (see usage/README.md)
   dev/
+    development.md       how-to      — prerequisites, tasks, tests, releases
     adding-an-agent.md   how-to      — the three steps, with a worked example
     agent-contract.md    reference   — every manifest verb, in detail
     context-mode.md      explanation — how the Context Mode integration works today
@@ -33,12 +35,11 @@ docs/
     os-contract.md       reference   — OS plugins: each distro's mirrors and repo rewrite
     mount-projects.md    reference   — invariants you must not break
     riotbox-core.md      reference   — the Go binary: verbs, build, tests, release
-    decisions/           records     — why we adopted, rejected, or abandoned things
 ```
 
 Each page states its mode at the top. Reference pages are for looking things up;
-how-to pages are for following start to finish; decision records are **frozen** —
-they say what we believed at the time, not what the code does now.
+how-to pages are for following start to finish. Design history is not kept here: read
+the code, and `git log` for why it changed.
 
 ## What is not here
 

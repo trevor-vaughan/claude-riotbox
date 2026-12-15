@@ -1,17 +1,18 @@
 # riotbox-core
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Maintainer-facing reference for the compiled half of RiotBox's host-side core:
 what it does today, how bash calls it, how it is built, tested and released.
 
-- **Why there is a Go binary at all** → [decisions/session-core-language.md](decisions/session-core-language.md)
-- **Installing it as a user** → [README § Install](../../README.md#install)
+- **Installing it as a user** → [README § Install](../usage/installation.md#install)
 - **Its place in the threat model** → [THREAT_MODEL § riotbox-core binary and release signing](../../THREAT_MODEL.md#riotbox-core-binary-and-release-signing)
 
 ## What it is
 
 `riotbox-core` is a static Go binary (`CGO_ENABLED=0`) that the bash CLI runs as
-a subprocess, one verb per call. The decision record plans to move the whole
-session-state and overlay core into it, one subsystem at a time. What has moved
+a subprocess, one verb per call. The session-state and overlay core moves into it,
+one subsystem at a time. What has moved
 so far:
 
 - session keys (the key of a resolved project set, which picks the session
@@ -159,7 +160,9 @@ The rules behind each verb are in the doc comments of `internal/migrate`.
 The verbs that take `--engine` ask the container engine which live (created,
 running or paused) containers have a path mounted read-write (`internal/engine`):
 `overlay-scan` and `session-busy` below, and `migrate-failed` and `migrate-key`, which refuse
-while a container can write what they would move (`engine.RefuseIfRunning`). The `--engine` value is
+while a container can write what they would move (`engine.RefuseIfRunning`).
+
+The `--engine` value is
 the executable to run, a name looked up on `PATH` or a path; the bash adapters
 pass `${CONTAINER_CMD:-podman}`. `CONTAINER_CMD` must therefore name an
 executable. A shell function or alias of that name is invisible to the binary,
@@ -219,15 +222,17 @@ error (exit 2). `libexec/egress.sh` always passes the user file.
 - Call it only through an adapter that runs `riotbox_core_require` first and
   then `"${RIOTBOX_CORE}" <verb> [--option <value>]... -- "$@"`, as
   `session_key` and `compute_multi_project_identity` in
-  `scripts/mount-projects.sh` do. Every adapter passes the engine and the
-  `.jq` directory as options and puts `--` before the positionals, so a path
-  that starts with `-` is never read as an option. The
-  require check fails with a fix hint when the binary is missing, not
-  executable, exits non-zero, or prints a version other than the app tree's
-  `VERSION`. A binary from another release would compute keys by that
-  release's rules. `install.sh --binary` from a checkout ahead of its release
-  is how that pairing would happen, so it refuses a git checkout that is not
-  exactly the commit tagged `v<VERSION>` with clean tracked files.
+  `scripts/mount-projects.sh` do.
+  - Every adapter passes the engine and the `.jq` directory as options and
+    puts `--` before the positionals, so a path that starts with `-` is never
+    read as an option.
+  - The require check fails with a fix hint when the binary is missing,
+    fails to run, exits with a status other than 0, or prints a version other than the app
+    tree's `VERSION`.
+  - A binary from another release would compute keys by that release's rules.
+    `install.sh --binary` from a checkout ahead of its release is how that
+    pairing would happen, so it refuses a git checkout that is not exactly the
+    commit tagged `v<VERSION>` with clean tracked files.
 - Capture the output with `x="$(adapter …)" || return 1`. Read it through a
   process substitution (`< <(...)`) only when the output holds NULs, which a
   command substitution drops, and then check `wait "$!" || return 1` right
@@ -238,15 +243,16 @@ error (exit 2). `libexec/egress.sh` always passes the user file.
 - A verb that prints text a container chose takes `--lib-dir`, and the adapter
   passes `"${_RIOTBOX_CORE_ROOT}/scripts/lib"`, where `terminal-clean.jq`
   lives. The binary does not look for the filter on its own.
-- `is_session` is the one adapter without the require check. The session
-  commands call it once per directory, and `libexec/list-sessions.sh`,
-  `remove-session.sh` and `reset-session.sh` run `riotbox_core_require` once,
-  before their loops, instead; `migrate-session.sh` has passed it in
-  `resolve_projects` by the time it asks. Without that, a missing or mismatched binary
-  would make every directory read as "not a session": `session-list` would
-  report no sessions and exit 0. A new caller of `is_session` must run the
-  check first too. A binary that cannot run still makes `is_session` return
-  non-zero, so nothing is ever taken for a session.
+- `is_session` is the one adapter without the require check.
+  - The session commands call it once per directory, and `libexec/list-sessions.sh`,
+    `remove-session.sh` and `reset-session.sh` run `riotbox_core_require` once,
+    before their loops, instead; `migrate-session.sh` has passed it in
+    `resolve_projects` by the time it asks.
+  - Without that, a missing or mismatched binary would make every directory
+    read as "not a session": `session-list` would report no sessions and exit 0.
+  - A new caller of `is_session` must run the check first too.
+  - A binary that fails to run still makes `is_session` return non-zero, so
+    nothing is ever taken for a session.
 
 `riotbox doctor` runs the same check (`preflight_check_riotbox_core` in
 `scripts/preflight.sh`) and reports a failure as
@@ -288,18 +294,20 @@ of them are security fixes; the rest are display details.
 
 Security fixes and stricter checks:
 
-- Names a container chose are cleaned before printing. The migration's
-  warning for each entry under a moved `overlay/` that is not a real directory,
-  and the first line of the headroom notice, printed the overlay name raw, so a
-  planted name could carry terminal escape sequences. They now go through
-  `terminal-clean.jq`, with each newline shown as `?` so the name stays on its
-  line. When `jq` is missing or fails, the line shows `(name not shown)` and
-  says why; the entry is still removed. The commands in the notice quote the
-  path, as before. Mount sources get the same treatment
-  (`display.CleanName`) in the running check's `ERROR: container … mounts`
-  lines and in `overlay-scan`'s sharer records, which the overlay commands'
-  sharer warning prints: a container can shape the path a source resolves to
-  through links in a directory it writes, and the bash printed it raw.
+- Names a container chose are cleaned before printing.
+  - The migration's warning for each entry under a moved `overlay/` that is
+    not a real directory, and the first line of the headroom notice, printed
+    the overlay name raw, so a planted name could carry terminal escape
+    sequences. They now go through `terminal-clean.jq`, with each newline shown
+    as `?` so the name stays on its line.
+  - When `jq` is missing or fails, the line shows `(name not shown)` and says
+    why; the entry is still removed. The commands in the notice quote the
+    path, as before.
+  - Mount sources get the same treatment (`display.CleanName`) in the running
+    check's `ERROR: container … mounts` lines and in `overlay-scan`'s sharer
+    records, which the overlay commands' sharer warning prints: a container can
+    shape the path a source resolves to through links in a directory it writes,
+    and the bash printed it raw.
 - An overlay tree that cannot be listed is an error. After moving a legacy
   `overlay/`, the cleanup removes every child that is not a real directory.
   When the container had made the tree unlistable (mode 0300, say), the bash's
@@ -366,8 +374,7 @@ not directories use `unlink(2)` with no `rmdir` fallback, as `rm -f` did.
 
 `scripts/build-core.sh` builds with `GOTOOLCHAIN=local`, `-trimpath` and
 `-ldflags "-s -w -X main.version=<VERSION>"`, the same flags as the release.
-`GOTOOLCHAIN=local` makes a Go older than `go.mod`'s `go` line (currently
-1.26.4) fail with the required version in the message instead of downloading a
+`GOTOOLCHAIN=local` makes a Go older than `go.mod`'s `go` line (1.26.4) fail with the required version in the message instead of downloading a
 newer toolchain. Edits to Go sources take effect only after a rebuild.
 
 Ginkgo, ginkgoleaf, golangci-lint and GoReleaser are pinned in the `tool` block
@@ -376,7 +383,7 @@ of `go.mod` and run with `go tool <name>`. None of them is compiled into
 
 ## Tests
 
-Every Go test is a Ginkgo/Gomega spec; there are no standard-library table tests.
+Every Go test is a Ginkgo and Gomega spec; there are no standard-library table tests.
 
 ### Golden vectors
 
@@ -446,7 +453,7 @@ it accepts that file. Listing it alone leaves the check red.
 
 ## Releasing
 
-The steps are the ones in [README § Releasing](../../README.md#releasing):
+The steps are the ones in [README § Releasing](development.md#releasing):
 `task release:bump`, then push the tag. Pushing the tag runs
 `.github/workflows/release.yml`, which has two jobs.
 

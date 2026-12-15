@@ -18,7 +18,7 @@ testcases:
           - result.systemout ShouldContainSubstring "/etc/subgid"
           - result.systemout ShouldContainSubstring "podman system migrate"
           - result.systemout ShouldContainSubstring "sudo usermod --add-subuids 10000000-15999999 --add-subgids 10000000-15999999 -- tvaughan"
-          - result.systemout ShouldContainSubstring "README.md#required-build-uidgid-mappings"
+          - result.systemout ShouldContainSubstring "docs/usage/troubleshooting.md#required-build-uidgid-mappings"
           - result.systemout ShouldContainSubstring "BUILD_NOT_CALLED"
           - result.systemout ShouldContainSubstring "CONFIGS_PRESERVED"
 

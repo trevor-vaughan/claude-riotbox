@@ -9,7 +9,7 @@ vars:
 # re-exports the copy vendored in the image: an npm entry in opencode.jsonc
 # would make opencode bun-install context-mode from the registry at startup,
 # which RIOTBOX_NETWORK=none forbids and which floats the version off the pin.
-# See docs/dev/decisions/context-mode-opencode.md.
+# See docs/dev/context-mode.md.
 
 testcases:
   # context-mode 2.x reads none of CONTEXT_MODE_DIR, CONTEXT_MODE_DATA_DIR's

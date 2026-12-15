@@ -43,7 +43,7 @@
 # the network. The agent can reach what egress.conf allows: by default the
 # package registries (@registries), its own API hosts (@agent) and the hosts
 # you list; with `strict` in egress.conf, only what you list. Podman only.
-# Change a running session with `riotbox egress`. See README "Egress proxy".
+# Change a running session with `riotbox egress`. See docs/usage/egress.md "Egress proxy".
 # : "${RIOTBOX_EGRESS:=1}"
 #
 # RIOTBOX_EGRESS_PERMISSIVE=1 — with RIOTBOX_EGRESS=1, forward everything
@@ -231,7 +231,7 @@
 #     that can push code and open merge requests into every session,
 #     including the ones with no forge tooling in the image. Only the
 #     riotbox-gh-glab flavor has anything that uses them. See "GitHub and
-#     GitLab (the riotbox-gh-glab flavor)" in the README.
+#     GitLab (the riotbox-gh-glab flavor)" in docs/usage/gh-glab.md.
 #
 # Examples:
 #

@@ -10,8 +10,7 @@
 #   context-mode.sh   — Context Mode verbs
 #   git-ai.sh         — git-ai verbs
 #
-# See docs/dev/agent-contract.md for the full contract and
-# docs/dev/decisions/pi-support.md for why Pi is wired this way.
+# See docs/dev/agent-contract.md for the full contract.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # Resolve this manifest's own directory so sibling files load by absolute path.

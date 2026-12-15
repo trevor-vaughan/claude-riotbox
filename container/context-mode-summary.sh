@@ -288,8 +288,7 @@ context_mode_render_stats() {
 #
 # Takes the JSON context_mode_summary_print already assembled, so the record
 # and the printed report come from one read of the stores and cannot disagree.
-# The record is schema 2; docs/dev/decisions/context-mode-ledger.md has both
-# schemas and why they differ.
+# The record is schema 2; scripts/ctx-stats.sh reads schemas 1 and 2.
 #
 # Returns 0 on EVERY path, including every failure. This runs in the teardown
 # after the agent's exit status has been captured; a ledger that could change

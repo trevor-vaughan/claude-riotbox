@@ -1,5 +1,7 @@
 # Adding a new CLI agent to RiotBox
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Follow this start to finish to add a fourth (or fifth) CLI agent
 alongside `claude`, `opencode` and `pi` — for example [aider](https://aider.chat/),
 [goose](https://block.github.io/goose/), [cursor-agent](https://docs.cursor.com/cli),
@@ -57,8 +59,7 @@ are agent-private — the rest of the system never references them.
 
 Every `agents/<name>/manifest.sh` must define eight functions, and may define
 optional ones for headroom, Context Mode, git-ai and egress. Define
-`egress_hosts` too: egress mode (`RIOTBOX_EGRESS=1`) will not launch an agent
-without it, and `tests/egress-manifests.venom.yml` checks every registered
+`egress_hosts` too: egress mode (`RIOTBOX_EGRESS=1`) launches an agent only if it has it, and `tests/egress-manifests.venom.yml` checks every registered
 agent for it.
 
 **→ [The agent contract](agent-contract.md)** documents each verb: its signature,

@@ -26,8 +26,7 @@ vars:
 #     RIOTBOX_SESSION_KEY, entrypoint ordering, and the generated shim
 #     context_mode_pkg_root parses.
 #
-# See docs/dev/decisions/context-mode-native-plugin.md for why the wiring was
-# retired, and docs/dev/context-mode.md for how the integration behaves now.
+# See docs/dev/context-mode.md for how the integration behaves now.
 
 # Every case sources scripts/lib/json-write.sh first, the way entrypoint.sh
 # does: the atomic config writer is shared with codegraph-setup.sh, so neither
@@ -1177,7 +1176,7 @@ testcases:
 
   # Everything above runs against a stub shim, so nothing in this suite notices
   # what the image actually installs. Context Mode shipped 223 npm versions in
-  # five months (docs/dev/decisions/context-mode-adoption.md), and the build-time
+  # five months, and the build-time
   # guards in the Containerfile — the matcher greps, the MCP-name grep, the
   # dispatcher check — only assert against whatever version the build resolved.
   # Drop the version from the generated package.json and every one of them

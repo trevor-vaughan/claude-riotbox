@@ -1,10 +1,12 @@
 # How the exec trace works
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Maintainer-facing reference for `RIOTBOX_EXEC_TRACE=fast|full`: what a traced
 launch builds, the invariants a change must keep, how to test it and what was
 never verified.
 
-- **Using the feature** → [README § Exec trace](../../README.md#exec-trace)
+- **Using the feature** → [README § Exec trace](../usage/safety.md#exec-trace)
 - **Its place in the threat model** → [THREAT_MODEL](../../THREAT_MODEL.md) row CT-024
 
 ## Where the code is

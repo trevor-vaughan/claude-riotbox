@@ -134,7 +134,7 @@ EOF
 
 After the change, verify both maps:
   podman unshare cat /proc/self/uid_map /proc/self/gid_map
-Then retry the build. See README.md#required-build-uidgid-mappings for steps.
+Then retry the build. See docs/usage/troubleshooting.md#required-build-uidgid-mappings for steps.
 EOF
 		exit 1
 	fi

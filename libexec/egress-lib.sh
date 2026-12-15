@@ -250,7 +250,7 @@ egress_gate_mounts() {
 	done
 	[[ -n "${why}" ]] || return 0
 	echo "ERROR: ${why}" >&2
-	echo "       See README \"Egress proxy\"." >&2
+	echo "       See docs/usage/egress.md \"Egress proxy\"." >&2
 	return 1
 }
 
@@ -295,7 +295,7 @@ egress_mask_data() {
 				real="$(realpath -m -- "${field#*=}")"
 				if [[ "${real%/}/" == "${root}/"* || "${root}/" == "${real%/}/"* ]]; then
 					echo "ERROR: RIOTBOX_EGRESS=1 refuses ${origin} with ${field}: it reaches the egress proxy's state (${RIOTBOX_EGRESS_ROOT}), which the agent could use to change what it may reach." >&2
-					echo "       See README \"Egress proxy\"." >&2
+					echo "       See docs/usage/egress.md \"Egress proxy\"." >&2
 					return 1
 				fi
 			done
@@ -305,7 +305,7 @@ egress_mask_data() {
 		if [[ "${real%/}/" == "${root}/"* ]]; then
 			if [[ -e "${real}" && ! -d "${real}" ]]; then
 				echo "ERROR: RIOTBOX_EGRESS=1 refuses ${origin} mounting ${src}: it is a file in the egress proxy's state (${RIOTBOX_EGRESS_ROOT}), which the agent could use to change what it may reach." >&2
-				echo "       See README \"Egress proxy\"." >&2
+				echo "       See docs/usage/egress.md \"Egress proxy\"." >&2
 				return 1
 			fi
 			dest="${dst}"
@@ -319,7 +319,7 @@ egress_mask_data() {
 		# bind-mount the root elsewhere.
 		if [[ "${RIOTBOX_NESTED:-}" = "1" ]]; then
 			echo "ERROR: RIOTBOX_EGRESS=1 with RIOTBOX_NESTED=1 refuses ${origin} mounting ${src}: it holds the egress proxy's state (${RIOTBOX_EGRESS_ROOT}), and nested mode's CAP_SYS_ADMIN lets the agent remove the mask that hides it." >&2
-			echo "       Mount a narrower directory, or run without RIOTBOX_NESTED=1 or RIOTBOX_EGRESS=1. See README \"Egress proxy\"." >&2
+			echo "       Mount a narrower directory, or run without RIOTBOX_NESTED=1 or RIOTBOX_EGRESS=1. See docs/usage/egress.md \"Egress proxy\"." >&2
 			return 1
 		fi
 		[[ -z "${seen["${dest}"]:-}" ]] || continue
@@ -363,7 +363,7 @@ egress_guard_conf() {
 			real="$(realpath -m -- "${field#*=}")"
 			[[ "${conf}" == "${real%/}/"* ]] || continue
 			echo "ERROR: RIOTBOX_EGRESS_CONF refuses ${origin} with ${field}: podman writes the agent's changes there, and it holds ${RIOTBOX_EGRESS_CONF}, so the agent could replace that file with one that lets it reach more." >&2
-			echo "       Keep the overlay's upperdir and workdir outside the directories that hold the file. See README \"Egress proxy\"." >&2
+			echo "       Keep the overlay's upperdir and workdir outside the directories that hold the file. See docs/usage/egress.md \"Egress proxy\"." >&2
 			return 1
 		done
 		[[ "${host}" = 1 && -n "${src}" && -n "${dst}" ]] || continue
@@ -371,13 +371,13 @@ egress_guard_conf() {
 		[[ "${conf}" == "${real}" || "${conf}" == "${real%/}/"* ]] || continue
 		if [[ "${RIOTBOX_NESTED:-}" == 1 ]]; then
 			echo "ERROR: RIOTBOX_EGRESS_CONF with RIOTBOX_NESTED=1 refuses ${origin} mounting ${src}: it holds ${RIOTBOX_EGRESS_CONF}, and nested mode's CAP_SYS_ADMIN could let the agent remount it read-write and change what it may reach." >&2
-			echo "       Keep the file outside the agent's mounts, or run without RIOTBOX_NESTED=1. See README \"Egress proxy\"." >&2
+			echo "       Keep the file outside the agent's mounts, or run without RIOTBOX_NESTED=1. See docs/usage/egress.md \"Egress proxy\"." >&2
 			return 1
 		fi
 		access="$(bind_mount_access "${opts}")"
 		[[ "${access}" == rw ]] || continue
 		echo "ERROR: RIOTBOX_EGRESS_CONF refuses ${origin} mounting ${src} read-write: it holds ${RIOTBOX_EGRESS_CONF}, and the agent could replace that file with one that lets it reach more." >&2
-		echo "       Keep the file outside the agent's read-write mounts, or mount it read-only (:ro). See README \"Egress proxy\"." >&2
+		echo "       Keep the file outside the agent's read-write mounts, or mount it read-only (:ro). See docs/usage/egress.md \"Egress proxy\"." >&2
 		return 1
 	done
 }
@@ -396,7 +396,7 @@ egress_gate_env() {
 	why="$(_egress_args_why RIOTBOX_EXTRA_ARGS "${RIOTBOX_EXTRA_ARGS:-}" "${EGRESS_INJECTED[@]}")"
 	[[ -n "${why}" ]] || return 0
 	echo "ERROR: ${why}" >&2
-	echo "       See README \"Egress proxy\"." >&2
+	echo "       See docs/usage/egress.md \"Egress proxy\"." >&2
 	return 1
 }
 
@@ -416,7 +416,7 @@ egress_gate() {
 	fi
 	[[ -n "${why}" ]] || return 0
 	echo "ERROR: ${why}" >&2
-	echo "       See README \"Egress proxy\"." >&2
+	echo "       See docs/usage/egress.md \"Egress proxy\"." >&2
 	return 1
 }
 

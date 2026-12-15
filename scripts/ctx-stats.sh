@@ -2,8 +2,8 @@
 # ctx-stats.sh — aggregate Context Mode run records written at session exit.
 #
 # Reads the ledger `scripts/mount-projects.sh` mounts into each session
-# (one JSON file per run, schema in
-# docs/dev/decisions/context-mode-ledger.md) and reports what the
+# (one JSON file per run; the schema is the one
+# container/context-mode-summary.sh writes) and reports what the
 # feature actually withheld over time. Runs entirely on the host: no container
 # is started, and the session stores are never touched.
 #

@@ -22,7 +22,7 @@
 # skip the wrapper. Its config (permission = "allow", plugins, the RiotBox
 # prompt) still applies, because opencode reads that itself; what is lost is
 # what only the wrapper adds — headroom wrapping. Fixing it needs an upstream
-# setting for the opencode path; see docs/dev/decisions/yep-anywhere.md.
+# setting for the opencode path.
 #
 # The password: the host launcher owns it (anywhere_password in
 # libexec/anywhere-lib.sh; `riotbox hub` signs the browser in with its copy)
