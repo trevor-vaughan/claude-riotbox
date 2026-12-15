@@ -1,0 +1,450 @@
+docs/dev/egress.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 9
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 485,860
+  s_fb90eb4d00eea2::t_7c5f5c86774d93 335,338
+  s_fb90eb4d00eea2::t_8669bc908e0c59 821-823
+  s_fb90eb4d00eea2::t_5c5550ff7a6565 102-111
+  s_fb90eb4d00eea2::t_d34bb8c5c9a491 519-521
+  s_fb90eb4d00eea2::t_eca6c727dbe569 896-907
+  s_fb90eb4d00eea2::t_f14872be54c2ce 223-234
+  s_fb90eb4d00eea2::t_f8142ced3695fe 710-712
+  s_fb90eb4d00eea2::t_6afd3c544d0e6e 514-516
+  s_fb90eb4d00eea2::t_a3c670da5aa2b9 249-259
+  s_fb90eb4d00eea2::t_9357195cca698e 741
+  s_fb90eb4d00eea2::t_8902a385454e3b 70-80
+  s_fb90eb4d00eea2::t_9e04bf90e35510 794
+  s_fb90eb4d00eea2::t_f8c9882949763e 436-443
+  s_fb90eb4d00eea2::t_79e2f83a986d87 757-759
+  s_fb90eb4d00eea2::t_cb990d3aa2a0fd 499,502-504
+  s_fb90eb4d00eea2::t_4d93b5b7aa38fb 413-421
+  s_fb90eb4d00eea2::t_133ab5e12e78bf 869-887
+  s_fb90eb4d00eea2::t_b5f398804fba1b 276,278-287
+  s_fb90eb4d00eea2::t_710c9c9f85bc10 632-634
+  s_fb90eb4d00eea2::t_26e3ad70d4491a 329-331
+  s_fb90eb4d00eea2::t_2633483bbd5120 457-467
+  s_fb90eb4d00eea2::t_f08b91a9f2ee8c 288-296
+  s_fb90eb4d00eea2::t_63018d98b6b068 638-640
+  s_fb90eb4d00eea2::t_be7705220c4299 766-768
+  s_fb90eb4d00eea2::t_a5631a2f216aed 643
+  s_fb90eb4d00eea2::t_93bc8348f60ccf 751-753
+  s_fb90eb4d00eea2::t_0b3999039e92bf 599-601
+  s_fb90eb4d00eea2::t_4e1faddd69fff1 910-923
+  s_fb90eb4d00eea2::t_9f6e78e0cf8231 237-246
+  s_fb90eb4d00eea2::t_94a16ea1a9684f 775-777
+docs/usage/authorship.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-95,102-155,167-190
+  s_fb90eb4d00eea2::t_baea81a28cb8c5 156-166
+  s_fb90eb4d00eea2::t_34aadbee976654 96-101
+docs/dev/context-mode.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_f2ec7761657552 8
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 448-449
+  s_fb90eb4d00eea2::t_2a55610c6adb2b 520-521
+  s_fb90eb4d00eea2::t_d76ed007c43047 75
+  s_fb90eb4d00eea2::t_87ee2390adb560 610-612
+  s_fb90eb4d00eea2::t_fee14c90e6112b 76-77
+  s_fb90eb4d00eea2::t_45686e522f4627 131
+  s_fb90eb4d00eea2::t_1ac724d50f229c 188
+  s_fb90eb4d00eea2::t_0ed07c6dc91bac 522-524
+  s_fb90eb4d00eea2::t_35e4e2de4e940b 518-519
+  s_fb90eb4d00eea2::t_ca5598f278d8ff 251-252
+  s_fb90eb4d00eea2::t_543e2c4f18fe5c 81-89
+  s_fb90eb4d00eea2::t_807d32aa56481e 614-616
+docs/dev/host-config.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 8
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_6e8d04d3f37c0b 23
+  s_fb90eb4d00eea2::t_122c5b4372a130 41
+CONTRIBUTING.md
+  s_fb90eb4d00eea2::t_bd4a5e27a5ebdd 8,14
+docs/dev/riotbox-core.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 8,456
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 14-15
+  s_fb90eb4d00eea2::t_56637bee50bc6e 297-310
+  s_fb90eb4d00eea2::t_50882a2614a9ff 230
+  s_fb90eb4d00eea2::t_f58f4fa27ecf33 377
+  s_fb90eb4d00eea2::t_46005c43e24020 386
+  s_fb90eb4d00eea2::t_0ee43d987c5d46 246-255
+  s_fb90eb4d00eea2::t_83d9c66ff4cfed 225-229,231-235
+  s_fb90eb4d00eea2::t_5f6183d6e3610a 163-165
+docs/usage/context-compression.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-41,61-136,140-162,176,189,202-227,246-255,282-283,292-352,363-368,398-399,407,424,437-463,475-488,490-523,525-536,559-575
+  s_fb90eb4d00eea2::t_452f0204fc73e4 489
+  s_fb90eb4d00eea2::t_a1d70af7ac9bd8 524
+  s_fb90eb4d00eea2::t_2e31b93daf6578 369-381
+  s_fb90eb4d00eea2::t_50ff812d2e058d 163-175
+  s_fb90eb4d00eea2::t_19c26306fc09c8 537-558
+  s_fb90eb4d00eea2::t_0c51d3c784b212 284-291
+  s_fb90eb4d00eea2::t_b98643a209737c 256-281
+  s_fb90eb4d00eea2::t_d9ff10ed61c48a 425-436
+  s_fb90eb4d00eea2::t_7403f5ca4a9ae8 408-423
+  s_fb90eb4d00eea2::t_24c5c2bddae499 353-362
+  s_fb90eb4d00eea2::t_fea3502f2c3833 464-474
+  s_fb90eb4d00eea2::t_45980dd9a6d5a9 42-60
+  s_fb90eb4d00eea2::t_737fc8b4ce1f27 382-397,400-406
+  s_fb90eb4d00eea2::t_b0061992ab1ce0 137-139
+  s_fb90eb4d00eea2::t_2228b76e7fd454 177-188
+  s_fb90eb4d00eea2::t_31f7ba0055c922 228-245
+  s_fb90eb4d00eea2::t_919ca62f20f293 190-201
+docs/usage/session-state.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-13,19-25,29-43,47-57,69-94,98-160,170-171
+  s_fb90eb4d00eea2::t_1cd745ece64aa6 62-68
+  s_fb90eb4d00eea2::t_bf7963f851d8c2 58-61
+  s_fb90eb4d00eea2::t_aadfe84a006590 44-46
+  s_fb90eb4d00eea2::t_6241172edd3acd 95-97
+  s_fb90eb4d00eea2::t_08b4cde101d063 14-15
+  s_fb90eb4d00eea2::t_6b40ebaaa829ce 26-28
+  s_fb90eb4d00eea2::t_0a784f62295387 161-169
+  s_fb90eb4d00eea2::t_47377269f681f3 16-18
+docs/README.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 3-4,6,21,27,29
+  s_fb90eb4d00eea2::t_85c4366c39df7b 41-42
+docs/usage/egress.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-41,47-160,164-166,170-172,176-260,264-334,341-373,375-378,380-384,388-392,396-461,468-690,693-713,722-742,744-765,768-788
+  s_fb90eb4d00eea2::t_d6e334eb488116 374,379,393-395
+  s_fb90eb4d00eea2::t_50c7640dca095d 766-767
+  s_fb90eb4d00eea2::t_1d8d926bcf5209 462-467
+  s_fb90eb4d00eea2::t_21ddc5f4ccdb4a 691-692
+  s_fb90eb4d00eea2::t_3ef3d6bb75c745 714-721
+  s_fb90eb4d00eea2::t_e4ace2ce4327a0 161-163,167-169,173-175
+  s_fb90eb4d00eea2::t_c13de07af1c4f4 335-340
+  s_fb90eb4d00eea2::t_8d868275e1978f 385-387
+  s_fb90eb4d00eea2::t_83f0f275ebac20 261-263
+  s_fb90eb4d00eea2::t_a40397098ddbd3 743
+  s_fb90eb4d00eea2::t_16ea57bf71be75 42-46
+docs/dev/adding-an-agent.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 4
+  s_fb90eb4d00eea2::t_9dfcd4125fd3bc 62
+THREAT_MODEL.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 236,599
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 835-836,1441
+  s_fb90eb4d00eea2::t_452f0204fc73e4 1059
+  s_fb90eb4d00eea2::t_27cbc78a1dc65a 1606-1622
+  s_fb90eb4d00eea2::t_ffa6eaf3bb6330 584-586
+  s_fb90eb4d00eea2::t_e4f4d0eb49f9af 914-916
+  s_fb90eb4d00eea2::t_65d79b21967e0b 1319-1327
+  s_fb90eb4d00eea2::t_5706f3d764c756 1312-1318
+  s_fb90eb4d00eea2::t_80d39564c8a29f 1384-1388
+  s_fb90eb4d00eea2::t_6c937a6390b766 290-292
+  s_fb90eb4d00eea2::t_1ff5d51ce2309f 349-351
+  s_fb90eb4d00eea2::t_33c37a8ff4e887 579-581
+  s_fb90eb4d00eea2::t_2a57d3d064cb6c 539-545
+  s_fb90eb4d00eea2::t_7e94ba54d9f3d8 400-402
+  s_fb90eb4d00eea2::t_2130ef549fae79 1273-1275
+  s_fb90eb4d00eea2::t_7965f6825ffc05 1444-1451
+  s_fb90eb4d00eea2::t_1e264e604221d0 430-432
+  s_fb90eb4d00eea2::t_1de1a364830124 1036-1038
+  s_fb90eb4d00eea2::t_4d4d13eb101951 1493-1501
+  s_fb90eb4d00eea2::t_7bd90a682ee42c 681-683
+  s_fb90eb4d00eea2::t_309d1b1d7be0e4 859-861
+  s_fb90eb4d00eea2::t_c0bf597f940a23 455-457
+  s_fb90eb4d00eea2::t_076661807468ab 1481-1487
+  s_fb90eb4d00eea2::t_8344936191ade7 1543-1549
+  s_fb90eb4d00eea2::t_20d331d8001883 1401-1406
+  s_fb90eb4d00eea2::t_d31a8d42b616a3 1190-1192
+  s_fb90eb4d00eea2::t_63833c6582e52f 311-313
+  s_fb90eb4d00eea2::t_fa49fe5af1fea8 193-194
+  s_fb90eb4d00eea2::t_3dc63f31a46dbc 224
+  s_fb90eb4d00eea2::t_d7aea6fbdcdc02 737-739
+  s_fb90eb4d00eea2::t_d9d0cbef766016 1230
+  s_fb90eb4d00eea2::t_b004a550edac9c 284-286
+  s_fb90eb4d00eea2::t_f7f5ffbe7b62b9 226
+  s_fb90eb4d00eea2::t_464dd535e6f965 1550-1558
+  s_fb90eb4d00eea2::t_908d768f164455 1396-1400
+  s_fb90eb4d00eea2::t_ced1ed36fd61d3 734
+  s_fb90eb4d00eea2::t_e4ff8d1938a035 626-628
+  s_fb90eb4d00eea2::t_adb6a32bdc4a7a 901-905
+  s_fb90eb4d00eea2::t_3d68db0fd13efe 1299-1303
+  s_fb90eb4d00eea2::t_fab2e121e4e854 342-344
+  s_fb90eb4d00eea2::t_da4925fc6e744a 1416-1420
+  s_fb90eb4d00eea2::t_db63c0bd6dc4e2 1535-1542
+  s_fb90eb4d00eea2::t_52d30b63fa89b0 687
+  s_fb90eb4d00eea2::t_378dd4289d8794 1116-1118
+  s_fb90eb4d00eea2::t_4d64a7bdff9ae9 767-769
+  s_fb90eb4d00eea2::t_4f5f55d3e58eff 750-752
+  s_fb90eb4d00eea2::t_89acc4144a4eb4 1581
+  s_fb90eb4d00eea2::t_ad29887976dd2a 650-652
+  s_fb90eb4d00eea2::t_56c8c5dd8f4a91 717-719
+  s_fb90eb4d00eea2::t_222e83c950b4c5 763-765
+  s_fb90eb4d00eea2::t_a79dda2359f093 936-938
+  s_fb90eb4d00eea2::t_b250153e48359d 391-393
+  s_fb90eb4d00eea2::t_f3eab9ea342121 1304-1311
+  s_fb90eb4d00eea2::t_2a237b5388a85d 864-866
+  s_fb90eb4d00eea2::t_2ccc5dc4539b5b 239-244
+  s_fb90eb4d00eea2::t_7704133ddb86cf 207
+  s_fb90eb4d00eea2::t_bd66abb190bf4d 208-209
+  s_fb90eb4d00eea2::t_65d7699c14c76f 326-328
+  s_fb90eb4d00eea2::t_0d7a50d19c6aa5 1522-1534
+  s_fb90eb4d00eea2::t_4fe54e77a8ad32 1452-1456
+  s_fb90eb4d00eea2::t_65ab084fa9a591 1055
+  s_fb90eb4d00eea2::t_164fd4cd2072e9 191
+  s_fb90eb4d00eea2::t_1b62a7a8a59d4d 379-381
+  s_fb90eb4d00eea2::t_7e95814082fa07 1031-1032
+  s_fb90eb4d00eea2::t_683de4decefce0 1472-1480
+  s_fb90eb4d00eea2::t_54ebea03600531 214-220
+  s_fb90eb4d00eea2::t_5e7e4555ccaa90 744-746
+  s_fb90eb4d00eea2::t_c8bf547bb0a51d 1377-1382
+  s_fb90eb4d00eea2::t_49eb8ddfcc90b1 211
+  s_fb90eb4d00eea2::t_3d1f441959d8f8 1084-1085
+  s_fb90eb4d00eea2::t_b29f565e0d562f 203-204
+  s_fb90eb4d00eea2::t_6c751832deb633 237
+  s_fb90eb4d00eea2::t_c28d512fa2b310 1421-1426
+  s_fb90eb4d00eea2::t_4c181bd2add517 437-439
+  s_fb90eb4d00eea2::t_3eb617925593d1 689
+  s_fb90eb4d00eea2::t_33bbb33f386a84 530-533
+  s_fb90eb4d00eea2::t_e0299ff2d27df7 317-319
+  s_fb90eb4d00eea2::t_c8ab29663c6dd1 1258-1260
+  s_fb90eb4d00eea2::t_63f2bef2e5b088 251
+  s_fb90eb4d00eea2::t_5c2f2ca3791e23 552-559
+  s_fb90eb4d00eea2::t_4e97aa0dd06f75 622-624
+  s_fb90eb4d00eea2::t_13692aa77cd9b0 1488-1492
+  s_fb90eb4d00eea2::t_7a6d27ab1e8020 636-638
+  s_fb90eb4d00eea2::t_4e3d1765ebbead 948-950
+  s_fb90eb4d00eea2::t_0654747b409f23 418-420
+  s_fb90eb4d00eea2::t_d0176c2ea92a93 981
+  s_fb90eb4d00eea2::t_e98141caa22af7 451-453
+  s_fb90eb4d00eea2::t_721c1a26c4604c 698-700
+  s_fb90eb4d00eea2::t_7c9ac7d66b03fa 890
+  s_fb90eb4d00eea2::t_be000e0a2fad13 1106-1108
+  s_fb90eb4d00eea2::t_db024f95017973 386-388
+  s_fb90eb4d00eea2::t_27f22b94ace92a 1233-1235
+  s_fb90eb4d00eea2::t_f34ae754f64981 245-250
+  s_fb90eb4d00eea2::t_aa2f948639a039 645-647
+  s_fb90eb4d00eea2::t_8297c0f0ccd320 657
+  s_fb90eb4d00eea2::t_84585a15576ca1 923-925
+  s_fb90eb4d00eea2::t_3b22b9b55b3d5d 1372-1376
+  s_fb90eb4d00eea2::t_9d7cfa1baf5e5d 225
+  s_fb90eb4d00eea2::t_56141061d41b05 1511-1521
+  s_fb90eb4d00eea2::t_592ecc34014877 195-197
+  s_fb90eb4d00eea2::t_40945bf3482276 444-446
+  s_fb90eb4d00eea2::t_7d0adf1ac307ee 546-551
+  s_fb90eb4d00eea2::t_1cf98098699b62 1297
+  s_fb90eb4d00eea2::t_72b0213ba45957 1466-1471
+  s_fb90eb4d00eea2::t_b7ca7fccd46218 1576-1579
+  s_fb90eb4d00eea2::t_b5dcc25bb78f68 810-811
+  s_fb90eb4d00eea2::t_bd6c0a8fecdc21 406-408
+  s_fb90eb4d00eea2::t_d31b0d6f93f445 1091-1093
+  s_fb90eb4d00eea2::t_dbe3e52497f32b 1365-1371
+  s_fb90eb4d00eea2::t_cf4f83cd3f2c05 297
+  s_fb90eb4d00eea2::t_35f90be59ab219 560-564
+  s_fb90eb4d00eea2::t_0b3fe7c092d7b6 1457-1465
+  s_fb90eb4d00eea2::t_1cdd14cfa762b2 966-968
+  s_fb90eb4d00eea2::t_2445ce5855b630 709-710
+  s_fb90eb4d00eea2::t_fa650393c408f5 592-594
+  s_fb90eb4d00eea2::t_87f8032e4b8312 987-989
+  s_fb90eb4d00eea2::t_9c82458a10e098 983-985
+  s_fb90eb4d00eea2::t_13a8e082083cf6 205-206
+  s_fb90eb4d00eea2::t_bc33440ed5bce3 1383
+docs/dev/mount-projects.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 4
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3
+  s_fb90eb4d00eea2::t_f51d8da103c5ba 96-108
+  s_fb90eb4d00eea2::t_a58d312bc8ed8a 254
+  s_fb90eb4d00eea2::t_54443921674a08 220-221
+  s_fb90eb4d00eea2::t_c36261575a3535 189-191
+  s_fb90eb4d00eea2::t_3358d225b89740 222
+  s_fb90eb4d00eea2::t_1cdeda96fad6bb 60-95
+  s_fb90eb4d00eea2::t_9843987801a3ee 115
+docs/dev/os-contract.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 4
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3
+  s_fb90eb4d00eea2::t_5bfa927a3690e1 93-96
+  s_fb90eb4d00eea2::t_d945402a9896c0 69-71
+docs/dev/exec-trace.md
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_1e5824b9876764 9
+docs/usage/safety.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-2,4-20,34-43,48-276,281-348,350-354,360-362,370-382
+  s_fb90eb4d00eea2::t_1e5824b9876764 3,389-509
+  s_fb90eb4d00eea2::t_387f60e2100266 44-47
+  s_fb90eb4d00eea2::t_f05734b6f01aef 363-369
+  s_fb90eb4d00eea2::t_2fcfcdb87569e4 356
+  s_fb90eb4d00eea2::t_2c758646411435 21-27
+  s_fb90eb4d00eea2::t_85b25fab51de88 28-33
+  s_fb90eb4d00eea2::t_f3d184e9f70f27 383-388
+  s_fb90eb4d00eea2::t_f77f7b13d56a7a 277-280
+  s_fb90eb4d00eea2::t_a01dc374a16218 355,357-359
+  s_fb90eb4d00eea2::t_a5566f5037906b 349
+docs/usage/README.md
+  s_fb90eb4d00eea2::t_bb60c6c1f43883 1-9,10-16,17-20
+  s_fb90eb4d00eea2::t_1e5824b9876764 21-22
+docs/dev/development.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-18,25-91
+  s_fb90eb4d00eea2::t_461b70ac4723a4 19-24
+docs/usage/troubleshooting.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 2,4-8,10-26,28-52,54-83,89-93,100-122
+  s_fb90eb4d00eea2::t_1e5824b9876764 1,3,27,123-215
+  s_fb90eb4d00eea2::t_9c8c47176d3c10 9
+  s_fb90eb4d00eea2::t_673088dcfadb55 53
+  s_fb90eb4d00eea2::t_89198f1443ed4a 84-88
+  s_fb90eb4d00eea2::t_9471df15c18fa0 94-99
+docs/usage/commands-and-tools.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-47,49-71,73-152
+  s_fb90eb4d00eea2::t_1e5824b9876764 48
+  s_fb90eb4d00eea2::t_8fe197bcaa1509 72
+docs/usage/agents.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-57,63-99,105-109,111-122
+  s_fb90eb4d00eea2::t_687c7b5c228bae 110
+  s_fb90eb4d00eea2::t_47d25b9d6e5ae9 102-104
+  s_fb90eb4d00eea2::t_138704bd65e3ee 61-62
+  s_fb90eb4d00eea2::t_e0be062922a49e 58-60
+  s_fb90eb4d00eea2::t_8afc6292c0a6c8 100-101
+docs/usage/installation.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-2,4-34,41-63,65-111,113-118
+  s_fb90eb4d00eea2::t_1e5824b9876764 112
+  s_fb90eb4d00eea2::t_3eecd6ab2bfcb2 3
+  s_fb90eb4d00eea2::t_f0505280e392a1 64
+  s_fb90eb4d00eea2::t_a0ccb20b7f1ba2 35-40
+docs/usage/gh-glab.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-104,109,111-117
+  s_fb90eb4d00eea2::t_648beb255ef82b 110
+  s_fb90eb4d00eea2::t_add332580eb791 105-108
+docs/usage/mounts.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-65,67-152,158-181
+  s_fb90eb4d00eea2::t_9daf271175b599 153-157
+  s_fb90eb4d00eea2::t_b703b0c8260733 66
+docs/usage/runtime-modes.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-47,54-66,68-93
+  s_fb90eb4d00eea2::t_63acfe67d3e504 48-50
+  s_fb90eb4d00eea2::t_7424aaad334ada 51-53
+  s_fb90eb4d00eea2::t_f65c6da21e376f 67
+docs/usage/anywhere.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-36,43-45,47-81,85-87,91-113,115-117,123-132,134-138,142-188,191-221,231-240
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 46
+  s_fb90eb4d00eea2::t_e674460c6f2b84 222-230
+  s_fb90eb4d00eea2::t_6d3d7426bcea7e 189-190
+  s_fb90eb4d00eea2::t_6a354e6aadb166 88-90
+  s_fb90eb4d00eea2::t_94ebb5fed9fe0e 139-141
+  s_fb90eb4d00eea2::t_c65d1ef3319571 39-40
+  s_fb90eb4d00eea2::t_d4b82931ca7dc8 114,118-119,121-122
+  s_fb90eb4d00eea2::t_36bca0c8b502c3 133
+  s_fb90eb4d00eea2::t_9e56e24a04c326 82-84
+  s_fb90eb4d00eea2::t_e774eb87d1c20d 37-38,41-42
+  s_fb90eb4d00eea2::t_265874b5dff133 120
+docs/dev/agent-contract.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 428,627
+  s_fb90eb4d00eea2::t_07cf7c294d06b4 3-4
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 168
+  s_fb90eb4d00eea2::t_c567609e115fed 159
+  s_fb90eb4d00eea2::t_490dfdf274f9c2 6-7
+  s_fb90eb4d00eea2::t_3a2d6b553f4815 529-531
+  s_fb90eb4d00eea2::t_d2cc37c3ee003a 268
+  s_fb90eb4d00eea2::t_9d92a0de249a0c 681-692
+  s_fb90eb4d00eea2::t_684c5a45af25cc 572-573
+  s_fb90eb4d00eea2::t_d1ef4a912cdded 575-576
+  s_fb90eb4d00eea2::t_2dc19695d0f705 275-277
+  s_fb90eb4d00eea2::t_792dff2e357493 216
+  s_fb90eb4d00eea2::t_d5c3b9a1358a27 672-680
+  s_fb90eb4d00eea2::t_3e41805b92405e 281-283
+  s_fb90eb4d00eea2::t_b96ac418ea4dee 603
+  s_fb90eb4d00eea2::t_4943c6901bb845 643-645
+  s_fb90eb4d00eea2::t_9ac4bc4fdad415 378-401
+  s_fb90eb4d00eea2::t_a3119493783601 464
+  s_fb90eb4d00eea2::t_86a584770e199a 694-701
+  s_fb90eb4d00eea2::t_bcc65479ef7996 729
+  s_fb90eb4d00eea2::t_ea0b4f62971fba 117-129
+docs/usage/overlay.md
+  s_fb90eb4d00eea2::t_f2ec7761657552 1-30,34-37,41,45-54,58-60,64-73,84-85,87-94,96-113,117-118,122-144
+  s_fb90eb4d00eea2::t_de7669ac1eab1f 86
+  s_fb90eb4d00eea2::t_fd1d46e883a4d2 74-83
+  s_fb90eb4d00eea2::t_372245540685f2 31-33
+  s_fb90eb4d00eea2::t_3938c908a6e435 114-116
+  s_fb90eb4d00eea2::t_f9ac3782874e97 42-44
+  s_fb90eb4d00eea2::t_991b492a579153 95
+  s_fb90eb4d00eea2::t_bb1f5ba7043147 55-57
+  s_fb90eb4d00eea2::t_51eff407df68a0 38-40
+  s_fb90eb4d00eea2::t_da9662010da80a 61-63
+  s_fb90eb4d00eea2::t_9fda4453979ec4 119-121
+README.md
+  s_fb90eb4d00eea2::t_8eb3cb6ad586dc 47,51-52,55,89,91,94-96,98,100,102,104,106
+  s_fb90eb4d00eea2::t_1e5824b9876764 23,80-88,93,97
+  s_fb90eb4d00eea2::t_64bbdc6e8edacb 13-14,92
+tests/session-state.venom.yml
+  s_fb90eb4d00eea2::t_6dd538f7eb61bf 1357
+bin/riotbox
+  s_fb90eb4d00eea2::t_3ebe16a5f7c11c 67
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 48,74
+scripts/configs/egress.conf
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 4
+internal/migrate/migrate.go
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 224
+internal/egress/inject/certs.go
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 20
+scripts/configs/config
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 46,234
+container/git-ai-setup.sh
+  s_fb90eb4d00eea2::t_3ebe16a5f7c11c 36
+libexec/egress.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 71
+scripts/lib/overlay-ignore.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 76
+scripts/lib/host-config.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 83,181,187,205,244,253,261,267,275,287
+internal/migrate/failed_test.go
+  s_fb90eb4d00eea2::t_6dd538f7eb61bf 84
+install.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 76
+libexec/checkpoint.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 384,388
+libexec/install-hooks.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 36
+tests/pi.venom.yml
+  s_fb90eb4d00eea2::t_6d9a313b6cd7ab 813,822,825
+  s_fb90eb4d00eea2::t_0a81a5ded2793c 819-820
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 7
+libexec/egress-lib.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 253,298,308,322,366,374,380,399,419
+libexec/launch.sh
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 43,67
+internal/egress/policy/groups.go
+  s_fb90eb4d00eea2::t_9bb476ac0feaf2 14
+scripts/ctx-stats.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 5-6
+container/context-mode-summary.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 291
+agents/opencode/context-mode.sh
+  s_fb90eb4d00eea2::t_452f0204fc73e4 18
+agents/claude/context-mode.sh
+  s_fb90eb4d00eea2::t_452f0204fc73e4 15-16
+tests/context-mode-summary.venom.yml
+  s_fb90eb4d00eea2::t_452f0204fc73e4 9
+tests/context-mode-opencode.venom.yml
+  s_fb90eb4d00eea2::t_452f0204fc73e4 12
+scripts/mount-projects.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 860
+scripts/lib/session-state.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 18
+tests/context-mode.venom.yml
+  s_fb90eb4d00eea2::t_452f0204fc73e4 29,1179
+agents/pi/manifest.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 13
+container/anywhere.sh
+  s_fb90eb4d00eea2::t_e773e70dbe50a2 25
+libexec/trace.sh
+  s_fb90eb4d00eea2::t_1e5824b9876764 29
+scripts/build.sh
+  s_fb90eb4d00eea2::t_1e5824b9876764 137
+tests/build-idmap.venom.yml
+  s_fb90eb4d00eea2::t_1e5824b9876764 21
+SUPPORT.md
+  s_fb90eb4d00eea2::t_64bbdc6e8edacb 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cefad6f845d5e8af65051301444a88248c6add03",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
