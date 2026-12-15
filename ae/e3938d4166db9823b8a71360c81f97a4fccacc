@@ -1,0 +1,21 @@
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_c0381d30c0e6bd 116-146
+hooks/pre-push
+  s_cde2e22df8b5d3::t_1d2d0a9f66dea0 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aee3938d4166db9823b8a71360c81f97a4fccacc",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
