@@ -1,0 +1,23 @@
+docs/usage/getting-started.md
+  s_cde2e22df8b5d3::t_7d67a8f84ce158 9,11,13-14,16,27,29,33,36-38,41-42,54,56,74
+docs/usage/safety.md
+  s_cde2e22df8b5d3::t_7d67a8f84ce158 15
+docs/usage/authorship.md
+  s_cde2e22df8b5d3::t_7d67a8f84ce158 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfc91d6500cdf99b942ef837cd961a3dacbb6b53",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
