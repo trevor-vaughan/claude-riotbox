@@ -1,0 +1,35 @@
+README.md
+  s_fb90eb4d00eea2::t_a13b78671d645c 92
+.taskfiles/scripts/check-env-docs.sh
+  s_fb90eb4d00eea2::t_1f0afec155bbbc 13-70
+  s_fb90eb4d00eea2::t_120507a12f2c2e 1-12,71-72
+docs/usage/environment-variables.internal
+  s_fb90eb4d00eea2::t_b0bbb4f0565c2a 1-43
+docs/usage/README.md
+  s_fb90eb4d00eea2::t_a13b78671d645c 10
+docs/usage/environment-variables.md
+  s_fb90eb4d00eea2::t_b0bbb4f0565c2a 1-6,8-97
+  s_fb90eb4d00eea2::t_a722f4d62ba7c2 7
+.taskfiles/lint.yml
+  s_fb90eb4d00eea2::t_171f26cc9323f7 47-50,52,56
+docs/dev/development.md
+  s_fb90eb4d00eea2::t_b230f6c6642907 30-31
+tests/env-docs.venom.yml
+  s_fb90eb4d00eea2::t_3b275f87a19e56 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4687f9f7b90d5d6ba1c9472ef1c631f095f3024f",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

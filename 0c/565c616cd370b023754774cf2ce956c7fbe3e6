@@ -1,0 +1,69 @@
+Containerfile
+  s_fb90eb4d00eea2::t_569f14271ffaf4 165-166
+tests/build-idmap.venom.yml
+  s_fb90eb4d00eea2::t_4d6ceda743d34c 167-177,179-198
+  s_fb90eb4d00eea2::t_360c3b11dea657 178
+docs/usage/environment-variables.md
+  s_fb90eb4d00eea2::t_a8874165c2f6dd 18
+  s_fb90eb4d00eea2::t_687896de2de5e9 86-88,95-97
+  s_fb90eb4d00eea2::t_a65be7a5c8be10 52-53,61,68
+docs/usage/troubleshooting.md
+  s_fb90eb4d00eea2::t_a8874165c2f6dd 11
+setup.sh
+  s_fb90eb4d00eea2::t_860d1cfe5d71f6 18
+  s_fb90eb4d00eea2::t_29010b3206f411 9,16-17,20-23
+  s_fb90eb4d00eea2::t_994b1548372992 19
+.taskfiles/scripts/check-env-docs.sh
+  s_fb90eb4d00eea2::t_f7fa0ef354e16f 5-7
+  s_fb90eb4d00eea2::t_d8679580028a0e 29
+docs/usage/agents.md
+  s_fb90eb4d00eea2::t_21d01f791595ec 122
+docs/usage/environment-variables.internal
+  s_fb90eb4d00eea2::t_687896de2de5e9 38
+tests/doctor.venom.yml
+  s_fb90eb4d00eea2::t_7862fe8922d513 298,390-432,442-443,445-452,455,487
+tests/checkpoint-snapshot.venom.yml
+  s_fb90eb4d00eea2::t_ed3d6ba3489646 1491-1543
+tests/lib/build-test-helpers.sh
+  s_fb90eb4d00eea2::t_bcdc36f81d7ba3 8,11
+libexec/checkpoint.sh
+  s_fb90eb4d00eea2::t_860d1cfe5d71f6 46
+  s_fb90eb4d00eea2::t_29010b3206f411 42-43,47,824
+  s_fb90eb4d00eea2::t_075b7fb4a1351d 33-34,44-45
+scripts/build.sh
+  s_fb90eb4d00eea2::t_860d1cfe5d71f6 22
+  s_fb90eb4d00eea2::t_29010b3206f411 20-21,23,415
+scripts/preflight.sh
+  s_fb90eb4d00eea2::t_29010b3206f411 72-73,118,136,539,543,566
+  s_fb90eb4d00eea2::t_f7fa0ef354e16f 21-22
+  s_fb90eb4d00eea2::t_687896de2de5e9 540
+tests/setup.venom.yml
+  s_fb90eb4d00eea2::t_21d01f791595ec 389,395
+  s_fb90eb4d00eea2::t_2e575749e7351d 354-365,373,378-388,390-394,396-447
+  s_fb90eb4d00eea2::t_9aac01fb7cf775 448
+scripts/lib/env-bool.sh
+  s_fb90eb4d00eea2::t_56b90b90778a1c 1-30
+docs/usage/installation.md
+  s_fb90eb4d00eea2::t_687896de2de5e9 85
+tests/gh-glab-build.venom.yml
+  s_fb90eb4d00eea2::t_bcdc36f81d7ba3 28,30,76,78,117,119
+  s_fb90eb4d00eea2::t_22d9a7f080f516 163,166,215,218,263,266
+docs/usage/context-compression.md
+  s_fb90eb4d00eea2::t_a65be7a5c8be10 20-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ffd136b4c861cdf46011e182ee868765fca3b737",
+  "prompts": {},
+  "sessions": {
+    "s_fb90eb4d00eea2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95327e9c-95cf-4395-b129-5b260b1c938d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
