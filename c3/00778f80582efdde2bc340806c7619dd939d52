@@ -1,0 +1,24 @@
+tests/setup.venom.yml
+  s_cde2e22df8b5d3::t_ba274e4e039b20 427
+  s_cde2e22df8b5d3::t_07416b4e9ca04a 428,503
+  s_cde2e22df8b5d3::t_2a5b5f37c8030e 708-780
+setup.sh
+  s_cde2e22df8b5d3::t_c69d0bb3787146 91
+  s_cde2e22df8b5d3::t_ea6cafe9aa9703 3-6,76-82,87-88,92,123,126,148,155-159,162-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c300778f80582efdde2bc340806c7619dd939d52",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
