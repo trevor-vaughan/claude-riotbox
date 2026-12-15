@@ -5,6 +5,43 @@ generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org); do not edit it by hand — run
 `task release:bump` instead.
 
+## [0.9.0] - 2026-12-15
+
+### 🚀 Features
+
+- *(egress)* Add permissive mode and `riotbox egress log`
+- *(egress)* Add permissive = deny mode
+- *(egress)* List stopped sessions with `egress list --all`
+- *(egress)* Connect-tunnel ProxyCommand for SSH through the proxy
+- *(egress)* IPv4 and CIDR entries in the egress policy
+- *(trace)* RIOTBOX_EXEC_TRACE records the agent's execve calls
+
+### 🐛 Bug Fixes
+
+- *(egress)* Silence SC2249 on the permissive case
+- *(context-mode)* Count replaced Read output as kept out
+
+### 🚜 Refactor
+
+- [**breaking**] Make boolean env switches strict and remove dead variables
+
+### 📚 Documentation
+
+- *(readme)* Bump Pi rpiv extension pins to 2.16.0
+- Split the README into a front door and docs/usage/
+- Add an environment-variable reference with a drift check
+
+### 🧪 Testing
+
+- *(egress)* Use a still-invalid host in the egress-cli refusal case
+- *(session)* Stub the engine on PATH for the session-prune case
+- Assert the docs/usage pointers the error messages now carry
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Bump ginkgo, x/term and indirect Go modules
+- *(deps)* Bump the pinned agent and container dependencies
+
 ## [0.8.1] - 2026-11-26
 
 ### 💼 Other
