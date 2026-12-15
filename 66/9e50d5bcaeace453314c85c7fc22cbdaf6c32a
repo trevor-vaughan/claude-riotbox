@@ -1,0 +1,16 @@
+CHANGELOG.md
+  h_4db53f42b9be42 8-44
+VERSION
+  h_4db53f42b9be42 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "669e50d5bcaeace453314c85c7fc22cbdaf6c32a",
+  "prompts": {},
+  "humans": {
+    "h_4db53f42b9be42": {
+      "author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
