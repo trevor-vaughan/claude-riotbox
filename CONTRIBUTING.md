@@ -5,13 +5,13 @@ tracker.
 
 ## Before you start
 
-Open an issue describing the bug or the change you want before writing a large
+[Open an issue](https://github.com/trevor-vaughan/claude-riotbox/issues/new) describing the bug or the change you want before writing a large
 patch, so the approach can be agreed first. Name your branch after the issue,
 for example `42-short-description`.
 
 ## Making a change
 
-The [Development section of the README](README.md#development) lists the
+The [development guide](docs/dev/development.md#development) lists the
 prerequisites and every task. The short version:
 
 ```sh

@@ -11,7 +11,7 @@ import (
 // forges nest, one level); a file's [group NAME] replaces the built-in of
 // that name. Every host is one its vendor documents (the Source lines); a
 // host no vendor page names was left out, not guessed. Contents may change
-// between releases (README "Egress proxy"), so a user who needs a fixed set
+// between releases (docs/usage/egress.md "Egress proxy"), so a user who needs a fixed set
 // defines their own group.
 var builtinGroups = map[string][]string{
 	// Source: https://docs.npmjs.com/cli/v11/using-npm/registry

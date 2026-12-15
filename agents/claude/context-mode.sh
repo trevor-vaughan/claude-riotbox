@@ -12,9 +12,8 @@
 # The constant below is asserted against upstream's hook bundle at image build
 # time, so an upstream rename fails the build rather than a user session.
 #
-# See docs/dev/decisions/context-mode-native-plugin.md for the plugin adoption
-# this file was cut down by, and docs/dev/decisions/context-mode-opencode.md for
-# the per-agent split that created it.
+# See docs/dev/context-mode.md for how the plugin wiring and the per-agent
+# split work today.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # The name the MCP server carries, and it is not cosmetic.

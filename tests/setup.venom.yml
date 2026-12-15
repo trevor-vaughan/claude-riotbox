@@ -351,7 +351,18 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "warning(s)"
 
-  - name: --no-build still works and says it is deprecated
+  - name: --no-build is gone and refused as an unknown option
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-build --build
+        assertions:
+          - result.code ShouldEqual 1
+          - 'result.systemerr ShouldContainSubstring "unknown option: --no-build"'
+
+  - name: RIOTBOX_SETUP_NO_IMAGE=1 skips the image build like --no-image
     steps:
       - type: exec
         script: |
@@ -359,11 +370,81 @@ testcases:
           trap 'rm -rf "${FAKE_HOME}"' EXIT
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
-          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-build --build 2>&1
+          RIOTBOX_SETUP_NO_IMAGE=1 HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --build 2>&1
         assertions:
           - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring "--no-build is deprecated; use --no-image"
           - result.systemout ShouldContainSubstring "Skipped (--no-image)"
+
+  - name: RIOTBOX_SETUP_YES=1 does the same as --yes
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          RIOTBOX_SETUP_YES=1 HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --no-image
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemerr ShouldContainSubstring "--yes needs --build or --binary"
+
+  - name: a setup or doctor switch that is not 0 or 1 is refused by name before setup starts
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          for var in RIOTBOX_SETUP_YES RIOTBOX_SETUP_NO_IMAGE RIOTBOX_DOCTOR_QUIET RIOTBOX_DOCTOR_JSON RIOTBOX_DOCTOR_FIRST_FAIL; do
+              for bad in true yes 2; do
+                  rc=0
+                  out="$(env "${var}=${bad}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-image --build 2>&1)" || rc=$?
+                  [ "${rc}" -eq 1 ] || { echo "FAIL ${var}=${bad}: exit ${rc}: ${out}"; exit 1; }
+                  case "${out}" in
+                      *"ERROR: ${var} must be 0 or 1"*) ;;
+                      *) echo "FAIL ${var}=${bad}: error does not name the variable: ${out}"; exit 1 ;;
+                  esac
+                  case "${out}" in
+                      *"1. Container runtime"*) echo "FAIL ${var}=${bad}: setup started anyway"; exit 1 ;;
+                  esac
+              done
+          done
+          echo "refused"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "refused"
+
+  - name: RIOTBOX_SETUP_YES=0 stays off and still asks how to get riotbox-core
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          source "{{.riotbox_dir}}/tests/lib/answer-prompts.sh"
+          RIOTBOX_SETUP_YES=0 HOME="${FAKE_HOME}" answer_prompts b "{{.riotbox_dir}}/setup.sh" --no-image
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "Get riotbox-core by [b]uilding it here"
+
+  - name: RIOTBOX_SETUP_NO_IMAGE=0 stays off and does not skip the image step
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          # A podman shim that only answers `inspect` (the image exists) keeps the
+          # image step from building anything; everything else reaches real podman.
+          mkdir -p "${FAKE_HOME}/shim"
+          real_podman="$(command -v podman)"
+          printf '#!/bin/sh\n[ "$1" = inspect ] && exit 0\nexec "%s" "$@"\n' "${real_podman}" >"${FAKE_HOME}/shim/podman"
+          chmod +x "${FAKE_HOME}/shim/podman"
+          PATH="${FAKE_HOME}/shim:${PATH}" RIOTBOX_SETUP_NO_IMAGE=0 HOME="${FAKE_HOME}" \
+            "{{.riotbox_dir}}/setup.sh" --build </dev/null 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "already exists"
+          - result.systemout ShouldNotContainSubstring "Skipped (--no-image)"
 
   - name: --yes without --build or --binary is a usage error
     steps:

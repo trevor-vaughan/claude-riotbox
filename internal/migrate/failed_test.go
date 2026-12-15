@@ -81,7 +81,7 @@ var _ = Describe("FailedState (migrate_failed_state)", func() {
 				"         RiotBox cannot merge the two copies. Exit every session of this project, then compare them:\n" +
 				"           diff -rq " + session + "/git-ai " + state + "/git-ai\n" +
 				"         Keep what you need, then delete one side (deleting " + session + "/git-ai keeps " + state + "/git-ai; delete or move aside " + state + "/git-ai to use " + session + "/git-ai instead) and run riotbox session-migrate again.\n" +
-				"         See README.md, \"Upgrading from a release that kept state in the session directory\", for how to read the diff.\n"))
+				"         See docs/usage/session-state.md, \"Upgrading from a release that kept state in the session directory\", for how to read the diff.\n"))
 		Expect(read(session + "/git-ai/config.json")).To(Equal("keep"))
 		Expect(read(state + "/git-ai/written-by-a-session")).To(Equal("session"))
 		Expect(read(state + "/.migrated")).To(Equal("git-ai\nfailed:git-ai\n"))

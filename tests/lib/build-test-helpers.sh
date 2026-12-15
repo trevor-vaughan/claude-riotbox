@@ -5,9 +5,10 @@ setup_build_test() {
 	local root="$1"
 	TEST_DIR="$(mktemp -d)"
 	trap 'rm -rf "${TEST_DIR}"' EXIT
-	mkdir -p "${TEST_DIR}/proj/scripts" "${TEST_DIR}/proj/container" \
+	mkdir -p "${TEST_DIR}/proj/scripts/lib" "${TEST_DIR}/proj/container" \
 		"${TEST_DIR}/proj/configs" "${TEST_DIR}/bin" "${TEST_DIR}/home"
 	cp "${root}/scripts/build.sh" "${TEST_DIR}/proj/scripts/build.sh"
+	cp "${root}/scripts/lib/env-bool.sh" "${TEST_DIR}/proj/scripts/lib/env-bool.sh"
 	cp "${root}/container/gitignore_global" "${TEST_DIR}/proj/container/gitignore_global"
 	printf '0.0.0-test\n' >"${TEST_DIR}/proj/VERSION"
 	: >"${TEST_DIR}/proj/Containerfile"

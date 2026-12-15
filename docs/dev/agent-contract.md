@@ -1,8 +1,10 @@
 # The agent contract
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Reference for every function an `agents/<name>/manifest.sh` may define. Eight are
-required; the rest are optional and probed with `declare -F` — absence is never an
-error, except that `egress_hosts` is needed to launch with `RIOTBOX_EGRESS=1`.
+required; the rest are optional and probed with `declare -F` — absence is harmless,
+except that `egress_hosts` is needed to launch with `RIOTBOX_EGRESS=1`.
 
 **Adding an agent for the first time?** Start at
 [adding-an-agent.md](adding-an-agent.md), which walks the three steps and shows a
@@ -112,17 +114,19 @@ This is the only function with non-trivial logic. It's called by
 - **What flags to inject** (claude: `--dangerously-skip-permissions`;
   opencode: `--auto`; pi: none — it has no approval prompts, and project
   trust comes from `settings.json`)
-- **Where to inject them** (claude: at the root; opencode: immediately
-  after the `run` subcommand, or at the root only when argv carries no
-  positional token at all — `--auto` is registered on `run` and on the
-  default `[project]` command, not globally, so injecting it ahead of a
-  subcommand stops that subcommand from being dispatched at all. The rule
-  keys on "is there a positional?" rather than on a list of subcommand
-  names, because a list that fell behind upstream would inject in front
-  of a subcommand it did not recognise. The cost is that a bare
-  positional gets nothing even when it is really the TUI's project path:
-  `opencode /workspace` runs ask-first. The position is per-CLI, which is
-  exactly why this is a hook and not a constant)
+- **Where to inject them**
+  - claude: at the root.
+  - opencode: immediately after the `run` subcommand, or at the root only
+    when argv carries no positional token at all. `--auto` is registered on
+    `run` and on the default `[project]` command, not globally, so injecting
+    it ahead of a subcommand stops that subcommand from being dispatched at all.
+    - The rule keys on "is there a positional?" rather than on a list of
+      subcommand names, because a list that fell behind upstream would inject
+      in front of a subcommand it did not recognise.
+    - The cost is that a bare positional gets nothing even when it is really
+      the TUI's project path: `opencode /workspace` runs ask-first.
+  - The position is per-CLI, which is exactly why this is a hook and not a
+    constant.
 - **When to set `CI=true`** (claude: when `-p`/`--prompt` is present;
   opencode: when `run` is present; pi: when `-p`/`--print` or the two-token
   `--mode json`/`--mode rpc` appears before `--`)
@@ -152,7 +156,7 @@ That is the case the symptom table in `adding-an-agent.md` troubleshoots.
 
 A flag the CLI no longer recognises is **loud but late**. opencode's
 parser is strict, so an unknown flag exits 1 with usage: an upstream
-rename does not degrade the session, it breaks it, at the moment the
+rename does not degrade the session, it breaks it, when the
 user tries to work. So the `Containerfile` asserts the flag at build
 time — it requires OpenCode 2 (>= 2.0.0, which carries `--auto`)
 *and* greps the installed binary's help for the flag at both sites the
@@ -161,8 +165,7 @@ moves the failure from the user's session to the image build, where it
 names what moved. Same reasoning as
 `agent_<name>_context_mode_build_assert` below.
 
-The floor and the gate are recorded in
-[decisions/opencode-v2.md](decisions/opencode-v2.md). The same gate covers the
+The same gate covers the
 wired plugins: `container/opencode/smoke.sh` loads
 Context Mode, git-ai and headroom into the real OpenCode 2 binary at build time
 and fails the image build if any of them does not load.
@@ -210,7 +213,7 @@ agent that reads no prompt file at start gets only the proxy's 403 text,
 which most clients do not show; say so in its manifest.
 
 The claude and opencode implementations also run a session-start strip of stale
-GitHub/GitLab MCP entries that earlier images wrote (`agents/<name>/forge-mcp.sh`,
+GitHub or GitLab MCP entries that earlier images wrote (`agents/<name>/forge-mcp.sh`,
 issue #19). A new agent needs none: no image ever wired forge MCP servers for it.
 
 If your agent has runtime setup, place its body in
@@ -262,18 +265,22 @@ So never write into a mounted directory in place. Create each mount source with
 executed, not sourced, so they source it from their own path, as
 `agents/opencode/sync-settings.sh` and `agents/pi/sync-settings.sh` do); it
 replaces a symlink or file with a real directory instead of following it.
+
 Then build the copy in a fresh `mktemp -d "<state_dir>/.sync.XXXXXX"` dir —
 the state dir's top level is never mounted, and it is on the same filesystem —
 and install each top-level entry with `rm -rf` of the old one followed by
 `mv -T`. Install entries inside the mount source, never the mount source
 itself: a bind mount holds the directory's inode, not its path, so replacing
 the directory leaves every running session of the project holding a deleted,
-empty one. The rename
-never follows anything at the destination. A staged file silently replaces a
+empty one.
+
+The rename never follows anything at the destination. A staged file silently replaces a
 file or link there; a staged directory silently replaces an empty directory and
 fails on anything else — a link, a file or a non-empty directory re-planted
 after the `rm -rf`. Treat that failure as `changed during sync`, say so on
-stderr and exit 1. A single file at the state dir's top level, as in
+stderr and exit 1.
+
+A single file at the state dir's top level, as in
 the aider example in [adding-an-agent.md](adding-an-agent.md), can be copied
 directly: the container cannot reach that level to plant a link there. An agent that keeps its own state beside its
 config, as Pi does, renames only an allowlist of entries; opencode renames
@@ -368,28 +375,30 @@ agent_<name>_headroom_argv() {
 The helper owns whatever routing the tool needs and MUST:
 
 - ensure the proxy with `headroom_proxy_ensure <agent-type> <plan-fn>`
-  from `agents/lib/headroom-proxy.sh`. `<plan-fn> <port>` sets
-  `HEADROOM_PROXY_ARGS` and exports the routing env the agent needs with a
-  proxy on that port. Under a start lock (`proxy.lock` in the container-local
-  `/tmp/riotbox-headroom-<uid>/`; `RIOTBOX_HEADROOM_RUN_DIR` overrides it,
-  for tests only)
-  the library scans up to 100 ports from `HEADROOM_PORT`. It reuses a port
-  only when `/livez` answers as a healthy headroom proxy AND
-  `proxy.<port>` there records the same launch config (the
-  arguments and the env that decides the upstream) for a process still
-  alive with the same start time. The proxy fixes its upstream when it
-  starts, so a proxy started for another provider must not be shared. The
-  records are container-local because `~/.headroom` is the state-dir mount,
-  shared by every concurrent container of the project, each with its own
-  network and PID namespace.
-  Otherwise it starts `headroom proxy --memory --no-learn` on the first free
-  port, logs to `~/.headroom/logs/proxy.log`, waits for `/livez` until a
-  deadline (`RIOTBOX_HEADROOM_PROXY_TIMEOUT` seconds), writes the record and
-  releases the lock. The port actually used is in `HEADROOM_PROXY_PORT`.
-  The wrapper has already exported `HEADROOM_MEMORY_DB_PATH=~/.headroom/memory.db`,
-  which keeps the proxy's memory out of the CWD; do not override it.
-  `--no-learn` is not optional: the traffic learner writes into the project
-  and cannot be pointed elsewhere (the library's header has the evidence),
+  from `agents/lib/headroom-proxy.sh`:
+  - `<plan-fn> <port>` sets `HEADROOM_PROXY_ARGS` and exports the routing env
+    the agent needs with a proxy on that port.
+  - Under a start lock (`proxy.lock` in the container-local
+    `/tmp/riotbox-headroom-<uid>/`; `RIOTBOX_HEADROOM_RUN_DIR` overrides it,
+    for tests only), the library scans up to 100 ports from `HEADROOM_PORT`.
+  - It reuses a port only when `/livez` answers as a healthy headroom proxy
+    AND `proxy.<port>` there records the same launch config (the arguments and
+    the env that decides the upstream) for a process still alive with the same
+    start time.
+  - The proxy fixes its upstream when it starts, so a proxy started for another
+    provider must not be shared.
+  - The records are container-local because `~/.headroom` is the state-dir
+    mount, shared by every concurrent container of the project, each with its
+    own network and PID namespace.
+  - Otherwise it starts `headroom proxy --memory --no-learn` on the first free
+    port, logs to `~/.headroom/logs/proxy.log`, waits for `/livez` until a
+    deadline (`RIOTBOX_HEADROOM_PROXY_TIMEOUT` seconds), writes the record and
+    releases the lock.
+  - The port actually used is in `HEADROOM_PROXY_PORT`.
+  - The wrapper has already exported `HEADROOM_MEMORY_DB_PATH=~/.headroom/memory.db`,
+    which keeps the proxy's memory out of the CWD; do not override it.
+  - `--no-learn` is not optional: the traffic learner writes into the project
+    and cannot be pointed elsewhere (the library's header has the evidence),
 - apply agent-specific routing only AFTER the proxy answers,
 - degrade to unwrapped on any failure — warn on stderr, leave config
   untouched, `exec <real-binary-name> "$@"`,
@@ -416,7 +425,7 @@ and the untouched-project run), `tests/headroom-claude.venom.yml` and
 
 ## Optional verbs: Context Mode
 
-Three optional verbs carry [Context Mode](../../README.md#context-mode-opt-in)
+Three optional verbs carry [Context Mode](../usage/context-compression.md#context-mode-opt-in)
 support for an agent. Two run per session; the third runs at image build
 time. Claude implements two of them, opencode and Pi all three:
 
@@ -452,7 +461,7 @@ unsupported.
 
 **Implementing `context_mode_wire` obliges the agent to implement
 `context_mode_build_assert` and `context_mode_strip` as well.** The
-orchestrator gives up before wiring an agent it does not count as supported,
+orchestrator gives up before wiring an agent it counts as unsupported,
 so a `wire` without `build_assert` never runs; and every give-up path —
 including the ones inside `wire` itself — calls the stripper, so a `wire`
 without `strip` leaves wiring behind that nothing removes, for the life of a
@@ -517,7 +526,9 @@ is not set unconditionally for want of a verb to ask. For Claude,
 only for a registered entry whose `installPath` is on disk and which
 `settings.json` has not explicitly disabled. A no warns on stderr and leaves the
 flag unset, so the exit report and the ledger record stay silent rather than
-claiming a run that never happened. That probe deliberately asks what the
+claiming a run that never happened.
+
+That probe deliberately asks what the
 *session* has rather than what RiotBox staged: a `context-mode` the user
 installed on the host is copied in and registered by the ordinary host-plugin
 path, and it counts. An agent adding support that arrives from outside riotbox
@@ -558,9 +569,11 @@ older image, so:
   positively identified as riotbox's own; leave anything else — a
   user-written hook that merely mentions `context-mode`, a user's own file
   at the shim path — exactly as found. For a hook command that means two
-  things. The shim path has to appear as a whole whitespace-delimited token
+  things:
+  - The shim path has to appear as a whole whitespace-delimited token
   once quote characters are stripped, so a user's `<shim>-wrapper` beside
-  ours is theirs and stays. And the verdict is per hook entry, not per
+  ours is theirs and stays.
+  - The verdict is per hook entry, not per
   stanza: Claude Code groups hooks under a shared matcher, so a hook the
   user added under the same matcher as ours survives, and the stanza around
   it goes only once pruning has emptied it.
@@ -587,6 +600,7 @@ and the Claude Code registration all point at. An agent whose artifact is
 staged separately owes a call against that artifact too: asserting one copy
 and calling another covered rests the guarantee on two pins naming the same
 release, which no build layer can see.
+
 Assert every upstream contract this agent's wiring silently depends on —
 a file the wiring re-exports, a symbol it names, a config key it reproduces
 — and on any mismatch print a diagnostic that names the *consequence* (not
@@ -610,7 +624,7 @@ with no support).
 
 ## Optional verbs: git-ai
 
-One optional verb carries [git-ai](../../README.md#ai-authorship-attribution-git-ai)
+One optional verb carries [git-ai](../usage/authorship.md#ai-authorship-attribution-git-ai)
 cleanup for an agent — there is no `wire` verb, and that absence is deliberate rather
 than a gap.
 
@@ -626,7 +640,9 @@ target. RiotBox does not hand-author any of those shapes, for the same reason
 have already drifted from what its binary installs once — the documented Claude
 matcher is `Write|Edit|MultiEdit`, the matcher v1.7.4 actually writes is `"*"` — so
 a hand-maintained stanza in this repo would be one more place that drift could go
-unnoticed. Letting upstream own the shape keeps RiotBox out of it. What upstream
+unnoticed. Letting upstream own the shape keeps RiotBox out of it.
+
+What upstream
 cannot do is clean up a session directory that outlives the image: a session wired
 by an on-run and reopened with `RIOTBOX_GIT_AI=0` would otherwise keep firing hooks
 at a binary whose config this session stopped maintaining. That gap is what
@@ -653,33 +669,36 @@ upstream writes for each one has a different shape:
 
 - **`agents/claude/git-ai.sh`** matches the binary as a **whole
   whitespace-delimited token** inside a hook's `command`, after stripping quote
-  characters — not a substring match. A `contains($bin)` test was tried first and
-  over-removed: the binary's path is a prefix of any sibling script a user might
-  keep beside it, so a hook naming `<bin>-wrapper` read as ours and was deleted.
-  Token comparison leaves that hook alone. The verdict is per hook **entry**, not
-  per stanza — Claude Code groups hooks under a shared matcher, so a hook the user
-  added under the same matcher as ours survives, and the stanza around it is
-  removed only once pruning has emptied it of every entry.
-- **`agents/opencode/git-ai.sh`** is content-gated, not path-gated. Upstream
-  regenerates `~/.config/opencode/plugins/git-ai.ts` on every session — the
-  binary's absolute path is baked into the file at install time, so path alone
-  cannot identify a stale copy left by an older image — so the strip instead
-  requires upstream's own banner, `git-ai plugin for OpenCode`, to appear as a
-  **block-comment line within the first 10 lines** of the file. A free-substring
-  match was tried first and deleted a user's own plugin whose comment read
-  `// replaces the git-ai plugin for OpenCode`: the phrase appears, but not as a
-  block-comment line at the position upstream's generator actually writes it. The
-  tighter gate leaves that file alone and only takes the file whose shape matches
-  what a real `git-ai install-hooks` run produces.
+  characters — not a substring match.
+  - A `contains($bin)` test was tried first and over-removed: the binary's path
+    is a prefix of any sibling script a user might keep beside it, so a hook
+    naming `<bin>-wrapper` read as ours and was deleted. Token comparison leaves
+    that hook alone.
+  - The verdict is per hook **entry**, not per stanza — Claude Code groups hooks
+    under a shared matcher, so a hook the user added under the same matcher as
+    ours survives, and the stanza around it is removed only once pruning has
+    emptied it of every entry.
+- **`agents/opencode/git-ai.sh`** is content-gated, not path-gated.
+  - Upstream regenerates `~/.config/opencode/plugins/git-ai.ts` on every session.
+    The binary's absolute path is baked into the file at install time, so path
+    alone cannot identify a stale copy left by an older image.
+  - So the strip instead requires upstream's own banner, `git-ai plugin for OpenCode`,
+    to appear as a **block-comment line within the first 10 lines** of the file.
+  - A free-substring match was tried first and deleted a user's own plugin whose
+    comment read `// replaces the git-ai plugin for OpenCode`: the phrase appears,
+    but not as a block-comment line at the position upstream's generator actually
+    writes it.
+  - The tighter gate leaves that file alone and only takes the file whose shape
+    matches what a real `git-ai install-hooks` run produces.
 - **`agents/pi/git-ai.sh`** is content-gated too, but upstream's Pi template
-  (v1.7.5 to v1.7.7) carries no banner. It removes `~/.pi/agent/extensions/git-ai.ts`
-  only when the file's first 12 lines hold **both** of two template lines
-  exactly as upstream writes them: the comment
-  `// Optional user-owned override file. Managed installer never writes it.` as
-  a whole line, and a line starting `const GIT_AI_BIN = '`. Anything lacking
-  either is left in place with a NOTE on stderr. Because `install-hooks` runs
-  after `host_sync`, it also replaces any host copy the sync brought in, whose
-  baked binary path is a host path.
+  (v1.7.5 to v1.7.7) carries no banner.
+  - It removes `~/.pi/agent/extensions/git-ai.ts` only when the file's first 12
+    lines hold **both** of two template lines exactly as upstream writes them:
+    the comment `// Optional user-owned override file. Managed installer never writes it.`
+    as a whole line, and a line starting `const GIT_AI_BIN = '`.
+  - Anything lacking either is left in place with a NOTE on stderr.
+  - Because `install-hooks` runs after `host_sync`, it also replaces any host copy
+    the sync brought in, whose baked binary path is a host path.
 
 ## Optional verbs: egress
 
@@ -707,7 +726,7 @@ blocks the agent's API is useless. `riotbox-core` validates every line and
 refuses the launch on a bad one. `tests/egress-manifests.venom.yml` requires
 every registered agent to declare a non-empty, well-formed list.
 
-List only what the agent cannot start or answer without (its API, its login
+List only what the agent needs to start or answer (its API, its login
 and token-refresh hosts, a catalogue it fetches at start), with a comment per
 host above the function. Optional provider routes (Vertex, Bedrock) belong in
 the user's `egress.conf`. The package registries are the built-in

@@ -1,11 +1,12 @@
 # How the egress proxy works
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Maintainer-facing reference for `RIOTBOX_EGRESS=1`: what a launch builds, why
 the agent cannot get around it, how the allowlist changes while a session
 runs, and the invariants a change must keep.
 
-- **Using the feature** → [README § Egress proxy](../../README.md#egress-proxy)
-- **Why it was built this way** → [decisions/egress-proxy.md](decisions/egress-proxy.md)
+- **Using the feature** → [README § Egress proxy](../usage/egress.md#egress-proxy)
 - **Its place in the threat model** → [THREAT_MODEL § Egress proxy](../../THREAT_MODEL.md#egress-proxy-opt-in-feature)
 
 ## Where the code is
@@ -66,17 +67,17 @@ minutes would cut a quiet model stream).
 
 ## The security argument, and what must not change
 
-1. **`--internal` is enforced by routing alone.** On rootless netavark a
-   process with `CAP_NET_ADMIN` on an internal network that has a gateway
-   address can add a default route via it and reach the internet. With DNS
-   disabled, podman 6.1 gives `<name>-int` no gateway address, but other
-   versions may, so the boundary is the agent's capability bounding set.
-   Neither the normal nor the nested-mode set holds `NET_ADMIN`;
-   `--cap-drop=NET_ADMIN,NET_RAW` makes that explicit. The E2E suite proves
-   `EPERM` as root and with the nested flags, with a `NET_ADMIN` positive
-   control that adds the route (and, where the network has a gateway,
-   reaches the internet through it). **Any new flag that grants
-   capabilities or networks to the agent in egress mode breaks this.**
+1. **`--internal` is enforced by routing alone.**
+   - On rootless netavark a process with `CAP_NET_ADMIN` on an internal network that has a gateway
+     address can add a default route via it and reach the internet.
+   - With DNS disabled, podman 6.1 gives `<name>-int` no gateway address, but other
+     versions may, so the boundary is the agent's capability bounding set.
+   - Neither the normal nor the nested-mode set holds `NET_ADMIN`;
+     `--cap-drop=NET_ADMIN,NET_RAW` makes that explicit.
+   - The E2E suite proves `EPERM` as root and with the nested flags, with a `NET_ADMIN` positive
+     control that adds the route (and, where the network has a gateway,
+     reaches the internet through it).
+   - **Any new flag that grants capabilities or networks to the agent in egress mode breaks this.**
 2. **The gate refuses what could undo (1) or hand the agent the host engine.**
    `egress_gate` runs before any side effect and refuses docker,
    `RIOTBOX_SOCKET=1` (the agent could start an unrestricted container),
@@ -98,17 +99,16 @@ minutes would cut a quiet model stream).
      uncheckable (`mount_unreadable_why` in `scripts/lib/bind-mounts.sh`,
      which `config_protect_mounts` shares; see
      [host-config.md](host-config.md)).
-   - A host source is refused when, resolved with `realpath -m`, it is a Unix
-     socket, or is a directory (or a path that does not exist yet, which
-     podman would create as one) that is, lies under, or is an ancestor of a
-     protected runtime dir: always `/run/user/<uid>`, plus `$XDG_RUNTIME_DIR`
-     when it is absolute (a relative value is ignored, as the XDG spec
-     requires). A resolved regular file is allowed anywhere, so a credential
-     file a secret manager keeps under `$XDG_RUNTIME_DIR` still mounts: a
-     file cannot carry a socket. The same rule keeps the injected keys'
-     secrets dir (under the runtime dir, see
-     [Credential injection](#credential-injection)) out of the agent,
-     whether named directly or through an ancestor such as `$HOME`.
+   - A host source is refused when, resolved with `realpath -m`, it is:
+     - a Unix socket; or
+     - a directory (or a path that does not exist yet, which podman would create as one) that is,
+       lies under, or is an ancestor of a protected runtime dir: always `/run/user/<uid>`, plus
+       `$XDG_RUNTIME_DIR` when it is absolute (a relative value is ignored, as the XDG spec requires).
+   - A resolved regular file is allowed anywhere, so a credential file a secret manager keeps under
+     `$XDG_RUNTIME_DIR` still mounts: a file cannot carry a socket.
+   - The same rule keeps the injected keys' secrets dir (under the runtime dir, see
+     [Credential injection](#credential-injection)) out of the agent, whether named directly or
+     through an ancestor such as `$HOME`.
    - `egress_gate_mounts` (run from `launch.sh` once `MOUNTS`,
      `PROJECT_VOLUME_FLAGS` and `CREDFILE_FLAGS` exist, before `egress_start`)
      applies the same `-v` check to the mounts RiotBox builds from
@@ -220,48 +220,43 @@ minutes would cut a quiet model stream).
    - **Permissive** (`routeConfig`'s `permissive`) swaps each internet
      refusal (the `allowed`, `plain`, `allowed-plain`, `ports-*` and
      intercept vhosts' refusals and the catch-all `*`) for a route of the
-     same match that forwards, named `would-deny`: a CONNECT through
-     `connectRoute("egress")`, anything else through `plainRoute()`. Only
-     `rds.json` changes, so toggling is a live RDS reload that keeps open
-     tunnels. `hostlinkVHosts` keeps its `403`s, and in permissive mode it
-     is emitted even when no entry names or covers
-     `host.containers.internal`: otherwise the `*` host would forward the
-     name, bare or with any port, to the DFP cluster, that is to the host's
-     network address. Any other name, and any IP literal that no IP deny
-     covers (canonical or zero-padded spelling), is forwarded, so a
-     permissive session reaches what a session without `RIOTBOX_EGRESS`
-     does (the LAN, the host's non-loopback addresses). `localReply` is
-     unchanged. `Check` takes no mode and counts the same in both: with no
-     entry for the name, permissive adds only the bare name and
-     `host.containers.internal:*`, which are not single-port domains.
+     same match that forwards, named `would-deny`:
+     - a CONNECT through `connectRoute("egress")`, anything else through `plainRoute()`;
+     - only `rds.json` changes, so toggling is a live RDS reload that keeps open tunnels.
+   - `hostlinkVHosts` keeps its `403`s, and in permissive mode it is emitted even when no entry
+     names or covers `host.containers.internal`: otherwise the `*` host would forward the name,
+     bare or with any port, to the DFP cluster, that is to the host's network address.
+   - Any other name, and any IP literal that no IP deny covers (canonical or zero-padded
+     spelling), is forwarded, so a permissive session reaches what a session without
+     `RIOTBOX_EGRESS` does (the LAN, the host's non-loopback addresses).
+   - `localReply` is unchanged.
+   - `Check` takes no mode and counts the same in both: with no entry for the name, permissive
+     adds only the bare name and `host.containers.internal:*`, which are not single-port domains.
    - **`permissive = deny`** (`Permissiveness{On: true, Denied: r.Denied}`;
      the zero value enforces, `Denied` is ignored without `On`) renders as
-     permissive does, plus, in front of every `would-deny` route (each
-     refusal site of `routeConfig`), one `403` route named `deny` per
-     denied entry of the site's kind (`denyRoutes`): CONNECT for a tunnel
-     entry, anything else for an `http://` one, matching the
-     `:authority` by regex. A request reaches a refusal site only when no
-     allow route of its virtual host matched, so a deny never overrides an
-     allow: the precedence is allow, then explicit deny, then
-     `would-deny`. Denies are deliberately **not** domains: Envoy ranks
-     `*.x:443` above `api.x:*`, so a denied `*.x` as a domain would take
-     requests from an allowed `api.x:*`. Host-loopback entries get no deny
-     route (its own vhosts always enforce it), and `lds.json` is
-     unchanged, so switching to or from deny mode is an RDS reload.
+     permissive does, plus:
+     - in front of every `would-deny` route (each refusal site of `routeConfig`), one `403` route
+       named `deny` per denied entry of the site's kind (`denyRoutes`): CONNECT for a tunnel
+       entry, anything else for an `http://` one, matching the `:authority` by regex;
+     - a request reaches a refusal site only when no allow route of its virtual host matched, so a
+       deny never overrides an allow: the precedence is allow, then explicit deny, then `would-deny`;
+     - denies are deliberately **not** domains: Envoy ranks `*.x:443` above `api.x:*`, so a denied
+       `*.x` as a domain would take requests from an allowed `api.x:*`;
+     - host-loopback entries get no deny route (its own vhosts always enforce it), and `lds.json`
+       is unchanged, so switching to or from deny mode is an RDS reload.
    - The deny regexes are looser than the allow side's, on purpose:
      `(?i)^HOST\.?:0*PORTS$`, with a wildcard's labels `[^.:/]+` rather
-     than `[a-z0-9-]+`. They catch a trailing dot, leading-zero ports and
-     odd label characters, spellings an upstream resolver may still
-     reach but no allow route accepts; being after every allow, the
-     looseness can only refuse what would have been `would-deny`. One port
-     is `:P`, every port `:` + `portRE`, and a plain entry whose ports
-     include 80 also matches the bare host. A range is split into chunks
-     of at most `denyRangeChunk` (200) ports, one route per chunk,
-     `:0*(?:P1|P2|…)`, because RE2's program size limit refuses a
-     1024-port alternation (verified on Envoy 1.40.1, 2026-12-12: one
-     route of 64512-65535 under a wildcard is refused at validate time,
-     while its 200-port chunks, the longest regexes a deny route gets,
-     validate; the envoy validate spec renders exactly those chunks).
+     than `[a-z0-9-]+`.
+     - They catch a trailing dot, leading-zero ports and odd label characters, spellings an
+       upstream resolver may still reach but no allow route accepts.
+     - Being after every allow, the looseness can only refuse what would have been `would-deny`.
+     - One port is `:P`, every port `:` + `portRE`, and a plain entry whose ports include 80 also
+       matches the bare host.
+     - A range is split into chunks of at most `denyRangeChunk` (200) ports, one route per chunk,
+       `:0*(?:P1|P2|…)`, because RE2's program size limit refuses a 1024-port alternation (verified
+       on Envoy 1.40.1, 2026-12-12: one route of 64512-65535 under a wildcard is refused at validate
+       time, while its 200-port chunks, the longest regexes a deny route gets, validate; the envoy
+       validate spec renders exactly those chunks).
    - `Check` also caps the deny routes at `envoyconfig.MaxDenyRoutes`
      (4096): each denied entry's routes are repeated at every refusal site
      of its kind, so the count is routes per entry times sites, and the
@@ -278,29 +273,27 @@ minutes would cut a quiet model stream).
    loopback address (DNS rebinding, a wildcard over someone else's DNS);
    Envoy would connect to it, so the agent reaches anything Envoy's rootless
    network namespace can route to: the host LAN, pasta's mapping of the host
-   itself, link-local metadata addresses. Not prevented; keep wildcards
+   itself, link-local metadata addresses. Unmitigated; keep wildcards
    narrow.
-8. **The agent has no resolver.** Some aardvark-dns and CNI versions forward
-   an internal network's queries for outside names upstream, which would be
-   a channel past the proxy (data encoded in the names queried). So
-   `<name>-int` is created with `--disable-dns`, the agent runs with
-   `--dns none`, and it finds Envoy through the `--add-host` entry in its
-   `/etc/hosts`; the proxy URL keeps the name. Only Envoy resolves names, on
-   `<name>-ext`. The E2E suite proves the agent has no `resolv.conf`, cannot
-   resolve an outside name, and gets no answer from the host's nameservers,
-   `<name>-ext`'s resolver, Envoy or the internal network's gateway (when it
-   has one), with a positive control on `<name>-ext`.
-   **Do not give the internal network DNS or the agent a `--dns` server.**
-9. **A session's own egress.conf is not writable by the agent.** A session's
-   own egress.conf (`RIOTBOX_EGRESS_CONF`) must not be writable by the agent:
-   `egress_guard_conf` refuses the launch when a read-write agent mount
-   reaches it (the same mount walk as `egress_mask_data`,
-   `agent_bind_mounts`), and refuses any reaching mount in nested mode, so
-   the agent cannot add allows that the user's next reload would apply. An
-   overlay `upperdir` or `workdir` that holds the file is refused too, in
-   every mode, as podman writes there. A
-   read-only bind of the file alone was rejected: the agent could rename a
-   directory above it and recreate the file at the host path.
+8. **The agent has no resolver.**
+   - Some aardvark-dns and CNI versions forward an internal network's queries for outside names
+     upstream, which would be a channel past the proxy (data encoded in the names queried).
+   - So `<name>-int` is created with `--disable-dns`, the agent runs with `--dns none`, and it finds
+     Envoy through the `--add-host` entry in its `/etc/hosts`; the proxy URL keeps the name.
+   - Only Envoy resolves names, on `<name>-ext`.
+   - The E2E suite proves the agent has no `resolv.conf`, cannot resolve an outside name, and gets
+     no answer from the host's nameservers, `<name>-ext`'s resolver, Envoy or the internal network's
+     gateway (when it has one), with a positive control on `<name>-ext`.
+   - **Do not give the internal network DNS or the agent a `--dns` server.**
+9. **A session's own egress.conf is not writable by the agent.**
+   - A session's own egress.conf (`RIOTBOX_EGRESS_CONF`) must not be writable by the agent:
+     `egress_guard_conf` refuses the launch when a read-write agent mount reaches it (the same mount
+     walk as `egress_mask_data`, `agent_bind_mounts`), and refuses any reaching mount in nested
+     mode, so the agent cannot add allows that the user's next reload would apply.
+   - An overlay `upperdir` or `workdir` that holds the file is refused too, in every mode, as podman
+     writes there.
+   - A read-only bind of the file alone was rejected: the agent could rename a directory above it
+     and recreate the file at the host path.
 
 ## Per-session state
 
@@ -333,13 +326,16 @@ mode 0700 (`state.Dir.Create` refuses a link in place of the session,
 prefix included) live in `<runtime>/riotbox-egress/<name>/secrets/`, mode
 0700 (as are `riotbox-egress/` and `<name>/`; a link in place of either is
 refused or replaced, never written through), files 0600, mounted read-only
-into Envoy alone at `/etc/riotbox-egress-secrets`. `state.RuntimeBase`
+into Envoy alone at `/etc/riotbox-egress-secrets`.
+
+`state.RuntimeBase`
 picks `<runtime>`: `$XDG_RUNTIME_DIR` when absolute, else
 `/run/user/<uid>`, the first that is a directory owned by the uid, mode
 0700, on tmpfs (`statfs` type `TMPFS_MAGIC`). So the keys are kept on tmpfs
-and never written to persistent disk, unless the system swaps them out (use encrypted swap), and the mount gate's runtime-dir rule keeps it from the agent. With
+and are written to persistent disk only if the system swaps them out (use encrypted swap). The mount gate's runtime-dir rule keeps the secrets from the agent. With
 keys to inject and neither qualifying, `egress-up` exits 1 before creating
 anything, saying why each was refused; with none, it needs no runtime dir.
+
 `state.Dir.WithRuntime` gives a `Dir` its base; `egress-up` resolves it
 afresh, and `egress-down` and `egress-sweep` clean under every candidate
 that qualifies (`state.RuntimeBases`), so a launch that saw another
@@ -414,15 +410,15 @@ setting too (`Dir.OSGroups`).
   /32. `HostCovers`/`Covers` are false across kinds; two IP entries cover
   each other by prefix containment and ports. `merge` sorts names first,
   then IP entries by address, prefix length and port.
-- **`Parse` dispatch**, after the port is split off: a `:`, `[` or `]` left
-  in the host is the IPv6 error; a host shaped like `d+.d+.d+.d+` (optionally
-  `/n`) goes to `parseIPEntry`; anything else goes to `checkHost`, whose IP
-  literal error (`1.2.3`, `0x7f.1`) is reworded to name the canonical form.
-  `parseIPEntry` refuses `http://`, leading zeros, anything `netip` does not
-  read as IPv4, a prefix length outside 1-32 (so `/0`), and masks host bits
-  (`10.1.0.5/24` becomes `10.1.0.0/24`) before the guard sees the range. Its
-  own error texts, not `netip`'s, reach the user. `Parse` also refuses any `@`
-  (userinfo) up front.
+- **`Parse` dispatch**, after the port is split off:
+  - a `:`, `[` or `]` left in the host is the IPv6 error;
+  - a host shaped like `d+.d+.d+.d+` (optionally `/n`) goes to `parseIPEntry`;
+  - anything else goes to `checkHost`, whose IP literal error (`1.2.3`, `0x7f.1`) is reworded to
+    name the canonical form;
+  - `parseIPEntry` refuses `http://`, leading zeros, anything `netip` does not read as IPv4, a
+    prefix length outside 1-32 (so `/0`), and masks host bits (`10.1.0.5/24` becomes `10.1.0.0/24`)
+    before the guard sees the range; its own error texts, not `netip`'s, reach the user;
+  - `Parse` also refuses any `@` (userinfo) up front.
 - **Wide-range warning.** `warnWideIP` (`cmd/riotbox-core/egress.go`) prints a
   `WARNING:` on stderr after a live `egress allow` of an IP entry spanning
   more than a /16 or every port. It is advisory only: nothing is refused, and
@@ -437,14 +433,14 @@ setting too (`Dir.OSGroups`).
   plugin lists, so an install tree or a plugin cannot widen the user's
   network exposure. `[inject]` hosts go through `checkHost`, so a name only.
 - **Rendering.** IP entries are not vhost domains and do not count toward
-  `MaxDomains`. Each becomes one CONNECT route in the catch-all `*` vhost,
-  after the wildcard routes and before the refusals, matching `:authority`
-  with `ipAllowRE`: the prefix split into per-octet ranges (`ipRE`), a
-  colon, and the ports as a numeric-range regex (`numRangeRE`, never an
-  alternation of ports, which exceeds RE2's program size). Only the
-  canonical text matches; every other spelling falls to the `403`.
-  `Check` refuses more than `MaxIPEntries` (256) IP entries; the e2e
-  validate spec renders the worst case against the pinned Envoy.
+  `MaxDomains`.
+  - Each becomes one CONNECT route in the catch-all `*` vhost, after the wildcard routes and before
+    the refusals, matching `:authority` with `ipAllowRE`: the prefix split into per-octet ranges
+    (`ipRE`), a colon, and the ports as a numeric-range regex (`numRangeRE`, never an alternation of
+    ports, which exceeds RE2's program size).
+  - Only the canonical text matches; every other spelling falls to the `403`.
+  - `Check` refuses more than `MaxIPEntries` (256) IP entries; the e2e validate spec renders the
+    worst case against the pinned Envoy.
 - **Deny side.** `denyRoutes` uses `ipRE(prefix, true)`: `0*` before each
   octet, an optional trailing dot and `:0*` before the port. Hex, short and
   integer spellings are not matched (residual, see THREAT_MODEL.md). IP
@@ -458,17 +454,17 @@ setting too (`Dir.OSGroups`).
 
 `state.Dir.Policy` gathers the inputs and `policy.Resolve` combines them:
 
-1. **Group table** (`policy.Groups`): the built-ins (`groups.go`, each with
-   the vendor documentation its hosts come from), then `os.conf`'s OS
-   groups, replaced by the system file's `[group]`s, replaced by the user
-   file's; `agent.conf` as `@agent`, which no file may define. `@registries`
-   and `@forges` are expanded against the final table, so a user's
-   `[group pypi]` changes it too. `@os` is the union of the OS groups'
-   members in that final table (a user's `[group centos]` shows in it); it
-   is empty without OS plugins, which allows nothing and is not an error,
-   and a file's `[group os]` replaces it. It is opt-in, outside
-   `@registries`. Only built-ins nest, one level, and none nests `@os`; user
-   groups list hosts.
+1. **Group table** (`policy.Groups`):
+   - the built-ins (`groups.go`, each with the vendor documentation its hosts come from), then
+     `os.conf`'s OS groups, replaced by the system file's `[group]`s, replaced by the user file's;
+   - `agent.conf` as `@agent`, which no file may define;
+   - `@registries` and `@forges` are expanded against the final table, so a user's `[group pypi]`
+     changes it too;
+   - `@os` is the union of the OS groups' members in that final table (a user's `[group centos]`
+     shows in it); it is empty without OS plugins, which allows nothing and is not an error, and a
+     file's `[group os]` replaces it;
+   - it is opt-in, outside `@registries`;
+   - only built-ins nest, one level, and none nests `@os`; user groups list hosts.
 2. **Strict**: `session.conf`'s setting, else the user file's, else the
    system file's, else off (`StrictFrom` records which). `allow_plain` layers
    the same way, but only the user and system files may set it; the overlay
@@ -486,8 +482,7 @@ setting too (`Dir.OSGroups`).
    latest `allow` or `deny` wins, including re-allowing what a conf file
    removed. An overlay `@g` stays a reference, re-resolved at every reload.
    File order matters because one overlay can both add and remove a host
-   (`allow @pypi`, then `deny pypi.org`); see
-   [decisions/egress-proxy.md](decisions/egress-proxy.md#amendments-while-the-branch-was-open).
+   (`allow @pypi`, then `deny pypi.org`).
 5. **Plain HTTP**: with `allow_plain` on (the user file's setting, else the
    system file's, else off; never the overlay's), `http://host` on port 80
    for every tunnel entry left, unless a file or the overlay removes that
@@ -501,9 +496,12 @@ and a plain `-http://` one alike) that is not on the final allowlist,
 exact match, each once, sorted. A removed wildcard that a narrower allow
 still covers stays denied (the allow wins anyway, see the rendering). A
 plain removal that a later overlay allow lifted (step 5) is not denied.
+
 An overlay `deny host` denies only the tunnel `host:443`, although step 5
 also drops its derived `http://host`: that plain entry was never
-removed, so in deny mode it is `would-deny`. It is computed whatever the
+removed, so in deny mode it is `would-deny`.
+
+It is computed whatever the
 setting; `Resolved.PermissiveDeny` (true only in deny mode, when
 `Permissive` is true too, so every "is it permissive" check holds)
 decides whether the renderer uses it.
@@ -513,10 +511,14 @@ file's with the same variable. Each surviving row adds `host:443` to the
 additions, strict or not (strict is "only what the files list", and the
 row is in a file). A removal in either file of exactly that entry fails at
 the row's line (wildcards and other ports do not count: `merge` matches
-exact entries), so a key is never silently left uninjected. `Resolve`
+exact entries), so a key is never silently left uninjected.
+
+`Resolve`
 reports the surviving rows as `Resolved.Inject`; `egressEdit` uses it to
 refuse `deny --save-to` of a row's host (alone or through a group), since
-the saved removal would fail every later `Resolve`. The overlay is
+the saved removal would fail every later `Resolve`.
+
+The overlay is
 applied after and may deny it live (`403`, not an error), but may not hold
 `[inject]`: `session.conf` is writable by the host user, so by an agent
 with `riotbox ~`, and a row decides where a real key goes.
@@ -594,7 +596,9 @@ host's network address. `hostlinkVHosts` (`envoyconfig.go`) puts one exact
 vhost, and the prefix domain `host.containers.internal:*` and the bare name
 in `hostlink-rest`, which routes to the relay only when `:*` is allowed
 and answers 403 otherwise. Wildcard entries never cover the name (the
-domain folding skips it). Envoy ranks a `*.suffix:p` domain above a prefix
+domain folding skips it).
+
+Envoy ranks a `*.suffix:p` domain above a prefix
 domain, so for each rendered wildcard domain that matches the name, the
 exact `host.containers.internal:p` is added too, to `hostlink` when `p` is
 allowed and to a 403-only vhost otherwise; a spec pins this. Plain HTTP and
@@ -625,13 +629,18 @@ entry for the name itself (a wildcard does not count) and
 `podman info` reports the rootless network command as pasta. The reason is
 cost: the sidecar's conmon and pasta use about 2 of the user's shared
 `fs.inotify.max_user_instances` (default 128) per session, and Envoy aborts
-when they run out. The order is copy `riotbox-core` into `share/` (every session, relay or not) → networks
+when they run out.
+
+The order is copy `riotbox-core` into `share/` (every session, relay or not) → networks
 → sidecar → wait for the relay to answer on `relay.sock` (a stale one is
 removed first) → Envoy, so the relay serves the socket when Envoy starts. Without pasta, `Up` warns that the
 CONNECTs will fail with 503 and starts the session without the sidecar or
-the agent's `RIOTBOX_EGRESS_HOSTLINK` marker (the share mount stays). A live allow of the name in a session without a
+the agent's `RIOTBOX_EGRESS_HOSTLINK` marker (the share mount stays).
+
+A live allow of the name in a session without a
 relay answering on its socket (`HasRelay` dials it, so a crashed relay's
 socket does not count) prints `warnNoRelay`'s warning: restart the session.
+
 `Down` removes the sidecar with the agent and Envoy, then the socket and
 the `riotbox-core` copy; the sweep tears sessions down through `Down` and
 also removes orphaned `<name>-hostlink` containers (`sweepHostlinks`).
@@ -698,7 +707,9 @@ before writing. A begin marker with no end marker after it is the user's
 text: it is kept, with a warning. A trailing CR is ignored when matching
 markers. The new content goes to a temp file beside the target (mode copied)
 and is renamed over it, so a link at the path is replaced, not written
-through. A link, FIFO or other non-regular file at the path is not read
+through.
+
+A link, FIFO or other non-regular file at the path is not read
 either (its target could leak into the prompt, a FIFO would block the
 start): nothing riotbox does puts one there, so it is replaced by the
 section alone, with a warning. `egress_prompt_apply` refuses a `RIOTBOX_EGRESS_SESSION` that is
@@ -727,6 +738,7 @@ No NUL means hosts only. `egress-up` reads at most 1 MiB;
 `NAME=VALUE` with a shell variable name, or a repeated name, naming the
 record by number (a repeated one by its name), never by its value, before
 anything is created.
+
 `inject.Decide` picks the keys to inject (`inject.Providers`; the base-URL
 rule is in its comment) and `Plan.Notice` names the rest in one line on
 stderr. `inject.Providers` is the built-in table only. `egress-up` passes
@@ -736,25 +748,33 @@ row with the same variable in its place. A replacing row never keeps
 `HeadroomLoopback`: only `agents/claude/headroom-exec.sh` rewrites a base URL
 to loopback, for `ANTHROPIC_BASE_URL` and `api.anthropic.com`. Two rows for
 one host are refused (also by `Resolve`, so every `riotbox egress` command
-reports it): the proxy carries one credential per host. Credentials are
+reports it): the proxy carries one credential per host.
+
+Credentials are
 fixed at `egress-up`; a reload changes only the allowlist. The test that
 keeps `inject.Providers` in line with the agents' `env_vars` covers the
 built-in table only. `egress-up` unsets the injected names in its own
-environment, so the engine commands `Up` runs never inherit a key. `pod.Up` →
+environment, so the engine commands `Up` runs never inherit a key.
+
+`pod.Up` →
 `state.Dir.WriteInjection` makes the CA and leaves (`inject.NewCerts`),
 writes the secrets dir (on the runtime tmpfs; `egress-up` has already
 failed when there is none), `ca.crt` and `injected` before any engine
 call, and
 the config is rendered from `injected`. The agent's flags gain the CA
 mount, `NODE_EXTRA_CA_CERTS` and `RIOTBOX_EGRESS_CA` naming it, and
-`-e NAME=riotbox-egress-placeholder` per key. `egress_start` then exports,
+`-e NAME=riotbox-egress-placeholder` per key.
+
+`egress_start` then exports,
 for every `-e NAME=VALUE` flag whose name it sent, `VALUE` over `NAME`:
 the run command's later `-e NAME` from `PASSTHROUGH_FLAGS` is read from
 that environment, so egress's value wins. That covers the placeholders
 and also a user-forwarded `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` (and
 lowercase forms), always, and `NODE_EXTRA_CA_CERTS` when keys are injected
 (without them egress-up returns no such flag, so the user's value passes
-unchanged). With keys injected, `egress_trust_apply` also overwrites
+unchanged).
+
+With keys injected, `egress_trust_apply` also overwrites
 `SSL_CERT_FILE`, `CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE`. **Known limit:**
 a corporate or TLS-inspection CA forwarded through any of those four is
 then not trusted. Envoy verifies upstream TLS only for the intercepted
@@ -771,6 +791,7 @@ grouped short flags included), any `--env-file`, or any `--secret` with
 `type=env` (its target defaults to the secret's name, so any could set a
 key). Each would replace the placeholder with a value of the user's
 choosing. A bare `-e NAME` is allowed: it reads the exported placeholder.
+
 A `--pid` other than `private` (`host`, `container:…`, `ns:…`, either
 spelling) is refused too: `launch.sh` is a host process that keeps the real keys in its
 environment for the whole session, and an agent in a shared PID namespace,
@@ -797,7 +818,9 @@ SNI the host, verified against the image's
 `/etc/ssl/certs/ca-certificates.crt`, SAN must be the host). The route
 pins `host_rewrite_literal` to the host, so a `Host:` header naming
 another domain inside the tunnel still reaches the provider (no domain
-fronting with the key). The bootstrap gains
+fronting with the key).
+
+The bootstrap gains
 `envoy.bootstrap.internal_listener`. `rds.json` routes a CONNECT to
 `host:443` into `intercept-<host>`, from a virtual host of its own, only
 while the allowlist allows it (exactly or by wildcard); otherwise the host
@@ -834,8 +857,7 @@ HTTP/1.1 both work inside; a mismatched SNI gets no chain; an upstream
 verification failure is a 503. Claude Code 2.1.304, opencode 1.19.3 and
 Pi 1.3.0 accept the placeholder and trust the CA through
 `NODE_EXTRA_CA_CERTS`; curl, Node, Bun and Python reject a leaf for a host
-outside the CA's list. `ANTHROPIC_AUTH_TOKEN` is not a row: see
-[decisions/egress-proxy.md](decisions/egress-proxy.md#credential-injection-b-2026-10-26).
+outside the CA's list. `ANTHROPIC_AUTH_TOKEN` is not a row.
 
 ## Lifecycle
 
@@ -844,23 +866,25 @@ outside the CA's list. `ANTHROPIC_AUTH_TOKEN` is not a row: see
   state root from the agent wherever its mounts reach it (invariant 3). A
   mount of a file in it stops the launch before the proxy starts.
 - **Start** (`egress_start`), after every launch check that can abort, so an
-  abort leaves nothing to clean up. It requires `riotbox-core` and the agent
-  registry, and fails the launch when the agent is unknown or has no
-  `egress_hosts` verb. It runs `egress-sweep` (a failure is a warning) with
-  every forwarded variable unset (`env -u`) but `XDG_RUNTIME_DIR` and
-  `HOME`, which it needs, since it runs before the placeholders replace the
-  keys, sets
-  the EXIT trap, then `egress-up` (with `--permissive on|off|deny` for
-  `RIOTBOX_EGRESS_PERMISSIVE=1|0|deny`; `egress_gate` refuses any other
-  non-empty value before any side effect): create the state dir, save `agent.conf`
-  and `projects.json` (from `PROJECT_DIRS`, one `--project` each), write the
-  injection (see [Credential injection](#credential-injection); a failure
-  stops the launch before any engine call), write the config, empty the logs, pull the image if absent, create the
-  networks and Envoy, wait for readiness, and print the agent's
-  flags. A failed step removes what was created. Once it succeeds,
-  `egress_start` prints the session's name on stderr, the name
-  `riotbox egress --session` takes. A permissive session's warning prints
-  beside it. `launch.sh` then runs `egress_gate_env`.
+  abort leaves nothing to clean up.
+  - It requires `riotbox-core` and the agent registry, and fails the launch when the agent is
+    unknown or has no `egress_hosts` verb.
+  - It runs `egress-sweep` (a failure is a warning) with every forwarded variable unset (`env -u`)
+    but `XDG_RUNTIME_DIR` and `HOME`, which it needs, since it runs before the placeholders replace
+    the keys.
+  - It sets the EXIT trap, then runs `egress-up` (with `--permissive on|off|deny` for
+    `RIOTBOX_EGRESS_PERMISSIVE=1|0|deny`; `egress_gate` refuses any other non-empty value before any
+    side effect).
+  - `egress-up` creates the state dir, saves `agent.conf` and `projects.json` (from `PROJECT_DIRS`,
+    one `--project` each), writes the injection (see [Credential injection](#credential-injection);
+    a failure stops the launch before any engine call), writes the config, empties the logs, pulls
+    the image if absent, creates the networks and Envoy, waits for readiness, and prints the agent's
+    flags.
+  - A failed step removes what was created.
+  - Once it succeeds, `egress_start` prints the session's name on stderr, the name
+    `riotbox egress --session` takes.
+  - A permissive session's warning prints beside it.
+  - `launch.sh` then runs `egress_gate_env`.
 - **Readiness**: `egress-up` polls `envoy.log` for
   `all dependencies initialized. starting workers` (logged once CDS, LDS and
   the listener's RDS are loaded), checking each time that the container still
@@ -869,37 +893,34 @@ outside the CA's list. `ANTHROPIC_AUTH_TOKEN` is not a row: see
   was unreadable in the dev container.
 - **Stop**: the EXIT trap (INT exits through it with 130, TERM with 143)
   ignores INT, TERM and HUP and runs `egress-down`, then exits with the
-  launch's status. INT and HUP stay ignored in `egress-down`, so a second
-  Ctrl-C cannot cut teardown short. Go does not keep an inherited ignored
-  TERM, so a TERM still stops `egress-down` and leaves the proxy for the next
-  launch's sweep. `egress-down` stops Envoy with SIGTERM (so it flushes the
-  access log), force-removes the agent's container (if it still runs) and
-  Envoy's, then each network if it exists
-  (`network rm --ignore` is missing from older podman), then the secrets
-  dir, and reports denials: `egress: N denied request(s), see <log>` for
-  the `deny` verdicts (a record with no verdict counts when it is a 403; an
-  upstream's 403 on a forwarded request does not), and `egress: N request(s)
-  would have been denied; see riotbox egress log --session NAME` for the
-  `would-deny` lines.
-  It carries on past a failed step and is safe to repeat.
+  launch's status.
+  - INT and HUP stay ignored in `egress-down`, so a second Ctrl-C cannot cut teardown short.
+  - Go does not keep an inherited ignored TERM, so a TERM still stops `egress-down` and leaves the
+    proxy for the next launch's sweep.
+  - `egress-down` stops Envoy with SIGTERM (so it flushes the access log), force-removes the agent's
+    container (if it still runs) and Envoy's, then each network if it exists
+    (`network rm --ignore` is missing from older podman), then the secrets dir.
+  - It reports denials: `egress: N denied request(s), see <log>` for the `deny` verdicts (a record
+    with no verdict counts when it is a 403; an upstream's 403 on a forwarded request does not),
+    and `egress: N request(s) would have been denied; see riotbox egress log --session NAME` for the
+    `would-deny` lines.
+  - It carries on past a failed step and is safe to repeat.
 - **Sweep** (`egress-sweep`, each egress launch): finds sessions by their
   networks and tears down those whose owner PID is dead *in the sweeper's own PID
-  namespace*. A session is judged over all its objects and spared if any has
-  a live owner, an owner in another namespace, or a missing or malformed
-  owner label. It is also spared while a container named exactly `<name>`
-  (its agent) runs, or when the engine cannot list the running containers:
-  a launch killed with SIGKILL leaves its agent running. So a
-  live session is never torn down. An object whose name
-  does not match its `riotbox.egress` label is ignored with a warning. State
-  dirs of sessions not running whose `envoy.log` (else the dir) is more than
-  7 days old are deleted, with their runtime secrets. The secrets of a
-  state dir no live session uses, on the runtime tmpfs and any legacy
-  `secrets/` in the state dir, are deleted once that dir has been idle for
-  an hour (`secretsGrace`, longer than any launch's gap between writing
-  secrets and creating its first engine object, image pull included), so a
-  session whose engine objects are gone does not keep keys for 7 days. A
-  runtime `<name>/` whose state dir is gone, not live, and an hour old is
-  deleted too.
+  namespace*.
+  - A session is judged over all its objects and spared if any has a live owner, an owner in
+    another namespace, or a missing or malformed owner label.
+  - It is also spared while a container named exactly `<name>` (its agent) runs, or when the engine
+    cannot list the running containers: a launch killed with SIGKILL leaves its agent running. So a
+    live session is never torn down.
+  - An object whose name does not match its `riotbox.egress` label is ignored with a warning.
+  - State dirs of sessions not running whose `envoy.log` (else the dir) is more than 7 days old are
+    deleted, with their runtime secrets.
+  - The secrets of a state dir no live session uses, on the runtime tmpfs and any legacy `secrets/`
+    in the state dir, are deleted once that dir has been idle for an hour (`secretsGrace`, longer
+    than any launch's gap between writing secrets and creating its first engine object, image pull
+    included), so a session whose engine objects are gone does not keep keys for 7 days.
+  - A runtime `<name>/` whose state dir is gone, not live, and an hour old is deleted too.
 
 A project holding the egress state root (for example `riotbox ~`) would
 mount the session's `config/` writable into the agent; `egress_mask_data`

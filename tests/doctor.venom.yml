@@ -295,7 +295,7 @@ testcases:
           trap 'rm -rf "${FAKE_HOME}"' EXIT
           preflight_check_podman() { _preflight_report podman ok "podman stub"; return 0; }
           preflight_check_image()  { _preflight_report image fail "image stub" 17 "Run riotbox build"; return 17; }
-          out="$(RIOTBOX_DOCTOR_JSON=1 RIOTBOX_DOCTOR_ALL=1 \
+          out="$(RIOTBOX_DOCTOR_JSON=1 \
               ANTHROPIC_API_KEY=sk-test \
               HOME="${FAKE_HOME}" \
               preflight_run 2>&1 || true)"
@@ -387,7 +387,49 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "OK"
 
-  - name: Legacy RIOTBOX_DOCTOR_ALL=1 still runs every check (back-compat)
+  - name: A doctor switch that is not 0 or 1 is refused by name, before any check runs
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          for var in RIOTBOX_DOCTOR_QUIET RIOTBOX_DOCTOR_JSON RIOTBOX_DOCTOR_FIRST_FAIL; do
+              for bad in true yes 2 "1 "; do
+                  rc=0
+                  out="$(env "${var}=${bad}" HOME="${FAKE_HOME}" bash -c \
+                      'source "$1/scripts/preflight.sh"; preflight_check_podman() { echo ran-a-check; }; preflight_run' _ "{{.riotbox_dir}}" 2>&1)" || rc=$?
+                  [ "${rc}" -eq 1 ] || { echo "BAD: ${var}='${bad}' returned ${rc}, want 1: ${out}" >&2; exit 1; }
+                  case "${out}" in
+                      *"ERROR: ${var} must be 0 or 1"*) ;;
+                      *) echo "BAD: ${var}='${bad}' error does not name the variable: ${out}" >&2; exit 1 ;;
+                  esac
+                  case "${out}" in
+                      *ran-a-check*) echo "BAD: ${var}='${bad}' still ran a check" >&2; exit 1 ;;
+                  esac
+              done
+          done
+          echo "OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "OK"
+
+  - name: Every invalid doctor switch is named in one run
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/scripts/preflight.sh"
+          rc=0
+          out="$(RIOTBOX_DOCTOR_QUIET=on RIOTBOX_DOCTOR_JSON=yes preflight_run 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "BAD: rc=${rc}" >&2; exit 1; }
+          case "${out}" in
+              *"RIOTBOX_DOCTOR_QUIET must be 0 or 1"*"RIOTBOX_DOCTOR_JSON must be 0 or 1"*) echo "OK" ;;
+              *) echo "BAD: ${out}" >&2; exit 1 ;;
+          esac
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "OK"
+
+  - name: Doctor switches set to 0 stay off
     steps:
       - type: exec
         script: |
@@ -397,11 +439,20 @@ testcases:
           preflight_check_podman() { _preflight_report podman ok "podman stub"; return 0; }
           preflight_check_image()  { _preflight_report image fail "image stub" 17 "Run riotbox build"; return 17; }
           unset ANTHROPIC_API_KEY
-          out="$(RIOTBOX_DOCTOR_ALL=1 HOME="${FAKE_HOME}" preflight_run 2>&1 || echo "EXIT=$?")"
+          out="$(RIOTBOX_DOCTOR_QUIET=0 RIOTBOX_DOCTOR_JSON=0 RIOTBOX_DOCTOR_FIRST_FAIL=0 \
+              HOME="${FAKE_HOME}" preflight_run 2>&1 || echo "EXIT=$?")"
           echo "${out}"
+          # QUIET=0: ok lines print. JSON=0: plain text, not JSON. FIRST_FAIL=0: the creds check after the image failure still runs.
+          case "${out}" in
+              *"[ok]"*"podman stub"*) ;;
+              *) echo "BAD: QUIET=0 hid the ok line" >&2; exit 1 ;;
+          esac
+          case "${out}" in
+              *'"check":'*) echo "BAD: JSON=0 emitted JSON" >&2; exit 1 ;;
+          esac
           case "${out}" in
               *"image stub"*"claude credentials readable"*"EXIT=17"*) echo "OK" ;;
-              *) echo "BAD: legacy ALL=1 should still run every check" >&2; exit 1 ;;
+              *) echo "BAD: FIRST_FAIL=0 stopped early" >&2; exit 1 ;;
           esac
         assertions:
           - result.code ShouldEqual 0
@@ -433,8 +484,7 @@ testcases:
   # daemon), so the podman check fails first and the script's overall
   # exit code is always 12 in this environment. The default mode now runs
   # every check, so per-check label/hint assertions work without setting
-  # any env knob. RIOTBOX_DOCTOR_ALL is accepted as a no-op alias for
-  # back-compat (see the legacy-alias test above).
+  # any env knob.
   # The exit-code/return contract is covered by the sourced preflight_run
   # tests above, which stub podman to ok.
 

@@ -162,8 +162,8 @@ ARG RUST_TOOLCHAINS=""
 # RVM ships (compiled from source, ~4 min of CPU time) and most users don't
 # need it baked in. build.sh sets RUBY_VERSIONS from the host's RVM and
 # leaves it empty when no RVM is installed, so "no Ruby on host" → "no
-# Ruby in container" automatically. Set RUBY_VERSIONS="3.2.9" explicitly
-# (e.g. `RIOTBOX_RUBY=3.2.9 task build`) to install without RVM on host.
+# Ruby in container" automatically. To install Ruby without RVM on the host,
+# build by hand with `--build-arg RUBY_VERSIONS=3.2.9`.
 ARG RUBY_VERSIONS=""
 ARG RUBY_DEFAULT=""
 ARG HOST_UID=1000

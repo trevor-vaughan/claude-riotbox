@@ -73,7 +73,7 @@
 
 # Directory names that hold derived caches rather than project content.
 #   .codegraph — CodeGraph's per-project index. Rebuilt by `codegraph init`,
-#                self-gitignored by CodeGraph itself. See README "CodeGraph
+#                self-gitignored by CodeGraph itself. See docs/usage/context-compression.md "CodeGraph
 #                code intelligence".
 #   .headroom  headroom memory. Since the agent wrapper sets
 #              HEADROOM_MEMORY_DB_PATH it lives in the state dir, but older

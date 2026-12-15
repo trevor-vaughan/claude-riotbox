@@ -44,9 +44,14 @@ tasks:
         {{.ROOT_DIR}}/Containerfile \
         {{.ROOT_DIR}}/tests/Containerfile.test
 
+  env-docs:
+    desc: Fail when docs/usage/environment-variables.md and the code disagree on RIOTBOX_* names
+    cmd: bash "{{.ROOT_DIR}}/.taskfiles/scripts/check-env-docs.sh" "{{.ROOT_DIR}}"
+
   run:
-    desc: Run all linters (shellcheck, hadolint, golangci-lint)
+    desc: Run all linters (shellcheck, hadolint, golangci-lint, env-docs)
     cmds:
       - task: shellcheck
       - task: hadolint
+      - task: env-docs
       - task: :go:lint

@@ -18,7 +18,7 @@ testcases:
           - result.systemout ShouldContainSubstring "/etc/subgid"
           - result.systemout ShouldContainSubstring "podman system migrate"
           - result.systemout ShouldContainSubstring "sudo usermod --add-subuids 10000000-15999999 --add-subgids 10000000-15999999 -- tvaughan"
-          - result.systemout ShouldContainSubstring "README.md#required-build-uidgid-mappings"
+          - result.systemout ShouldContainSubstring "docs/usage/troubleshooting.md#required-build-uidgid-mappings"
           - result.systemout ShouldContainSubstring "BUILD_NOT_CALLED"
           - result.systemout ShouldContainSubstring "CONFIGS_PRESERVED"
 
@@ -164,3 +164,35 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "BUILD_CALLED"
+
+  - name: RIOTBOX_NONINTERACTIVE_BUILD that is not 0 or 1 is refused by name before anything runs
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/build-test-helpers.sh"
+          setup_build_test "{{.root}}"
+          export RIOTBOX_NONINTERACTIVE_BUILD=true
+          run_build_test
+        assertions:
+          - result.code ShouldEqual 1
+          - 'result.systemout ShouldContainSubstring "ERROR: RIOTBOX_NONINTERACTIVE_BUILD must be 0 or 1 (got true)"'
+          - result.systemout ShouldContainSubstring "BUILD_NOT_CALLED"
+
+  - name: RIOTBOX_NONINTERACTIVE_BUILD=0 stays off and the proceed prompt still appears
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/build-test-helpers.sh"
+          setup_build_test "{{.root}}"
+          export TEST_UID=0 TEST_GID=0 PROBE_FAILURE=1
+          export RIOTBOX_NONINTERACTIVE_BUILD=0
+          # script gives build.sh a terminal; the prompt is only shown on one.
+          out="$(printf 'n\n' | script -qe -c "bash '${TEST_DIR}/proj/scripts/build.sh'" /dev/null 2>&1)" || true
+          echo "${out}"
+          [ ! -f "${TEST_DIR}/build-called" ] || { echo "BAD: built despite answering n"; exit 1; }
+          echo "prompt_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "Proceed with build?"
+          - result.systemout ShouldContainSubstring "Aborted by user"
+          - result.systemout ShouldContainSubstring "prompt_ok=true"

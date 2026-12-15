@@ -18,7 +18,8 @@
 #     compose checks via preflight_run or call individual preflight_check_*
 #     helpers.
 #
-# Environment knobs:
+# Environment knobs (the three doctor switches take 1 = on, 0 or unset =
+# off; any other value is refused by preflight_run):
 #   RIOTBOX_DOCTOR_QUIET=1        Print only failures (still prints the
 #                                 failure's fix hint).
 #   RIOTBOX_DOCTOR_JSON=1         Emit one JSON line per check via log_emit.
@@ -29,9 +30,6 @@
 #                                 fixing one prerequisite see the rest in
 #                                 the same report. The exit code is always
 #                                 the FIRST failure encountered (0 on pass).
-#   RIOTBOX_DOCTOR_ALL=1          Deprecated alias for the default "run all"
-#                                 behavior. Accepted for backward
-#                                 compatibility; has no effect.
 #   IMAGE_NAME                    RiotBox image tag to look for (default
 #                                 `riotbox`, matches scripts/build.sh).
 #                                 Read at call time inside
@@ -71,6 +69,8 @@ PREFLIGHT_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${PREFLIGHT_SCRIPT_DIR}/lib/log.sh"
 # shellcheck source=scripts/lib/riotbox-core.sh
 source "${PREFLIGHT_SCRIPT_DIR}/lib/riotbox-core.sh"
+# shellcheck source=scripts/lib/env-bool.sh
+source "${PREFLIGHT_SCRIPT_DIR}/lib/env-bool.sh"
 # The registry declares the per-agent verbs; preflight_check_context_mode probes
 # for one of them. Manifests are pure function declarations, so sourcing this is
 # inert for every other check.
@@ -115,7 +115,7 @@ fi
 _preflight_report() {
 	local check="$1" result="$2" label="$3" code="${4:-0}" hint="${5:-}"
 
-	if [[ -n "${RIOTBOX_DOCTOR_JSON:-}" ]]; then
+	if [[ "${RIOTBOX_DOCTOR_JSON:-}" = 1 ]]; then
 		local extras='{}'
 		if [[ "${result}" = "fail" ]]; then
 			extras="$(jq -cn --arg hint "${hint}" --argjson code "${code}" \
@@ -133,7 +133,7 @@ _preflight_report() {
 	fi
 
 	if [[ "${result}" = "ok" ]]; then
-		if [[ -z "${RIOTBOX_DOCTOR_QUIET:-}" ]]; then
+		if [[ "${RIOTBOX_DOCTOR_QUIET:-}" != 1 ]]; then
 			printf '%s[ok]%s %s\n' "${PREFLIGHT_GREEN}" "${PREFLIGHT_RESET}" "${label}"
 		fi
 	else
@@ -536,11 +536,11 @@ preflight_check_git_ai() {
 # check so a user fixing one prerequisite still sees the rest in the same
 # report. The return code is the FIRST failure encountered (or 0 if all
 # pass). With RIOTBOX_DOCTOR_FIRST_FAIL=1 the function returns at the
-# first failure — useful for scripts that want to short-circuit. The
-# legacy RIOTBOX_DOCTOR_ALL knob is accepted as a no-op for backward
-# compatibility (was needed when the default was "stop on first fail").
+# first failure — useful for scripts that want to short-circuit. A
+# doctor switch that is not 0 or 1 is refused before any check runs (return 1).
 preflight_run() {
 	local first_rc=0 rc
+	env_bool_check RIOTBOX_DOCTOR_QUIET RIOTBOX_DOCTOR_JSON RIOTBOX_DOCTOR_FIRST_FAIL || return 1
 	local checks=(
 		preflight_check_podman
 		preflight_check_fuse_overlayfs
@@ -563,7 +563,7 @@ preflight_run() {
 			if [[ "${first_rc}" -eq 0 ]]; then
 				first_rc="${rc}"
 			fi
-			if [[ -n "${RIOTBOX_DOCTOR_FIRST_FAIL:-}" ]]; then
+			if [[ "${RIOTBOX_DOCTOR_FIRST_FAIL:-}" = 1 ]]; then
 				return "${first_rc}"
 			fi
 		fi

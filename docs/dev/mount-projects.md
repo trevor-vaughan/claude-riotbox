@@ -1,5 +1,7 @@
 # Invariants of `scripts/mount-projects.sh`
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Eight things this script must keep doing. Each was a bug once, and each is cheap to
 reintroduce by a refactor that looks like a simplification. Read this before
 changing the file.
@@ -55,51 +57,62 @@ the Context Mode ledger are not session-created and stay where they are.
 - A new state subdirectory that replaces something an older release kept in the
   session dir gets a pair appended to `entries` in `internal/migrate/migrate.go`
   (the bash's `SESSION_STATE_MIGRATIONS`), in the same commit as the code that
-  reads it. `migrate_session_state`, an adapter for `riotbox-core
-  migrate-state` (`SessionState`), runs each pair once per session and records its
-  legacy name in `<state dir>/.migrated`; a recorded pair never runs again
-  automatically, so a new pair's legacy path is imported only at each session's
-  first launch or overlay command after the upgrade. The marker is appended one
-  line per record: `<name>` when the pair ran, then also `failed:<name>` when it
-  left data stranded (the move failed, or both copies exist). A pair is failed
-  while its last line is `failed:<name>`; a later `<name>` makes it done. The plain line comes first so a reader that knows
-  only plain names still never retries it. Each call prints a one-line notice
-  per already-failed pair whose legacy path is a non-empty real dir, and appends
-  `<name>` for one whose legacy path is gone, empty or not a real dir. Only
-  `migrate_failed_state` (`riotbox session-migrate`, `libexec/migrate-session.sh`,
-  run by `riotbox-core migrate-failed`, `FailedState`) retries failed pairs,
-  under the same lock, and may move over an empty real new dir, which the
-  stranding launch went on to create,
-  and only after `engine.RefuseIfRunning` finds no created, running or
-  paused RiotBox container mounting the session or state dir
-  (`Scan` in `internal/engine`, shared with overlay-accept/reject and the
-  session-key move; fails closed). That check narrows the race with a
-  launch but does not close it: a launch drops `.migrate.lock` after its
-  migration pass, well before its container exists. Notices and hints name the projects from the host-only
-  `<state dir>/projects` record (`records.Recorded` in Go, `recorded_projects`
-  in bash), quoted as `quote_words` does; `member_set_hint` prints
-  the whole-set command for one member of a multi-project set, for the overlay
-  commands and session-migrate alike. The pass holds an exclusive flock on `<state dir>/.migrate.lock`
-  (separate from the host_sync `.sync.lock`, so the two never nest), because
-  concurrent launches and overlay commands would otherwise overwrite each
-  other's records. `setup_projects` runs the migration before any `-v` flag is
-  built and skips it under `RIOTBOX_DRY_RUN=1`.
-- `.migrated` also holds one record that is not a migration:
-  `project-headroom-notice`. A single-project launch with `RIOTBOX_HEADROOM=1`
-  writes it, under the same lock, once `notice_project_headroom` (`riotbox-core headroom-notice`) has looked
-  for headroom memory an older release left in `<project>/.headroom`. The
-  record is written whether or not a notice printed, so the check runs once
-  per session. A launch with headroom off writes nothing, so the first
-  headroom launch still checks. The migration passes skip the record, since
-  they read only the names in `entries`. The notice is
-  advisory: if the check or the record fails, the launch warns and goes on.
+  reads it.
+  - `migrate_session_state`, an adapter for `riotbox-core migrate-state`
+    (`SessionState`), runs each pair once per session and records its legacy
+    name in `<state dir>/.migrated`. A recorded pair never runs again
+    automatically, so a new pair's legacy path is imported only at each
+    session's first launch or overlay command after the upgrade.
+  - The marker is appended one line per record: `<name>` when the pair ran,
+    then also `failed:<name>` when it left data stranded (the move failed, or
+    both copies exist). A pair is failed while its last line is
+    `failed:<name>`; a later `<name>` makes it done. The plain line comes first
+    so a reader that knows only plain names still never retries it.
+  - Each call prints a one-line notice per already-failed pair whose legacy path
+    is a non-empty real dir, and appends `<name>` for one whose legacy path is
+    gone, empty or not a real dir.
+  - Only `migrate_failed_state` (`riotbox session-migrate`,
+    `libexec/migrate-session.sh`, run by `riotbox-core migrate-failed`,
+    `FailedState`) retries failed pairs, under the same lock. It may move over
+    an empty real new dir, which the stranding launch went on to create, and
+    only after `engine.RefuseIfRunning` finds no created, running or paused
+    RiotBox container mounting the session or state dir (`Scan` in
+    `internal/engine`, shared with overlay-accept or overlay-reject and the
+    session-key move; fails closed).
+  - That check narrows the race with a launch but does not close it: a launch
+    drops `.migrate.lock` after its migration pass, well before its container
+    exists.
+  - Notices and hints name the projects from the host-only
+    `<state dir>/projects` record (`records.Recorded` in Go,
+    `recorded_projects` in bash), quoted as `quote_words` does. `member_set_hint`
+    prints the whole-set command for one member of a multi-project set, for the
+    overlay commands and session-migrate alike.
+  - The pass holds an exclusive flock on `<state dir>/.migrate.lock` (separate
+    from the host_sync `.sync.lock`, so the two never nest), because concurrent
+    launches and overlay commands would otherwise overwrite each other's
+    records.
+  - `setup_projects` runs the migration before any `-v` flag is built and skips
+    it under `RIOTBOX_DRY_RUN=1`.
+- `.migrated` also holds one record that is not a migration: `project-headroom-notice`.
+  - A single-project launch with `RIOTBOX_HEADROOM=1` writes it, under the same
+    lock, once `notice_project_headroom` (`riotbox-core headroom-notice`) has
+    looked for headroom memory an older release left in
+    `<project>/.headroom`.
+  - The record is written whether or not a notice printed, so the check runs
+    once per session.
+  - A launch with headroom off writes nothing, so the first headroom launch
+    still checks.
+  - The migration passes skip the record, since they read only the names in
+    `entries`.
+  - The notice is advisory: if the check or the record fails, the launch warns
+    and goes on.
 - `resolve_projects` refuses a project that resolves to `/` (compared with
   `-ef`): its key would be empty and its session dir the data dir itself. A
   project that is an ancestor of the data dir (`$HOME`) is not refused; it
   mounts `riotbox/` and `riotbox-state/` read-write at `/workspace`. That is a
   documented limitation
   ([THREAT_MODEL § Session state directory](../../THREAT_MODEL.md#session-state-directory)),
-  not something this layout prevents.
+  which this layout leaves open.
 - `.projects` is the one file `setup_projects` writes into the session dir.
   Write it only by staging in `riotbox/.projects.XXXXXX` and `mv -T`, after
   removing a link or non-regular entry there, never with a redirect: a
@@ -173,7 +186,9 @@ project and `<first_seg>-<n_more>more` for a set
 (`compute_multi_project_identity`, which a set's container name also uses), and
 is trimmed so the key fits NAME_MAX (255 bytes). The prefix is for people only:
 never decode a key back into paths, and never re-derive one in a test (call
-`session_key`). The keys before this mapped `/` to `-` and nothing more, so
+`session_key`).
+
+The keys before this mapped `/` to `-` and nothing more, so
 `/t/a-b/app` and `/t-a/b/app` shared a session; a set's 8-hex hash was taken
 over those mangled paths and collided the same way.
 
@@ -202,7 +217,9 @@ anything touches the session dirs in `setup_projects` (not under
 `RIOTBOX_DRY_RUN`), in `libexec/launch.sh` before the overlay snapshot check, in
 both overlay resolvers, and in `session-migrate`, and in `session-remove` and
 `session-reset` by path. A new command that resolves a set to its session must
-call it too. It moves the old pair only when the old record, or for a
+call it too.
+
+It moves the old pair only when the old record, or for a
 record-less session the old `.projects`, names the launched set; it writes no
 record (only a launch may let `overlay-accept` act); it moves the dir holding
 the evidence last so an interrupted move can finish; and it refuses while a
@@ -234,6 +251,6 @@ suffix instead."
 ## Triple-format `ovl` token
 
 `--format=triple` emits one of three mode tokens: `rw`, `ro`, or
-`ovl`. `ovl` corresponds to a `:O` suffix and is currently emitted
+`ovl`. `ovl` corresponds to a `:O` suffix and is emitted
 only for unowned paths. Internal tools that switch on the mode
 token should add an `ovl)` branch alongside `rw)` and `ro)`.

@@ -15,8 +15,7 @@
 # container — by a symlink, even a relative one — and the next launch's
 # host-side code would then follow it and podman would mount the link's target
 # read-write. The container cannot reach the state dir itself, only the subdirs
-# it mounts, so it cannot replace a mount source. See
-# docs/dev/decisions/session-state-dir.md.
+# it mounts, so it cannot replace a mount source.
 #
 # The same holds for files RiotBox reads back from the session dir:
 # session_projects never reads .projects through a link, and terminal_clean

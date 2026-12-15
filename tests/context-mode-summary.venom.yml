@@ -6,8 +6,7 @@ vars:
 # The report is the only evidence a Context Mode session leaves. Before it
 # existed, a run where the model took every routing suggestion and a run where
 # it ignored all of them looked identical from outside, which is why the
-# head-to-head measurement docs/dev/decisions/context-mode-adoption.md demands could
-# not be made.
+# head-to-head measurement of Context Mode's value could not be made.
 #
 # A wired session therefore always reports, including when it saved nothing:
 # silence on a zero was itself indistinguishable from a session where the

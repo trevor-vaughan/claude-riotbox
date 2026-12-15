@@ -1,9 +1,11 @@
 # How host config protection works
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Maintainer-facing reference for `scripts/lib/host-config.sh`: why the host
 config is guarded and what each function guarantees.
 
-- **Using it** → [README § Config file security](../../README.md#config-file-security)
+- **Using it** → [README § Config file security](../usage/mounts.md#config-file-security)
 - **Its place in the threat model** → [THREAT_MODEL § Host config](../../THREAT_MODEL.md#host-config-sourced-as-bash)
 
 ## The problem
@@ -18,7 +20,7 @@ execution on the host at the next launch. Two gaps, two functions.
 Called by the five sourcers: `libexec/launch.sh`, `libexec/hub.sh`,
 `scripts/preflight.sh`, `scripts/mount-projects.sh` and
 `scripts/detect-mounts.sh`. `tests/host-config.venom.yml` checks that each calls
-it and sources no config path except through a loop over
+it and sources a config path only through a loop over
 `RIOTBOX_CONFIG_FILES`.
 
 - It sets `RIOTBOX_CONFIG_FILES` to the resolved paths and the **caller**
@@ -36,7 +38,7 @@ it and sources no config path except through a loop over
   other name is writable by whoever owns its directory, and no check on
   this path sees that directory.
 - Check-then-source is one race window. Every path checked is owned by the
-  user or root and not group/other-writable, so only they could win it.
+  user or root and neither group- nor other-writable, so only they could win it.
 - Ancestors above those directories are not checked (a writable `/home`
   could rename a directory in it). Accepted, and listed in the threat model.
 

@@ -17,7 +17,7 @@ import (
 
 // CertValidity is how long a session's CA and leaves are valid. The CA's
 // key is discarded at launch, so nothing can renew them: a session that
-// runs longer loses TLS to its credential hosts until restarted (README
+// runs longer loses TLS to its credential hosts until restarted (docs/usage/egress.md
 // "Egress proxy").
 const CertValidity = 30 * 24 * time.Hour
 

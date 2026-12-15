@@ -1,12 +1,11 @@
 # How Context Mode works in RiotBox
 
+Back to the [docs index](../README.md) · [project README](../../README.md).
+
 Maintainer-facing. This describes the integration **as it stands today** — what
 gets wired, by whom, what it costs, and where it is still unproven.
 
-- **Using the feature** → [README § Context Mode](../../README.md#context-mode-opt-in)
-- **Why we adopted it, and on what terms** → [decisions/context-mode-adoption.md](decisions/context-mode-adoption.md)
-- **Why RiotBox stopped writing Claude's wiring** → [decisions/context-mode-native-plugin.md](decisions/context-mode-native-plugin.md)
-- **Why we moved from 1.x to 2.x, and what that cost** → [decisions/context-mode-2x-migration.md](decisions/context-mode-2x-migration.md)
+- **Using the feature** → [README § Context Mode](../usage/context-compression.md#context-mode-opt-in)
 - **Adding support for a new agent** → [agent-contract.md § Context Mode verbs](agent-contract.md#optional-verbs-context-mode)
 
 Context Mode is opt-in behind `RIOTBOX_CONTEXT_MODE=1`, mutually exclusive with
@@ -73,33 +72,21 @@ The hook set at 2.x is `PreToolUse`, `PostToolUse`, `SessionStart` and
 
 Three consequences worth knowing before debugging a session:
 
-- **The tree is registered, not copied.** It is 6.6 MB at 2.2.12 and `~/.claude`
-  is a per-session-key bind mount of a host directory, so a copy would pay that
-  disk once per project set. The registry entry names the image path and the
+- **The tree is registered, not copied.** `~/.claude`
+  is a per-session-key bind mount of a host directory, so a copy would pay the
+  tree's disk space once per project set. The registry entry names the image path and the
   tree is read in place, which also means a rebuild at a new version moves it —
   `context_mode_plugin_register` rebuilds the entry from what is staged now
   rather than trusting what a session recorded.
-- **A host-installed `context-mode` is deliberately excluded from the host-plugin
-  copy.** `plugin_setup` merges `~/.host-plugins` over the registry with host
-  entries winning, so without the exclusion a host tree — one that never went
-  through the interpreter rewrite — would displace the staged one. The registration is re-asserted after the merge for the same
-  reason. The exclusion is narrow and it is **silent at run time**: it fires only
-  where both registry files already name the staged tree — that is, where step 3
-  really did register it, read back out of what it wrote rather than re-decided —
-  and it prints nothing when it does. The session's own output therefore never
-  distinguishes "your host copy was passed over" from "you had none" — README
-  § Plugins states the carve-out ahead of time, but a session that took it says
-  so nowhere. The opencode side of the same decision does warn on stderr; this
-  one has no equivalent, and adding one would mean a line on every enabled
-  Claude session that has a host copy.
-- **`RIOTBOX_CONTEXT_MODE` governs RiotBox's own staged registration, not a
-  `context-mode` the user installed on the host.** With the toggle off,
-  `context_mode_plugin_unregister` removes what RiotBox registered and
-  deliberately spares a host entry, the host-plugin copy takes that tree as it
-  takes any other, and the `enabledPlugins` sync switches it on. That is by
-  design — a host install is the user's own plugin choice — and it is why
-  `context_mode_plugin_installed` asks the registry rather than asking whether
-  RiotBox staged anything. The headroom mutual exclusion is not a second gate on
+- **A host-installed `context-mode` is deliberately excluded from the host-plugin copy.**
+  - `plugin_setup` merges `~/.host-plugins` over the registry with host entries winning, so without the exclusion a host tree — one that never went through the interpreter rewrite — would displace the staged one. The registration is re-asserted after the merge for the same reason.
+  - The exclusion is narrow and it is **silent at run time**: it fires only where both registry files already name the staged tree (that is, where step 3 really did register it, read back out of what it wrote rather than re-decided), and it prints nothing when it does.
+  - The session's own output therefore never distinguishes "your host copy was passed over" from "you had none". The [Plugins](../usage/commands-and-tools.md#plugins) section states the carve-out ahead of time, but a session that took it says so nowhere.
+  - The opencode side of the same decision does warn on stderr; this one has no equivalent, and adding one would mean a line on every enabled Claude session that has a host copy.
+- **`RIOTBOX_CONTEXT_MODE` governs RiotBox's own staged registration, not a `context-mode` the user installed on the host.**
+  - With the toggle off, `context_mode_plugin_unregister` removes what RiotBox registered and deliberately spares a host entry. The host-plugin copy takes that tree as it takes any other, and the `enabledPlugins` sync switches it on.
+  - That is by design — a host install is the user's own plugin choice — and it is why `context_mode_plugin_installed` asks the registry rather than asking whether RiotBox staged anything.
+  - The headroom mutual exclusion is not a second gate on
   any of this: `libexec/launch.sh` refuses the pair before mount setup and exits
   1, and `riotbox doctor` fails it with rc 22, so no session starts at all.
 
@@ -141,7 +128,7 @@ establish:
   `{ id, server, setup }`. opencode 2's loader requires a default export with an
   `id` and a `setup` or `effect` function
   (`packages/core/src/plugin/module.ts`, "Plugin must export a default
-  definition with an id and an effect or setup function"). It does not read
+  definition with an id and an effect or setup function"). It ignores
   named exports, so re-exporting the adapter's `server`, `setup` and
   `setupLegacy` is unnecessary.
 - **The adapter finds its own files from `import.meta.url`,** which an ES
@@ -198,7 +185,7 @@ passthrough entry, an extra `-e` — would move every store off the mount withou
 a word. `context_mode_setup` unsets it first, before the feature check, and the
 default passthrough set never forwards it.
 
-A read-only data root does not fail loudly: every hook's store write gets
+A read-only data root fails quietly: every hook's store write gets
 `EACCES`, the hook exits 0 and passes the tool output through whole, so the
 feature reports itself on and saves nothing.
 
@@ -261,8 +248,8 @@ should not be simplified away:
   nothing — the hook allows a tool by saying nothing — so a pass cannot come
   from a hook that answers every tool.
 - **`PATH=/usr/bin:/bin`.** With the build's PATH inherited, an un-rewritten
-  command would run on the build's Node 20. With no `node` resolvable, an
-  un-rewritten command produces nothing and fails the layer.
+  command would run on the build's Node 20. With `node` unresolvable, a command the
+  rewrite left alone produces nothing and fails the layer.
 
 The layer also runs two health checks in place of `context-mode doctor`, which
 checks each agent it finds for the config `context-mode setup` writes and so
@@ -458,9 +445,8 @@ Every view names the 1.x share and the date of the last 1.x run, `--runs` marks
 each 1.x row, and the hook-log line appears only when 1.x records exist.
 
 Both the report and the ledger are agent-neutral: every record stamps `agent`.
-See [decisions/context-mode-ledger.md](decisions/context-mode-ledger.md) for
-the storage shape, both schemas, the audit boundary that excludes read-only
-sessions, and the reader's validation posture.
+The storage shape and both schemas are read by `scripts/ctx-stats.sh`, and the
+record is written by `container/context-mode-summary.sh`.
 
 ### Producing a real context.db
 
@@ -529,9 +515,13 @@ resolves exactly one package. It is generated against a one-line `package.json`
 that depends on exactly `CONTEXT_MODE_VERSION`, and the Context Mode layer runs
 `npm ci --ignore-scripts` against the same `package.json`. Its integrity hash is
 the only pin on the bytes: npm verifies the downloaded tarball against it, so a
-republished release fails the build. `npm ci` also refuses a `package.json` the
-lockfile does not satisfy, so a version bump that forgets the lockfile fails the
-layer rather than installing the old release. The hash carries the same limit
+republished release fails the build.
+
+`npm ci` also refuses a `package.json` that
+is out of sync with the lockfile, so a version bump that forgets the lockfile fails the
+layer rather than installing the old release.
+
+The hash carries the same limit
 the bun digests do: it was transcribed from one resolution, so it catches a
 republished tarball and not a release that was already malicious when it was
 recorded.
@@ -617,9 +607,13 @@ CodeGraph's pair prunes a `UserPromptSubmit` command and an `mcp__codegraph__*`
 permission from `settings.json` (`codegraph_strip_session_wiring`) and its
 relocated `mcpServers` entry from `.claude.json` (`codegraph_strip_mcp_entry`),
 both unconditionally, because the wiring came from an installer no image runs
-any more. Context Mode's prunes the hook entries a pre-plugin release wrote into
+any more.
+
+Context Mode's prunes the hook entries a pre-plugin release wrote into
 `settings.json` *and* the `mcpServers` entry from `.claude.json`, then reports
-which of the two it removed. One difference is worth carrying across: CodeGraph
+which of the two it removed.
+
+One difference is worth carrying across: CodeGraph
 decides ownership of its MCP entry on the entry's shape, where Context Mode
 deletes by key — see the note in THREAT_MODEL.md on why deleting by key is a
 knowing trade there. Do not read the shape test as the stronger guarantee than

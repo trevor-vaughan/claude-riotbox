@@ -221,7 +221,7 @@ func failedLocked(stdout, w io.Writer, eng, libDir, sessionDir, stateDir string)
 			_, _ = fmt.Fprintf(w, "           diff -rq %s %s\n", display.Quote(legacy), display.Quote(newPath))
 			_, _ = fmt.Fprintf(w, "         Keep what you need, then delete one side (deleting %s keeps %s; delete or move aside %s to use %s instead) and run riotbox session-migrate again.\n",
 				legacy, newPath, newPath, legacy)
-			_, _ = fmt.Fprintln(w, `         See README.md, "Upgrading from a release that kept state in the session directory", for how to read the diff.`)
+			_, _ = fmt.Fprintln(w, `         See docs/usage/session-state.md, "Upgrading from a release that kept state in the session directory", for how to read the diff.`)
 		}
 	}
 	if !pending {

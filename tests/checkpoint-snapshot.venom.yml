@@ -1488,3 +1488,56 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "fail_safe_ok=true"
+
+  # RIOTBOX_CHECKPOINT_QUIET is a strict switch: 1 silences the large-untracked-set
+  # warning, 0 or unset keeps it, anything else is refused before any project is touched.
+  - name: RIOTBOX_CHECKPOINT_QUIET=0 keeps the large-untracked-set warning and 1 silences it
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for i in $(seq 1 101); do echo "$i" > "${REPO_DIR}/untracked-${i}.txt"; done
+          for v in 0 unset; do
+            if [ "${v}" = unset ]; then unset RIOTBOX_CHECKPOINT_QUIET; else export RIOTBOX_CHECKPOINT_QUIET="${v}"; fi
+            out="$(ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" \
+                   bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1)" || { echo "BAD: ${v}: non-zero exit: ${out}"; exit 1; }
+            case "${out}" in
+              *"checkpoint will bundle"*) ;;
+              *) echo "BAD: RIOTBOX_CHECKPOINT_QUIET=${v} hid the warning: ${out}"; exit 1 ;;
+            esac
+            sleep 1
+          done
+          out="$(ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" RIOTBOX_CHECKPOINT_QUIET=1 \
+                 bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1)" || { echo "BAD: QUIET=1: non-zero exit: ${out}"; exit 1; }
+          case "${out}" in
+            *"checkpoint will bundle"*) echo "BAD: QUIET=1 did not silence the warning: ${out}"; exit 1 ;;
+          esac
+          echo "quiet_switch_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "quiet_switch_ok=true"
+
+  - name: RIOTBOX_CHECKPOINT_QUIET values other than 0 and 1 are refused by name and nothing is snapshotted
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for v in true yes 2 on; do
+            rc=0
+            out="$(ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" RIOTBOX_CHECKPOINT_QUIET="${v}" \
+                   bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1)" || rc=$?
+            [ "${rc}" -eq 1 ] || { echo "BAD: ${v}: rc=${rc}, want 1: ${out}"; exit 1; }
+            case "${out}" in
+              *"ERROR: RIOTBOX_CHECKPOINT_QUIET must be 0 or 1 (got ${v})"*) ;;
+              *) echo "BAD: ${v}: error does not name the variable: ${out}"; exit 1 ;;
+            esac
+            [ -z "$(git -C "${REPO_DIR}" for-each-ref refs/riotbox/checkpoints)" ] || { echo "BAD: ${v}: a checkpoint ref was written"; exit 1; }
+          done
+          echo "refused_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "refused_ok=true"

@@ -15,7 +15,7 @@
 # MCP name) have an analogue here. The adapter keeps its stores where every
 # context-mode 2.x entry does, under ~/.context-mode.
 #
-# See docs/dev/decisions/context-mode-opencode.md.
+# See docs/dev/context-mode.md.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # First line of every shim RiotBox writes. Load-bearing in both directions:

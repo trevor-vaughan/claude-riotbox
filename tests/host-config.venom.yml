@@ -63,7 +63,7 @@ testcases:
             err="$(riotbox_config_vet 2>&1)" || rc=$?
             [ "${rc}" -eq 1 ] || { echo "BAD: $1 was accepted (rc ${rc})" >&2; exit 1; }
             [[ "${err}" == *"$2"* ]] || { echo "BAD: $1: unclear message: ${err}" >&2; exit 1; }
-            [[ "${err}" == *'See README "Config file security".'* ]] || { echo "BAD: $1: no README pointer: ${err}" >&2; exit 1; }
+            [[ "${err}" == *'See docs/usage/mounts.md "Config file security".'* ]] || { echo "BAD: $1: no docs pointer: ${err}" >&2; exit 1; }
           }
           fresh; chmod 620 "${u}"; refused "g+w file" "chmod go-w ${u}"
           fresh; chmod 602 "${u}"; refused "o+w file" "chmod go-w ${u}"
@@ -218,7 +218,7 @@ testcases:
             run "$1" "$2"
             [ "${rc}" -eq 1 ] || { echo "BAD: $1=$2 allowed" >&2; exit 1; }
             [[ "${err}" == *"$3"* ]] || { echo "BAD: $1=$2: unclear message: ${err}" >&2; exit 1; }
-            [[ "${err}" == *'See README "Config file security".'* ]] || { echo "BAD: $1=$2: no README pointer: ${err}" >&2; exit 1; }
+            [[ "${err}" == *'See docs/usage/mounts.md "Config file security".'* ]] || { echo "BAD: $1=$2: no docs pointer: ${err}" >&2; exit 1; }
           }
           refused PROJECT_VOLUME_FLAGS "-v ${C}:/x" "project mounts ${C} read-write"
           refused MOUNTS "-v ${C}/config:/x/config" "mounts.conf mounts ${C}/config read-write"
@@ -271,7 +271,7 @@ testcases:
             run "$1" "$2"
             [ "${rc}" -eq 1 ] || { echo "BAD: $1=$2 allowed" >&2; exit 1; }
             [[ "${err}" == *"$3"* ]] || { echo "BAD: $1=$2: unclear message: ${err}" >&2; exit 1; }
-            [[ "${err}" == *'See README "Config file security".'* ]] || { echo "BAD: $1=$2: no README pointer: ${err}" >&2; exit 1; }
+            [[ "${err}" == *'See docs/usage/mounts.md "Config file security".'* ]] || { echo "BAD: $1=$2: no docs pointer: ${err}" >&2; exit 1; }
           }
           ro() { printf -- '--mount|type=bind,"source=%s","destination=%s",readonly|' "$1" "$2"; }
           # dotfiles: the config is a link into a dotfiles repo.
@@ -334,7 +334,7 @@ testcases:
             run "$1" "$2"
             [ "${rc}" -eq 1 ] || { echo "BAD: $1=$2 allowed" >&2; exit 1; }
             [[ "${err}" == *"$3"* ]] || { echo "BAD: $1=$2: unclear message: ${err}" >&2; exit 1; }
-            [[ "${err}" == *'See README "Config file security".'* ]] || { echo "BAD: $1=$2: no README pointer: ${err}" >&2; exit 1; }
+            [[ "${err}" == *'See docs/usage/mounts.md "Config file security".'* ]] || { echo "BAD: $1=$2: no docs pointer: ${err}" >&2; exit 1; }
           }
           for flag in --cap-add=sys_admin "--cap-add CAP_SYS_ADMIN" --cap-add=NET_RAW,ALL --privileged --privileged=true --privileged=1 --privileged=t --privileged=T --privileged=TRUE --privileged=True; do
             refused RIOTBOX_EXTRA_ARGS "${flag} -v ${H}:/h" "RIOTBOX_EXTRA_ARGS ${flag} refuses RIOTBOX_EXTRA_ARGS mounting ${H}"

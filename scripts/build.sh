@@ -17,6 +17,10 @@ else
 	IMAGE_NAME="${IMAGE_NAME:-riotbox}"
 fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/env-bool.sh
+source "${SCRIPT_DIR}/lib/env-bool.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+env_bool_check RIOTBOX_NONINTERACTIVE_BUILD || exit 1
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 if ! VERSION="$(cat "${PROJECT_DIR}/VERSION")" || [[ -z "${VERSION}" ]]; then
 	echo "ERROR: ${PROJECT_DIR}/VERSION is missing or empty; not a riotbox checkout or install." >&2
@@ -134,7 +138,7 @@ EOF
 
 After the change, verify both maps:
   podman unshare cat /proc/self/uid_map /proc/self/gid_map
-Then retry the build. See README.md#required-build-uidgid-mappings for steps.
+Then retry the build. See docs/usage/troubleshooting.md#required-build-uidgid-mappings for steps.
 EOF
 		exit 1
 	fi
@@ -408,7 +412,7 @@ echo "  from source). Expected image size: 4–11 GB depending on toolchain"
 echo "  selection. Subsequent builds reuse layer cache and are much faster."
 echo ""
 
-if [[ -z "${RIOTBOX_NONINTERACTIVE_BUILD:-}" ]] && [[ -t 0 ]]; then
+if [[ "${RIOTBOX_NONINTERACTIVE_BUILD:-}" != 1 ]] && [[ -t 0 ]]; then
 	printf "  Proceed with build? [Y/n] "
 	read -r _proceed || _proceed=""
 	if [[ "${_proceed}" =~ ^[Nn] ]]; then

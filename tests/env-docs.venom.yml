@@ -1,0 +1,61 @@
+name: Environment-variable reference stays in step with the code
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+testcases:
+  - name: passes when every code name is documented or internal
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          mkdir -p "${T}/docs/usage" "${T}/bin"
+          git -C "${T}" init -q
+          echo 'echo "${RIOTBOX_A}" "${RIOTBOX_B}"' >"${T}/bin/x"
+          printf '| `RIOTBOX_A` | unset | does a | - |\n' >"${T}/docs/usage/environment-variables.md"
+          printf '# plumbing\nRIOTBOX_B\n' >"${T}/docs/usage/environment-variables.internal"
+          git -C "${T}" add -A
+          bash "{{.riotbox_dir}}/.taskfiles/scripts/check-env-docs.sh" "${T}"
+          echo "env_docs_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "env_docs_ok=true"
+
+  - name: names an undocumented, a stale and a duplicated variable
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          mkdir -p "${T}/docs/usage" "${T}/bin"
+          git -C "${T}" init -q
+          echo 'echo "${RIOTBOX_A}" "${RIOTBOX_NEW}"' >"${T}/bin/x"
+          {
+            printf '| `RIOTBOX_A` | unset | does a | - |\n'
+            printf '| `RIOTBOX_A` | unset | does a | - |\n'
+            printf '| `RIOTBOX_GONE` | unset | removed | - |\n'
+          } >"${T}/docs/usage/environment-variables.md"
+          : >"${T}/docs/usage/environment-variables.internal"
+          git -C "${T}" add -A
+          out="$(bash "{{.riotbox_dir}}/.taskfiles/scripts/check-env-docs.sh" "${T}" 2>&1)"; rc=$?
+          echo "${out}"; echo "rc=${rc}"
+          [ "${rc}" -eq 1 ]
+          printf '%s\n' "${out}" | grep -q 'undocumented: RIOTBOX_NEW'
+          printf '%s\n' "${out}" | grep -q 'stale: RIOTBOX_GONE'
+          printf '%s\n' "${out}" | grep -q 'duplicate: RIOTBOX_A'
+          echo "negative_ok=true"
+        assertions:
+          - result.systemout ShouldContainSubstring "negative_ok=true"
+
+  - name: exits 2 when the reference page is missing
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          git -C "${T}" init -q
+          bash "{{.riotbox_dir}}/.taskfiles/scripts/check-env-docs.sh" "${T}" 2>&1; rc=$?
+          echo "rc=${rc}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=2"

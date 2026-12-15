@@ -734,7 +734,7 @@ testcases:
             local want="$3"; run "$1" "$2"
             [ "${rc}" -eq 1 ] || { echo "BAD: $1=$2 was allowed" >&2; exit 1; }
             [[ "${err}" == *"${want}"* ]] || { echo "BAD: $1=$2: unclear message: ${err}" >&2; exit 1; }
-            [[ "${err}" == *'See README "Egress proxy".' ]] || { echo "BAD: $1=$2: no README pointer: ${err}" >&2; exit 1; }
+            [[ "${err}" == *'See docs/usage/egress.md "Egress proxy".' ]] || { echo "BAD: $1=$2: no docs pointer: ${err}" >&2; exit 1; }
           }
           refused PROJECT_VOLUME_FLAGS "-v ${TMP}/proj:/workspace:z" "ERROR: RIOTBOX_EGRESS_CONF refuses project mounting ${TMP}/proj read-write"
           refused CREDFILE_FLAGS "-v ${conf}:/etc/job.conf" "refuses credential files mounting ${conf} read-write"

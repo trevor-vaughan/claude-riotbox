@@ -4,7 +4,7 @@ vars:
   riotbox_dir: "{{.root}}"
 
 # Pi core floats (installed at build time from pi.dev's per-release lock);
-# the extensions are pinned here. See docs/dev/decisions/pi-support.md.
+# the extensions are pinned here.
 
 testcases:
   - name: the extension manifest pins exact versions that the lock resolves
@@ -810,16 +810,16 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "LOCK_INTEGRITY_OK"
 
-  - name: README documents each pinned Pi extension at its pinned version
+  - name: the usage guide documents each pinned Pi extension at its pinned version
     steps:
       - type: exec
         script: |
           set -euo pipefail
           while IFS=$'\t' read -r name version; do
-            grep -qF "\`${name}@${version}\`" "{{.riotbox_dir}}/README.md" \
-              || { echo "FAIL: README lacks \`${name}@${version}\`"; exit 1; }
+            grep -qF "\`${name}@${version}\`" "{{.riotbox_dir}}/docs/usage/agents.md" \
+              || { echo "FAIL: docs/usage/agents.md lacks \`${name}@${version}\`"; exit 1; }
           done < <(jq -r '.dependencies | to_entries[] | "\(.key)\t\(.value)"' "{{.riotbox_dir}}/container/pi/package.json")
-          echo "README_PINS_OK"
+          echo "AGENTS_DOC_PINS_OK"
         assertions:
           - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring "README_PINS_OK"
+          - result.systemout ShouldContainSubstring "AGENTS_DOC_PINS_OK"
