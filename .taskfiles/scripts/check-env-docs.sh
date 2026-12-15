@@ -2,8 +2,9 @@
 # check-env-docs.sh — fail when the environment-variable reference and the
 # code disagree.
 #
-# Every RIOTBOX_* name the runtime code mentions must appear exactly once in
-# either docs/usage/environment-variables.md (a table row whose first cell is
+# Every RIOTBOX_* name the runtime code (and the Containerfile) mentions must
+# appear exactly once in either
+# docs/usage/environment-variables.md (a table row whose first cell is
 # the backticked name) or docs/usage/environment-variables.internal (names a
 # user never sets). A name in a doc file that no code mentions is stale.
 # Adding a variable therefore forces a decision: document it or mark it
@@ -25,7 +26,7 @@ for f in "${page}" "${internal}"; do
 done
 
 existing=()
-for p in bin libexec scripts container agents os internal cmd setup.sh install.sh; do
+for p in bin libexec scripts container agents os internal cmd setup.sh install.sh Containerfile; do
 	[[ -e "${root}/${p}" ]] && existing+=("${p}")
 done
 

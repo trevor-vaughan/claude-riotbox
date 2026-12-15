@@ -17,6 +17,8 @@ RIOTBOX_HEADROOM=1 riotbox run "fix the failing tests"
 echo ': "${RIOTBOX_HEADROOM:=1}"' >> ~/.config/riotbox/config
 ```
 
+On a slow machine the proxy may need longer than the default 120 seconds to become ready; set `RIOTBOX_HEADROOM_PROXY_TIMEOUT` to the number of seconds to wait.
+
 What changes when enabled:
 
 - The agent launches through a localhost-only compression proxy inside the

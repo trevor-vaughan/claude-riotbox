@@ -15,6 +15,7 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | `RIOTBOX_PASSTHROUGH_VARS` | the union of every agent's provider variables | Replaces the list of host variables forwarded into the container, as bare names or `KEY=VALUE` lines. | [agents.md](agents.md) |
 | `RIOTBOX_PASSTHROUGH_EXTRA_VARS` | unset | Adds to the forwarded list without replacing it; an entry here wins over the same key in the base list. | [agents.md](agents.md) |
 | `RIOTBOX_CREDFILE_VARS` | `GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE` and `KUBECONFIG`, each mapped to a path under `/run/secrets/` | Whitespace-separated `VAR:/container/path` entries; each host file the variable names is mounted read-only at that path. | [agents.md](agents.md) |
+| `RIOTBOX_PROMPT` | unset | Path of a system-prompt template to use instead of RiotBox's, read inside the container, so it must name a file the container can see (for example under `/workspace`). It is not forwarded from the host by itself; pass it with `RIOTBOX_PASSTHROUGH_EXTRA_VARS="RIOTBOX_PROMPT=/workspace/prompt.md"`. | [agents.md](agents.md#agent-wrapper) |
 | `RIOTBOX_EXTRA_ARGS` | unset | Raw flags inserted into the `podman run` or `docker run` command, which can weaken isolation. | [runtime-modes.md](runtime-modes.md#extra-engine-arguments-riotbox_extra_args) |
 | `RIOTBOX_EXTRA_ARGS_ACK` | unset | Set to `1` to apply `RIOTBOX_EXTRA_ARGS` without the confirmation prompt; without it and without a terminal the launch aborts. | [runtime-modes.md](runtime-modes.md#extra-engine-arguments-riotbox_extra_args) |
 
@@ -48,8 +49,8 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
 | `RIOTBOX_CHECKPOINT` | unset (checkpoints on) | Only `0` skips the checkpoint of every project in that launch, with a warning. | [safety.md](safety.md#built-in-protections) |
-| `RIOTBOX_CHECKPOINT_QUIET` | unset | Any non-empty value silences the large-untracked-set warning; the skipped-large-file report is never silenced. | [safety.md](safety.md#built-in-protections) |
-| `RIOTBOX_SNAPSHOT_MAX_MB` | `10` | Per-file size cap in whole megabytes for untracked files in a checkpoint; tracked files are never capped. | [safety.md](safety.md#built-in-protections) |
+| `RIOTBOX_CHECKPOINT_QUIET` | `0` | `1` silences the warning printed before a checkpoint when the project has more than 100 untracked files or about 50 MB of them (the files RiotBox is about to bundle into the snapshot and its backup). `0` or unset keeps the warning, and any other value stops the launch with an error. It never silences the report of files skipped for being over `RIOTBOX_SNAPSHOT_MAX_MB`, which names data left unprotected. | [safety.md](safety.md#built-in-protections) |
+| `RIOTBOX_SNAPSHOT_MAX_MB` | `10` | Untracked files larger than this many whole megabytes are left out of the checkpoint and its backup, and each is named on stderr; raise it to include them. Tracked files are never capped. A value that is not a positive whole number falls back to `10` with a warning. | [safety.md](safety.md#built-in-protections) |
 | `RIOTBOX_GIT_INIT` | unset (ask on a terminal) | `1` creates a git repository in a non-git project directory, `0` never does; unset asks on a terminal and declines otherwise. | [safety.md](safety.md#initializing-a-git-repo) |
 
 ## Authorship
@@ -57,14 +58,14 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
 | `RIOTBOX_GIT_AI` | `1` | `0` turns off git-ai authorship attribution in the session; any value other than `0` or `1` fails `riotbox doctor`. | [authorship.md](authorship.md#ai-authorship-attribution-git-ai) |
-| `RIOTBOX_GIT_AI_NO_FETCH` | `0` | `1` stops the authorship tool from downloading a git-ai binary and reports unreadable groups instead. | [authorship.md](authorship.md#ai-authorship-attribution-git-ai) |
+| `RIOTBOX_GIT_AI_NO_FETCH` | `0` | `1` stops the git-ai report (`git-ai-riotbox.sh`) from downloading a git-ai binary. The report needs the release that wrote each session store; when none is cached or on `PATH`, it names that store as unreadable and skips it, instead of fetching a verified copy. | [authorship.md](authorship.md#ai-authorship-attribution-git-ai) |
 
 ## Context tools
 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
 | `RIOTBOX_HEADROOM` | `0` | `1` compresses payloads in flight through a local Headroom proxy; it cannot be combined with `RIOTBOX_CONTEXT_MODE=1`. | [context-compression.md](context-compression.md#headroom-context-compression-opt-in) |
-| `RIOTBOX_HEADROOM_PROXY_TIMEOUT` | `120` | Seconds to wait for the Headroom proxy to start, as a non-negative integer; anything else falls back to `120`. | [context-compression.md](context-compression.md#headroom-context-compression-opt-in) |
+| `RIOTBOX_HEADROOM_PROXY_TIMEOUT` | `120` | Seconds a launch with `RIOTBOX_HEADROOM=1` waits for the Headroom proxy to become ready. If it is not ready in time, the proxy is stopped and the agent runs without Headroom, with a warning. Raise it on a slow machine. A value that is not a non-negative integer falls back to `120` with a notice. | [context-compression.md](context-compression.md#headroom-context-compression-opt-in) |
 | `RIOTBOX_CONTEXT_MODE` | `0` | `1` keeps large tool output out of the transcript with Context Mode; only `1` enables it. | [context-compression.md](context-compression.md#context-mode-opt-in) |
 | `RIOTBOX_CONTEXT_LEDGER` | `${XDG_DATA_HOME:-~/.local/share}/riotbox-context-mode` | Directory where Context Mode runs are recorded and `ctx-stats` reads them. | [context-compression.md](context-compression.md#context-mode-opt-in) |
 
@@ -82,16 +83,15 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | --- | --- | --- | --- |
 | `RIOTBOX_GH_GLAB` | `0` | `1` builds the `riotbox-gh-glab` flavor with the `gh` and `glab` CLIs. | [gh-glab.md](gh-glab.md#github-and-gitlab-the-riotbox-gh-glab-flavor) |
 | `RIOTBOX_DIAGRAMS` | `0` | `1` adds Chromium and `mmdc` to the image for rendering diagrams. | — |
-| `RIOTBOX_NONINTERACTIVE_BUILD` | unset | Any non-empty value skips the proceed prompt before the image build. | — |
-| `RIOTBOX_SETUP_YES` | unset | Any non-empty value makes `setup.sh` accept its defaults without asking, like `--yes`. | [installation.md](installation.md#setup) |
-| `RIOTBOX_SETUP_NO_IMAGE` | unset | Any non-empty value makes `setup.sh` skip building the image, like `--no-image`. | [installation.md](installation.md#setup) |
-| `RIOTBOX_SETUP_NO_BUILD` | unset | Deprecated alias of `RIOTBOX_SETUP_NO_IMAGE`, used only when that one is unset. | [installation.md](installation.md#setup) |
+| `RIOTBOX_NONINTERACTIVE_BUILD` | `0` | `1` skips the proceed prompt before the image build; `0` or unset keeps it, and any other value is an error. | — |
+| `RIOTBOX_SETUP_YES` | `0` | `1` makes `setup.sh` accept its defaults without asking, like `--yes`; `0` or unset asks, and any other value is an error. | [installation.md](installation.md#setup) |
+| `RIOTBOX_SETUP_NO_IMAGE` | `0` | `1` makes `setup.sh` skip building the image, like `--no-image`; `0` or unset builds it, and any other value is an error. | [installation.md](installation.md#setup) |
 
 ## Diagnostics
 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
 | `RIOTBOX_EXEC_TRACE` | unset (off) | `fast` or `full` records every program the agent runs; `0` is off and any other value is an error. | [safety.md](safety.md#exec-trace) |
-| `RIOTBOX_DOCTOR_QUIET` | unset | Any non-empty value makes `riotbox doctor` print only failures. | [troubleshooting.md](troubleshooting.md) |
-| `RIOTBOX_DOCTOR_JSON` | unset | Any non-empty value makes `riotbox doctor` print one JSON line per check. | [troubleshooting.md](troubleshooting.md) |
-| `RIOTBOX_DOCTOR_FIRST_FAIL` | unset | Any non-empty value makes `riotbox doctor` stop at the first failure. | [troubleshooting.md](troubleshooting.md) |
+| `RIOTBOX_DOCTOR_QUIET` | `0` | `1` makes `riotbox doctor` print only failures; `0` or unset prints every check, and any other value is an error. | [troubleshooting.md](troubleshooting.md) |
+| `RIOTBOX_DOCTOR_JSON` | `0` | `1` makes `riotbox doctor` print one JSON line per check; `0` or unset prints text, and any other value is an error. | [troubleshooting.md](troubleshooting.md) |
+| `RIOTBOX_DOCTOR_FIRST_FAIL` | `0` | `1` makes `riotbox doctor` stop at the first failure; `0` or unset runs every check, and any other value is an error. | [troubleshooting.md](troubleshooting.md) |

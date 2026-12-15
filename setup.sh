@@ -6,25 +6,27 @@
 #
 # Options:
 #   --yes       Accept all defaults non-interactively (needs --build or --binary)
-#   --no-image  Skip the image build step (--no-build: deprecated alias)
+#   --no-image  Skip the image build step
 #   --build     Get riotbox-core by compiling it here (needs Go)
 #   --binary    Get riotbox-core by downloading the signed release binary
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AUTO_YES="${RIOTBOX_SETUP_YES:-}"
-SKIP_IMAGE="${RIOTBOX_SETUP_NO_IMAGE:-${RIOTBOX_SETUP_NO_BUILD:-}}"
+# shellcheck source=scripts/lib/env-bool.sh
+source "${SCRIPT_DIR}/scripts/lib/env-bool.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+env_bool_check RIOTBOX_SETUP_YES RIOTBOX_SETUP_NO_IMAGE RIOTBOX_DOCTOR_QUIET RIOTBOX_DOCTOR_JSON RIOTBOX_DOCTOR_FIRST_FAIL || exit 1
+AUTO_YES=""
+[[ "${RIOTBOX_SETUP_YES:-}" != 1 ]] || AUTO_YES=1
+SKIP_IMAGE=""
+[[ "${RIOTBOX_SETUP_NO_IMAGE:-}" != 1 ]] || SKIP_IMAGE=1
 CORE_FLAG=""
 
 for arg in "$@"; do
 	case "${arg}" in
 	--yes) AUTO_YES=1 ;;
 	--no-image) SKIP_IMAGE=1 ;;
-	--no-build)
-		SKIP_IMAGE=1
-		echo "Note: --no-build is deprecated; use --no-image."
-		;;
 	--build | --binary)
 		if [[ -n "${CORE_FLAG}" ]]; then
 			echo "ERROR: give exactly one of --build or --binary." >&2

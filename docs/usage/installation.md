@@ -82,7 +82,7 @@ At the install step it asks whether to build `riotbox-core` here or download the
 ./setup.sh --build --no-image   # skip building the container image
 ```
 
-`--yes` needs `--build` or `--binary`, and an unknown option is an error. `--no-image` was called `--no-build`, which still works but is deprecated. `RIOTBOX_SETUP_YES=1` in the environment does the same as `--yes`, and `RIOTBOX_SETUP_NO_IMAGE=1` the same as `--no-image`. The old `RIOTBOX_SETUP_NO_BUILD` is still read.
+`--yes` needs `--build` or `--binary`, and an unknown option is an error. `RIOTBOX_SETUP_YES=1` in the environment does the same as `--yes`, and `RIOTBOX_SETUP_NO_IMAGE=1` the same as `--no-image`; `0` or unset leaves the option off and any other value is an error.
 
 ### Manual setup
 

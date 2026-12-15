@@ -30,7 +30,8 @@ set -euo pipefail
 #               RIOTBOX_GIT_INIT (1=init non-git dirs, 0=never, unset=prompt on
 #                                 an interactive terminal, default Yes)
 #               RIOTBOX_CHECKPOINT_QUIET (1=suppress the large-untracked-set
-#                                 warning; for CI and scripted runs. It does
+#                                 warning, 0 or unset=warn, anything else is
+#                                 an error; for CI and scripted runs. It does
 #                                 NOT suppress the skipped-large-file report —
 #                                 that one names data left unprotected.)
 #               RIOTBOX_SNAPSHOT_MAX_MB (per-file size cap for UNTRACKED files;
@@ -38,6 +39,12 @@ set -euo pipefail
 # ─────────────────────────────────────────────────────────────────────────────
 
 source "${ROOT_DIR}/scripts/mount-projects.sh"
+# shellcheck source=scripts/lib/env-bool.sh
+source "${ROOT_DIR}/scripts/lib/env-bool.sh"
+# An invalid switch is refused before any project is touched. This is the one
+# exit that is not 0: the caller's launch stops here, before the container.
+# shellcheck disable=SC2310 # it has already said why it failed
+env_bool_check RIOTBOX_CHECKPOINT_QUIET || exit 1
 resolve_projects "${RIOTBOX_PROJECTS:-}"
 
 # Only an exact 0 opts out, so a typo fails safe. Like the skipped-large-file
@@ -814,7 +821,7 @@ for dir in "${PROJECT_DIRS[@]}"; do
 		echo "  WARNING: ${project_name}: cannot list untracked files (corrupt index?) — no checkpoint protection!" >&2
 		continue
 	fi
-	if [[ -n "${_untracked}" ]] && [[ -z "${RIOTBOX_CHECKPOINT_QUIET:-}" ]]; then
+	if [[ -n "${_untracked}" ]] && [[ "${RIOTBOX_CHECKPOINT_QUIET:-}" != 1 ]]; then
 		_untracked_count="$(printf '%s\n' "${_untracked}" | wc -l)"
 		# Sum bytes of the untracked set. Use ls-files -z + du
 		# --files0-from to handle paths with spaces/newlines safely.
