@@ -1,0 +1,27 @@
+docs/usage/environment-variables.md
+  s_cde2e22df8b5d3::t_bbcc1c6d51782d 87-88
+docs/usage/installation.md
+  s_cde2e22df8b5d3::t_bbcc1c6d51782d 3,18,57,60,63,68-70,73-83,85,94
+docs/usage/troubleshooting.md
+  s_cde2e22df8b5d3::t_bbcc1c6d51782d 9
+docs/usage/commands-and-tools.md
+  s_cde2e22df8b5d3::t_b31545d2d53b99 11
+README.md
+  s_cde2e22df8b5d3::t_bbcc1c6d51782d 21,23-24,27,29-31,36-39,41-42,44-46,49-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8756485e2d278bbc366096473cd3bd067acd6cf1",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
