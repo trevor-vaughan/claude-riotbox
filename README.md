@@ -89,6 +89,7 @@ directory? [y/N]` (default No); without a TTY it warns and continues.
 ## Where to go next
 
 - **Using it day to day:** [usage guide](docs/usage/README.md): commands, mounts, agents, egress control and every other feature.
+- **Looking up a setting:** [environment variables](docs/usage/environment-variables.md).
 - **Help or a question:** [SUPPORT.md](SUPPORT.md).
 - **Something is not working:** [Troubleshooting and Podman setup](docs/usage/troubleshooting.md).
 - **Upgrading or what changed:** [CHANGELOG.md](CHANGELOG.md).

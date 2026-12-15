@@ -7,6 +7,7 @@ For people running RiotBox: how to install it, drive a session, and tune what th
 | Goal | Read |
 |---|---|
 | Install RiotBox or run the guided setup | [installation.md](installation.md) |
+| Look up an environment variable or setting | [environment-variables.md](environment-variables.md) |
 | Look up a `riotbox` subcommand, a bundled tool, a plugin, or the status bar | [commands-and-tools.md](commands-and-tools.md) |
 | Run opencode or Pi instead of Claude Code | [agents.md](agents.md) |
 | Drive a session from a phone or another machine | [anywhere.md](anywhere.md) |

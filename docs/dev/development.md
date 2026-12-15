@@ -27,7 +27,8 @@ The following are only needed if you want to run the linters or tests locally (o
 
 ```sh
 task check          # run all quality gates (lint + test + venom lint)
-task lint           # shellcheck + hadolint + golangci-lint
+task lint           # shellcheck + hadolint + golangci-lint + env-docs
+task lint:env-docs  # fail when a RIOTBOX_* name is in the code but not in docs/usage/environment-variables.md (or its .internal list), or the reverse
 task test           # build riotbox-core, run the Go suites, then the venom suites in the test container; MODE=llm for errors-only output
 task go:build       # build libexec/riotbox-core from the Go sources
 task go:test        # Go (Ginkgo) suites only; MODE=llm for errors-only output
