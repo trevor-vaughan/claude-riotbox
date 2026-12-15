@@ -1,0 +1,23 @@
+README.md
+  s_cde2e22df8b5d3::t_ce1fe28f74a855 19-26,59,84,88,96
+docs/dev/how-it-works.md
+  s_cde2e22df8b5d3::t_261e2de39f06b9 1-15
+docs/README.md
+  s_cde2e22df8b5d3::t_ce1fe28f74a855 22,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "47a3fd1f7b40fa7e727afe11851f871847ac1842",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
