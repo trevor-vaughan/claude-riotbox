@@ -1,0 +1,22 @@
+tests/dispatch.venom.yml
+  s_cde2e22df8b5d3::t_8bb5cc3cde9df4 102-107,125-165,170,173
+bin/riotbox
+  s_cde2e22df8b5d3::t_9dab682338872c 69,245-278,280
+  s_cde2e22df8b5d3::t_46a57300018a9d 70,279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1fd9760d54f95a20ee625df3b473f01145bb2a35",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
