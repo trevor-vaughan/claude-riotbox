@@ -1,0 +1,28 @@
+docs/usage/getting-started.md
+  s_cde2e22df8b5d3::t_51df4ce8814ccd 78,81,84-86
+docs/usage/safety.md
+  s_cde2e22df8b5d3::t_7a152027cf999c 35,253,285
+  s_cde2e22df8b5d3::t_09e94f25275194 28
+  s_cde2e22df8b5d3::t_51df4ce8814ccd 149-151,154-155,158-166
+libexec/checkpoints.sh
+  s_cde2e22df8b5d3::t_b70e6aea34b810 160-182,215,220-222,338
+  s_cde2e22df8b5d3::t_f8b66ff4adfca9 52-53
+tests/checkpoints-verb.venom.yml
+  s_cde2e22df8b5d3::t_3355cfb252f39f 86-91,1543-1661,1677-1682
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2c7a35f536ac54381e702faab75df48c2baf0e17",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
