@@ -1,0 +1,23 @@
+bin/riotbox
+  s_cde2e22df8b5d3::t_6f093623ca3c1f 563-576
+tests/dispatch.venom.yml
+  s_cde2e22df8b5d3::t_36360eeeeda6a4 430-436
+tests/lib/wrapper-test-helpers.sh
+  s_cde2e22df8b5d3::t_c4b0be718b0ce6 94-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "880660f27888a8c49d682eab664f7b17bf13ebf8",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
