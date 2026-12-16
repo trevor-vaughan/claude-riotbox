@@ -1,0 +1,21 @@
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_580e26a923a721 3,5-10,12-13,16-17,22,27,33-36,49-50,54-64,168,189-190,226-228,235-238,243-246
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_3656155e59a9c5 1260-1331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "497972e3ff36298d7b422c6338ed0696d8e0f73b",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
