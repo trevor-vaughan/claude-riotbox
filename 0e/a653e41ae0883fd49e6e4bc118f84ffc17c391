@@ -1,0 +1,27 @@
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_429dd3aa2e5444 50-54
+.goreleaser.yaml
+  s_cde2e22df8b5d3::t_7c8e0568d51b1e 81-84
+install.sh
+  s_cde2e22df8b5d3::t_829ab3b1980b45 77
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_ba9dbc327b1ea3 147-192
+tests/install-rootless.venom.yml
+  s_cde2e22df8b5d3::t_d124239eeae08f 45-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0ea653e41ae0883fd49e6e4bc118f84ffc17c391",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
