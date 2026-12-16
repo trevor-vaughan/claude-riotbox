@@ -1,0 +1,27 @@
+docs/usage/commands-and-tools.md
+  s_cde2e22df8b5d3::t_3e5652ed415480 80,82
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_77693ae9c6ff85 643-748
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_723fdc22008617 45-47,77,80,247-248
+docs/usage/authorship.md
+  s_cde2e22df8b5d3::t_1e6492021b9b9f 36
+hooks/pre-push
+  s_cde2e22df8b5d3::t_242f857193c497 13,42-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a410cd2c5afc3f38b1ad9af6d3c2890177d303c8",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
