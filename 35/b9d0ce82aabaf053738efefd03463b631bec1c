@@ -1,0 +1,25 @@
+tests/lib/launch-test-env.sh
+  s_cde2e22df8b5d3::t_a0cb51e3e2ffe4 1-25
+tests/socket.venom.yml
+  s_cde2e22df8b5d3::t_a0cb51e3e2ffe4 269-270,303-304
+tests/context-mode.venom.yml
+  s_cde2e22df8b5d3::t_1d4fbcd7007d4e 1583-1584
+tests/passthrough-vars.venom.yml
+  s_cde2e22df8b5d3::t_1d4fbcd7007d4e 514-515,737-738
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "35b9d0ce82aabaf053738efefd03463b631bec1c",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
