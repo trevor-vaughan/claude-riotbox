@@ -1,0 +1,27 @@
+scripts/build.sh
+  s_cde2e22df8b5d3::t_4f3a27f75627e7 37-38
+  s_cde2e22df8b5d3::t_666cd25da3d204 30-36,39-47
+libexec/ensure-image.sh
+  s_cde2e22df8b5d3::t_666cd25da3d204 55-59
+tests/ensure-image.venom.yml
+  s_cde2e22df8b5d3::t_8276e718daa958 183-201
+tests/build-lock.venom.yml
+  s_cde2e22df8b5d3::t_8276e718daa958 1-18,20-62
+  s_cde2e22df8b5d3::t_e676722942ac30 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5bada89c5d34b2024e49c50daa56bb656570440f",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
