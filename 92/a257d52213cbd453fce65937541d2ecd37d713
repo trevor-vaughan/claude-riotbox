@@ -1,0 +1,23 @@
+tests/install-rootless.venom.yml
+  s_cde2e22df8b5d3::t_5c46e94d245dac 69-72,82,1355
+install.sh
+  s_cde2e22df8b5d3::t_d79ad58016ccb8 109-111
+  s_cde2e22df8b5d3::t_1f5422cbf98236 105
+  s_cde2e22df8b5d3::t_1750edb30256c8 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92a257d52213cbd453fce65937541d2ecd37d713",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
