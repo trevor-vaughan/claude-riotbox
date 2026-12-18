@@ -1,0 +1,27 @@
+docs/usage/environment-variables.internal
+  s_8a475a4f6fd892::t_2d19e99c3096b7 16
+docs/usage/environment-variables.md
+  s_8a475a4f6fd892::t_3eb29ddfff1d36 36
+scripts/detect-mounts.sh
+  s_8a475a4f6fd892::t_356cc78d25a001 44,208
+scripts/lib/host-config.sh
+  s_8a475a4f6fd892::t_69b67082ad1e9f 9-12,41-68,70,83,86-89,121
+tests/host-config.venom.yml
+  s_8a475a4f6fd892::t_5ec2037decd2c1 477-577
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b3d0b4c09cbb949d0be3cb6ba29adf8f70a49504",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
