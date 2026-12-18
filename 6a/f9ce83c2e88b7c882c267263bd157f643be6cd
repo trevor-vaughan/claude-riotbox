@@ -1,0 +1,27 @@
+THREAT_MODEL.md
+  s_8a475a4f6fd892::t_6d8073495c2d85 1562-1563,1580-1584,1659
+docs/dev/host-config.md
+  s_8a475a4f6fd892::t_2c4adb29d771e1 18-28,71-73
+docs/usage/anywhere.md
+  s_8a475a4f6fd892::t_707d224c80388b 120-121
+docs/usage/mounts.md
+  s_8a475a4f6fd892::t_5d31cc62563ec7 169-178
+scripts/lib/host-config.sh
+  s_8a475a4f6fd892::t_b394ded2d3d82c 47-49,72-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6af9ce83c2e88b7c882c267263bd157f643be6cd",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
