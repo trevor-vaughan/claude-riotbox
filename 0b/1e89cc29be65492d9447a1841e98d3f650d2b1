@@ -1,0 +1,23 @@
+docs/usage/installation.md
+  s_cde2e22df8b5d3::t_f95df6db73c1d5 9
+docs/usage/getting-started.md
+  s_cde2e22df8b5d3::t_f95df6db73c1d5 99
+README.md
+  s_cde2e22df8b5d3::t_f95df6db73c1d5 44-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b1e89cc29be65492d9447a1841e98d3f650d2b1",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
