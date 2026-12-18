@@ -1,0 +1,23 @@
+docs/usage/egress.md
+  s_8a475a4f6fd892::t_070dd974200205 440-445
+docs/usage/mounts.md
+  s_8a475a4f6fd892::t_8a53b4d1bc4c01 173
+libexec/egress.sh
+  s_8a475a4f6fd892::t_5dda02ab99dec8 71-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ef44b14984debf889f84d5f13e636571549789a5",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
