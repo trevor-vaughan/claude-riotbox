@@ -1,0 +1,29 @@
+tests/lib/ensure-image-helpers.sh
+  s_cde2e22df8b5d3::t_193949672ad6db 1-50
+tests/ensure-image.venom.yml
+  s_cde2e22df8b5d3::t_193949672ad6db 1-80,83-97,100-114,117-129,132-159
+  s_cde2e22df8b5d3::t_0d7a343ce90bde 98,115,130
+  s_cde2e22df8b5d3::t_156eacd786e068 81-82,99,116,131
+libexec/ensure-image.sh
+  s_cde2e22df8b5d3::t_4dbdac207e0478 4-9,12-63
+  s_cde2e22df8b5d3::t_156eacd786e068 2
+docs/usage/gh-glab.md
+  s_cde2e22df8b5d3::t_5eb97ae4cc62f5 35
+  s_cde2e22df8b5d3::t_dafb194eba165c 36-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a6c02677d9b761cc48f789cd732c6581131881a1",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
