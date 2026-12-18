@@ -1,0 +1,419 @@
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_c0381d30c0e6bd 116-146
+hooks/pre-push
+  s_cde2e22df8b5d3::t_1d2d0a9f66dea0 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aee3938d4166db9823b8a71360c81f97a4fccacc",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_4a61fda2c7b59f 29-30,180-197
+  s_cde2e22df8b5d3::t_7e67b8e4071b88 198-199
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_34f39df90abd61 174-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d04eaf4d193adead4a7ae75367fbf4fc5b2666d5",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_61a3bf08d4ec25 187-191
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_a2b3c866b24acd 243-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "186bd184340e00c3807245c5dfcb58784408d8d3",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+hooks/pre-push
+  s_cde2e22df8b5d3::t_5f5459ff4444ef 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af14877522989ff4832396a7b0ca8ad964e4dd34",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_429dd3aa2e5444 50-54
+.goreleaser.yaml
+  s_cde2e22df8b5d3::t_7c8e0568d51b1e 81-84
+install.sh
+  s_cde2e22df8b5d3::t_829ab3b1980b45 77
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_ba9dbc327b1ea3 147-192
+tests/install-rootless.venom.yml
+  s_cde2e22df8b5d3::t_d124239eeae08f 45-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0ea653e41ae0883fd49e6e4bc118f84ffc17c391",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_5db4199431c9a6 239
+  s_cde2e22df8b5d3::t_9e3a1b3ebdc332 234-238,240-246,497-501,503
+  s_cde2e22df8b5d3::t_99a21dd18bb166 502,504
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_6dc9673b10705d 927-974
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8e484b2b30257c23eeb30c899ce434b574eab387",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_6dc9673b10705d 975-1006
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_e845fa4aeac7aa 68
+  s_cde2e22df8b5d3::t_9e3a1b3ebdc332 25-30,63-67,69-72
+  s_cde2e22df8b5d3::t_882d561ebc139b 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "75af4444835971df865c6621aca940f5ee937c70",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_6dc9673b10705d 1007-1036
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_9e3a1b3ebdc332 513-515
+  s_cde2e22df8b5d3::t_7c8e0568d51b1e 511
+  s_cde2e22df8b5d3::t_fab4d2be8f13ad 512
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92e27d20c843b0c4bba282befa977b938926f270",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_580e26a923a721 3,5-10,12-13,16-17,22,27,33-36,49-50,54-64,168,189-190,226-228,235-238,243-246
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_3656155e59a9c5 1260-1331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "497972e3ff36298d7b422c6338ed0696d8e0f73b",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_cd5933677da128 189-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0ee2b4a00845b6e78d3f6c5506488617fddd6207",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_990f4fa383754e 9-11,27-33,36-41
+  s_cde2e22df8b5d3::t_dc80b65a01264d 68-85,87-89,91,93-94,97-98,102-104,107,116,134-135,151-168,170-171,178,183-206,211-235
+  s_cde2e22df8b5d3::t_d40589479934a7 207-210
+hooks/pre-push
+  s_cde2e22df8b5d3::t_b45ca29f45d856 11-18,24,26-28,31-32,44-46,48,58-59,65,69-76
+  s_cde2e22df8b5d3::t_d1f5435aac0ba5 60-64,66-68
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_bf16ffa0eb18b3 100,193-297,299-472
+  s_cde2e22df8b5d3::t_d40589479934a7 298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c0f09fb3db1bd66e39d208409cb6ec7ad7d37143",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+docs/usage/authorship.md
+  s_cde2e22df8b5d3::t_b5f5e5f5773751 11,21,36,38-45,48,63-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e7021e7257b404fd8715d9f0ce8c6ed7ba2ff7d",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+hooks/pre-push
+  s_cde2e22df8b5d3::t_5fd6648424c2af 36-43,45,49-54
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_2b206906436548 473-553
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d98bc0579f32cfecfeed244fc0d650c6c1c98f5",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+tests/reown-commits.venom.yml
+  s_cde2e22df8b5d3::t_68eb1617ece164 498,1322-1358
+  s_cde2e22df8b5d3::t_10b23381a896fe 1359
+scripts/reown-commits.sh
+  s_cde2e22df8b5d3::t_608fba9baeea26 249,253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9aca34aa203367aceb3e9d09da5feb9a570bb2d4",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_6a1f2d40225653 76
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_e5f00754267ece 396-422
+hooks/pre-push
+  s_cde2e22df8b5d3::t_6a1f2d40225653 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7d31fbb9b50e05bb9afbbb8f57166018032f2ee4",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+hooks/pre-push
+  s_cde2e22df8b5d3::t_17a6dae877c74c 29-33
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_b9fe7be7cc2f98 126-127
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_497a803e3235dd 581-620
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f8dc7d2872fc0f225a3128a66005dcae6240ccef",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_13e620f7637a23 93-102
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_13e620f7637a23 621-642
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a115ac1d6d14e0f1d76f85f3734168ecc2142759",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+docs/usage/commands-and-tools.md
+  s_cde2e22df8b5d3::t_3e5652ed415480 80,82
+tests/install-hooks.venom.yml
+  s_cde2e22df8b5d3::t_77693ae9c6ff85 643-748
+libexec/install-hooks.sh
+  s_cde2e22df8b5d3::t_723fdc22008617 45-47,77,80,247-248
+docs/usage/authorship.md
+  s_cde2e22df8b5d3::t_1e6492021b9b9f 36
+hooks/pre-push
+  s_cde2e22df8b5d3::t_242f857193c497 13,42-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a410cd2c5afc3f38b1ad9af6d3c2890177d303c8",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
