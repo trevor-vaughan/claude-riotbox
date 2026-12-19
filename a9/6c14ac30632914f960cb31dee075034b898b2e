@@ -1,0 +1,23 @@
+bin/riotbox
+  s_8a475a4f6fd892::t_34d117e9703105 437-439
+scripts/detect-mounts.sh
+  s_8a475a4f6fd892::t_78c5d76f3d100c 97-98
+tests/cache-scope.venom.yml
+  s_8a475a4f6fd892::t_5a777f0c428a3c 101,103-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a96c14ac30632914f960cb31dee075034b898b2e",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
