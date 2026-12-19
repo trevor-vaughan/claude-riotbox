@@ -218,3 +218,220 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "DOWNGRADE_OK"
+
+  # RIOTBOX_CONFIG_DIR: the user config directory for one launch. The
+  # mutual-exclusion guard is the container-free probe that a config was sourced.
+  - name: launch.sh sources the config in RIOTBOX_CONFIG_DIR
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/xdg" "${TMP}/alt"
+          printf ': "${RIOTBOX_NESTED:=1}"\n: "${RIOTBOX_SOCKET:=1}"\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" XDG_CONFIG_HOME="${TMP}/xdg" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=podman IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1 || true)"
+          echo "${out}"
+          case "${out}" in
+            *"mutually exclusive"*) echo "OK" ;;
+            *) echo "BAD: the override config was not sourced" >&2; exit 1 ;;
+          esac
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "OK"
+
+  - name: launch.sh ignores the default config when RIOTBOX_CONFIG_DIR is set
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/xdg/riotbox" "${TMP}/alt"
+          printf 'echo DEFAULT_SOURCED >&2\n: "${RIOTBOX_NESTED:=1}"\n: "${RIOTBOX_SOCKET:=1}"\n' > "${TMP}/xdg/riotbox/config"
+          chmod 600 "${TMP}/xdg/riotbox/config"
+          printf 'echo ALT_SOURCED >&2\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" XDG_CONFIG_HOME="${TMP}/xdg" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1 || true)"
+          echo "${out}"
+          case "${out}" in
+            *DEFAULT_SOURCED*) echo "BAD: the default config was sourced" >&2; exit 1 ;;
+          esac
+          case "${out}" in
+            *ALT_SOURCED*) echo "OK" ;;
+            *) echo "BAD: the override config was not sourced" >&2; exit 1 ;;
+          esac
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "OK"
+
+  - name: launch.sh refuses a config file that sets RIOTBOX_CONFIG_DIR
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/alt"
+          printf 'export RIOTBOX_CONFIG_DIR=/elsewhere\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_DIR"
+          - result.systemout ShouldContainSubstring "config file"
+
+  - name: launch.sh refuses a config file that unsets RIOTBOX_CONFIG_DIR
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/alt"
+          printf 'unset RIOTBOX_CONFIG_DIR\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_DIR"
+          - result.systemout ShouldContainSubstring "config file"
+
+  - name: launch.sh refuses a config file that sets RIOTBOX_CONFIG_DIR when the caller left it unset
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/xdg/riotbox"
+          printf 'RIOTBOX_CONFIG_DIR=/elsewhere\n' > "${TMP}/xdg/riotbox/config"
+          chmod 600 "${TMP}/xdg/riotbox/config"
+          out="$(env -u RIOTBOX_CONFIG_DIR RIOTBOX_SYSCONF_DIR="${TMP}/etc" XDG_CONFIG_HOME="${TMP}/xdg" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_DIR"
+          - result.systemout ShouldContainSubstring "config file"
+
+  - name: launch.sh refuses a config file that sets XDG_CONFIG_HOME when the caller left it unset
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/alt"
+          printf 'export XDG_CONFIG_HOME=/elsewhere\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(env -u XDG_CONFIG_HOME RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "XDG_CONFIG_HOME"
+          - result.systemout ShouldContainSubstring "config file"
+
+  - name: launch.sh refuses a config file that changes XDG_CONFIG_HOME
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/alt"
+          printf 'export XDG_CONFIG_HOME=/elsewhere\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(XDG_CONFIG_HOME="${TMP}/xdg" RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "XDG_CONFIG_HOME"
+          - result.systemout ShouldContainSubstring "config file"
+
+  - name: launch.sh refuses a config file that unsets XDG_CONFIG_HOME
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/alt"
+          printf 'unset XDG_CONFIG_HOME\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(XDG_CONFIG_HOME="${TMP}/xdg" RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "XDG_CONFIG_HOME"
+          - result.systemout ShouldContainSubstring "config file"
+
+  - name: launch.sh refuses a config file that sets HOME when the caller left XDG_CONFIG_HOME unset
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/alt" "${TMP}/home"
+          printf 'export HOME=/elsewhere\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(env -u XDG_CONFIG_HOME HOME="${TMP}/home" RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "XDG_CONFIG_HOME or HOME"
+          - result.systemout ShouldContainSubstring "config file"
+
+  - name: launch.sh accepts a config file that leaves XDG_CONFIG_HOME alone
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/etc" "${TMP}/xdg" "${TMP}/alt"
+          printf ': "${RIOTBOX_NESTED:=1}"\n: "${RIOTBOX_SOCKET:=1}"\n' > "${TMP}/alt/config"
+          chmod 600 "${TMP}/alt/config"
+          out="$(XDG_CONFIG_HOME="${TMP}/xdg" RIOTBOX_CONFIG_DIR="${TMP}/alt" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=podman IMAGE_NAME=riotbox \
+              bash "{{.riotbox_dir}}/libexec/launch.sh" bash 2>&1 || true)"
+          echo "${out}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "mutually exclusive"
+          - result.systemout ShouldNotContainSubstring "a config file changed"

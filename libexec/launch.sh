@@ -21,11 +21,25 @@ source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/bind-mounts.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/host-config.sh"
 # shellcheck disable=SC2310 # it has already said why it failed
 riotbox_config_vet || exit 1
+# The directory was chosen before any config ran; a config file must not move it.
+# XDG_CONFIG_HOME, else HOME, selects the default directory, which consumers
+# re-derive after this, so that is held fixed too, as the resolver derives it.
+_riotbox_config_dir_chosen="${RIOTBOX_CONFIG_DIR:-}"
+_riotbox_default_chosen="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
 for _riotbox_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
 	# shellcheck disable=SC1090
 	source "${_riotbox_config}"
 done
 unset _riotbox_config
+if [[ "${RIOTBOX_CONFIG_DIR:-}" != "${_riotbox_config_dir_chosen}" ]]; then
+	echo "ERROR: a config file changed RIOTBOX_CONFIG_DIR (from '${_riotbox_config_dir_chosen}' to '${RIOTBOX_CONFIG_DIR:-}'): it would redirect which config is read. Set it in the environment, not in a config file." >&2
+	exit 1
+fi
+if [[ "${XDG_CONFIG_HOME:-${HOME:-}/.config}" != "${_riotbox_default_chosen}" ]]; then
+	echo "ERROR: a config file changed XDG_CONFIG_HOME or HOME, moving the default config dir \${XDG_CONFIG_HOME:-\${HOME}/.config} (from '${_riotbox_default_chosen}' to '${XDG_CONFIG_HOME:-${HOME:-}/.config}'): it would redirect which config is read. Set them in the environment, not in a config file." >&2
+	exit 1
+fi
+unset _riotbox_config_dir_chosen _riotbox_default_chosen
 
 # Mutual-exclusion guard for the two container-runtime delegation modes.
 # Fires before any side-effectful work (mount setup, image lookup, podman
@@ -105,7 +119,7 @@ if [[ -n "${RIOTBOX_EGRESS_CONF:-}" ]]; then
 fi
 if [[ "${RIOTBOX_EGRESS:-}" = "1" ]]; then
 	# shellcheck source=./egress-lib.sh disable=SC1091
-	source "$(dirname "${BASH_SOURCE[0]}")/egress-lib.sh"
+	source "$(dirname "${BASH_SOURCE[0]}")/egress-lib.sh" || exit 1
 	# shellcheck disable=SC2310 # it has already said why it failed
 	egress_gate || exit 1
 fi
@@ -430,7 +444,10 @@ trace_start || exit 1
 # could have changed. A dry run makes no state dir, so it mounts none.
 CONFIG_COPY_FLAGS=()
 CONFIG_COPY_DIR=""
-config_copy_src="${XDG_CONFIG_HOME:-${HOME}/.config}/riotbox"
+# shellcheck disable=SC2310 # it has already said why it failed
+riotbox_config_dir || exit 1
+# shellcheck disable=SC2154 # set by riotbox_config_dir
+config_copy_src="${RIOTBOX_ACTIVE_CONFIG_DIR}"
 _config_copy_on_exit() {
 	local rc=$?
 	[[ -z "${CONFIG_COPY_DIR}" ]] || rm -rf -- "${CONFIG_COPY_DIR}"

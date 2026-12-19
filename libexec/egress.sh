@@ -190,7 +190,7 @@ esac || {
 # shellcheck source=../scripts/mount-projects.sh disable=SC1091,SC2154 # ROOT_DIR is exported by bin/riotbox
 source "${ROOT_DIR}/scripts/mount-projects.sh"
 # shellcheck source=./egress-lib.sh disable=SC1091
-source "${ROOT_DIR}/libexec/egress-lib.sh"
+source "${ROOT_DIR}/libexec/egress-lib.sh" || exit 1
 resolve_data_roots
 # shellcheck disable=SC2310 # it has already said why it failed
 riotbox_core_require || exit 1

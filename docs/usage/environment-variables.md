@@ -34,6 +34,7 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | --- | --- | --- | --- |
 | `RIOTBOX_READONLY` | unset | `1` downgrades every `:rw` entry in `mounts.conf` to read-only and lists the changed paths on stderr. | [mounts.md](mounts.md) |
 | `RIOTBOX_CACHE_SCOPE` | unset | Which package-cache volumes a session mounts: unset, empty or `shared` use one set for every session; `project` gives each project set its own; a `[a-z0-9][a-z0-9_.-]{0,31}` name (not `shared`, not starting `project-`) gives a named set. Any other value is refused. A nested riotbox sees only a config-file value. | [mounts.md](mounts.md#cache-scope) |
+| `RIOTBOX_CONFIG_DIR` | `${XDG_CONFIG_HOME:-~/.config}/riotbox` | Directory the user `config`, `mounts.conf` and `egress.conf` are read from. Must be an absolute path (a `~` is refused: let your shell expand it). A missing directory means no user config. Read from the environment only; a config file cannot change it. | [mounts.md](mounts.md) |
 | `RIOTBOX_SYSCONF_DIR` | `/etc/riotbox` | Directory the system-wide `config`, `mounts.conf` and `egress.conf` are read from. | [installation.md](installation.md#install) |
 
 ## Egress

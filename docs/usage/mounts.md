@@ -189,6 +189,16 @@ The launch refuses instead:
 - a `--mount` it cannot check: a quoted field, `volume-opt` or `type=glob`. Write it as `-v`, or as `type=bind,source=…,destination=…` without quotes;
 - a link loop on the path.
 
+**Another config directory.** `RIOTBOX_CONFIG_DIR=/abs/dir riotbox …` reads `config`, `mounts.conf` and `egress.conf` from `/abs/dir` instead of the default `${XDG_CONFIG_HOME:-~/.config}/riotbox`, and mounts the per-launch copy of `/abs/dir` at `/home/llm/.config/riotbox` in the session, so `startup_scripts/` and `plugins.conf` come from it too. Vetting and mount protection apply to it unchanged. Details:
+
+- Set it in the environment, as an absolute path; unset or empty means the default. A trailing slash is dropped; a relative path is refused, and a `~` with a hint to let your shell expand it. A directory that does not exist means no user config. `/etc/riotbox` is unaffected.
+- A config file that changes `RIOTBOX_CONFIG_DIR`, or changes `XDG_CONFIG_HOME` or `HOME` so that the default `${XDG_CONFIG_HOME:-~/.config}` moves, makes the launch refuse, since it would redirect which config is read.
+- `riotbox hub` refuses it (see [Several sessions](anywhere.md#several-sessions-riotbox-hub)).
+- The default `~/.config/riotbox` stays protected as well, because the next launch without the override sources it. With an override you may therefore see:
+  - a read-write mount reaching `~/.config/riotbox` (`riotbox ~`) creates it (mode 0700) if it is missing, and mounts it read-only;
+  - a mount that reaches only the default config is refused where it would be for the active one: under `RIOTBOX_NESTED=1` or `SYS_ADMIN`, or when it mounts the default directory itself read-write;
+  - when both configs share a directory, an error names `RIOTBOX_CONFIG_DIR`.
+
 With `riotbox ~` read-write the agent can already edit `~/.bashrc` and similar files. This protects riotbox's own config; it does not make your home directory safe to share. `--volumes-from`, named volumes and `--rootfs` are not inspected, and only podman is verified. [docs/dev/host-config.md](../dev/host-config.md) has the details.
 
 **Make a missing secret stop the launch.** A failed or empty command substitution leaves the variable empty and the launch goes on without it. Test the value and `exit`:

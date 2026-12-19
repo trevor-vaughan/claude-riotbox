@@ -23,7 +23,6 @@
 set -euo pipefail
 
 CONTAINER_HOME="/home/llm"
-RIOTBOX_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/riotbox"
 # System config dir (default /etc/riotbox); overridable for relocatable
 # installs and tests. mounts.conf entries from here are unioned with the
 # user's XDG file below.
@@ -45,7 +44,7 @@ RIOTBOX_SYSCONF_DIR="${RIOTBOX_SYSCONF_DIR:-/etc/riotbox}"
 # ends on a non-zero status is reported and tolerated rather than killing the
 # launch at launch.sh's `MOUNTS=` assignment with no explanation. Each file
 # is vetted first (scripts/lib/host-config.sh): riotbox_config_vet reads the
-# same two paths as RIOTBOX_CONFIG_DIR and RIOTBOX_SYSCONF_DIR above.
+# same two paths as RIOTBOX_ACTIVE_CONFIG_DIR and RIOTBOX_SYSCONF_DIR above.
 # shellcheck source=scripts/lib/host-config.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/lib/host-config.sh"
 # shellcheck disable=SC2310 # it has already said why it failed
@@ -237,7 +236,7 @@ done
 RW_MOUNT_COUNT=0
 RO_DOWNGRADED=()
 
-for MOUNTS_CONF in "${RIOTBOX_SYSCONF_DIR}/mounts.conf" "${RIOTBOX_CONFIG_DIR}/mounts.conf"; do
+for MOUNTS_CONF in "${RIOTBOX_SYSCONF_DIR}/mounts.conf" "${RIOTBOX_ACTIVE_CONFIG_DIR}/mounts.conf"; do
 	[[ -f "${MOUNTS_CONF}" ]] || continue
 	while IFS= read -r line || [[ -n "${line}" ]]; do
 		# Skip comments and blank lines

@@ -5,7 +5,8 @@
 #
 # Sourced by launch.sh (gate, start, teardown) and libexec/egress.sh (conf
 # paths). Sourcing only sets the variables below and defines functions; the
-# Taskfile sources it to read the default image.
+# Taskfile sources it to read the default image. Sourcing returns 1, saying why,
+# when RIOTBOX_CONFIG_DIR is not an absolute path; callers must stop then.
 #
 # Variables:
 #   RIOTBOX_EGRESS_DEFAULT_IMAGE  the Envoy image, pinned by digest; the
@@ -67,10 +68,16 @@
 
 # shellcheck source=../scripts/lib/bind-mounts.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/bind-mounts.sh"
+# shellcheck source=../scripts/lib/host-config.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/host-config.sh"
 
 RIOTBOX_EGRESS_DEFAULT_IMAGE="docker.io/envoyproxy/envoy:distroless-v1.40.1@sha256:48a8c5ec92d9775d5483e32fbb2d6775439bdf957c1602d47afb90644526c093"
 EGRESS_SYSTEM_CONF="${RIOTBOX_SYSCONF_DIR:-/etc/riotbox}/egress.conf"
-EGRESS_USER_CONF="${XDG_CONFIG_HOME:-${HOME}/.config}/riotbox/egress.conf"
+# riotbox_config_dir says why on stderr; a caller must not go on without it.
+# shellcheck disable=SC2310 # it has already said why it failed
+riotbox_config_dir || return 1
+# shellcheck disable=SC2154 # set by riotbox_config_dir
+EGRESS_USER_CONF="${RIOTBOX_ACTIVE_CONFIG_DIR}/egress.conf"
 EGRESS_FLAGS=()
 EGRESS_MASK_FLAGS=()
 EGRESS_PLACEHOLDER="riotbox-egress-placeholder"

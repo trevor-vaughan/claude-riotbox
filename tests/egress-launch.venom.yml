@@ -1213,3 +1213,34 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring OK
+
+  - name: egress-lib reads the user egress.conf from RIOTBOX_CONFIG_DIR, else from XDG_CONFIG_HOME
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          probe() { bash -c 'source "{{.root}}/libexec/egress-lib.sh" && echo "${EGRESS_USER_CONF}"'; }
+          got="$(RIOTBOX_CONFIG_DIR=/tmp/alt/ XDG_CONFIG_HOME=/tmp/xdg probe)"
+          [ "${got}" = /tmp/alt/egress.conf ] || { echo "BAD: override: ${got}" >&2; exit 1; }
+          got="$(env -u RIOTBOX_CONFIG_DIR XDG_CONFIG_HOME=/tmp/xdg bash -c 'source "{{.root}}/libexec/egress-lib.sh" && echo "${EGRESS_USER_CONF}"')"
+          [ "${got}" = /tmp/xdg/riotbox/egress.conf ] || { echo "BAD: default: ${got}" >&2; exit 1; }
+          got="$(RIOTBOX_CONFIG_DIR= XDG_CONFIG_HOME=/tmp/xdg probe)"
+          [ "${got}" = /tmp/xdg/riotbox/egress.conf ] || { echo "BAD: empty: ${got}" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: egress-lib refuses a relative RIOTBOX_CONFIG_DIR instead of reading a path under the current directory
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          out="$(RIOTBOX_CONFIG_DIR=rel bash -c 'set -e; source "{{.root}}/libexec/egress-lib.sh" || exit 1; echo LOADED' 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_DIR"
+          - result.systemout ShouldNotContainSubstring LOADED

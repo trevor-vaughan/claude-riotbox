@@ -230,6 +230,31 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "OK"
 
+  - name: riotbox hub refuses RIOTBOX_CONFIG_DIR before reading any config
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/xdg/riotbox" "${TMP}/alt"
+          for cfg in "${TMP}/xdg/riotbox/config" "${TMP}/alt/config"; do
+            printf 'echo CONFIG_SOURCED >&2\n' > "${cfg}"
+            chmod 600 "${cfg}"
+          done
+          out="$(HOME="${TMP}" XDG_CONFIG_HOME="${TMP}/xdg" XDG_DATA_HOME="${TMP}/data" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+            RIOTBOX_CONFIG_DIR="${TMP}/alt" ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=false \
+            bash "{{.riotbox_dir}}/libexec/hub.sh" 2>&1)"
+          rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+          [ ! -e "${TMP}/data/riotbox-hub" ] || { echo "BAD: created its data dir before refusing"; exit 1; }
+          case "${out}" in *CONFIG_SOURCED*) echo "BAD: read the config before refusing"; exit 1 ;; esac
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_DIR"
+          - result.systemout ShouldContainSubstring "unset"
+
   # A wildcard listen address has no address a phone can open, so the link
   # riotbox-core prints (https://0.0.0.0:...) needs the LAN address put in.
   - name: riotbox hub on a wildcard bind, in any spelling, warns and says how to open the printed link
