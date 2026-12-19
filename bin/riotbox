@@ -591,6 +591,7 @@ mounts)
 	# with RIOTBOX_CACHE_SCOPE=project detect-mounts.sh then refuses and the
 	# listing aborts before the project section; other scopes need no key.
 	key_args=()
+	# shellcheck disable=SC2310 # a failure only leaves the key off; set -e suppression is intentional
 	if _key="$(
 		# shellcheck source=scripts/mount-projects.sh disable=SC1091
 		source "${SCRIPTS}/mount-projects.sh" &&
