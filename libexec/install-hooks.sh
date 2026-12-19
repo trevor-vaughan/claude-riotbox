@@ -46,7 +46,13 @@ Detection:
     manager-specific hint (for lefthook, the stanza to paste) whenever one
     is detected, and a snippet that calls the hook when it cannot install.
 
-See docs/usage/authorship.md "Reclaiming authorship" for context.
+It also sets git config notes.rewriteRef (in the repo, or globally with
+global) so attribution notes survive a rebase: when unset it becomes
+refs/notes/*; when already set, refs/notes/ai is appended and your existing
+values are kept.
+
+See "Reclaiming authorship" in
+https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/authorship.md for context.
 EOF
 		exit 0
 		;;

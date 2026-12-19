@@ -40,7 +40,8 @@ ERROR: RIOTBOX_NESTED=1 and RIOTBOX_SOCKET=1 are mutually exclusive.
                      cache and auth across sessions; container has
                      effective root on the host.
 
-Pick one. See docs/usage/runtime-modes.md "Container runtime modes" for trade-offs.
+Pick one. See "Container runtime modes" in
+https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/runtime-modes.md for trade-offs.
 EOF
 	exit 1
 fi
@@ -64,7 +65,8 @@ ERROR: RIOTBOX_CONTEXT_MODE=1 and RIOTBOX_HEADROOM=1 are mutually exclusive.
                           entirely, searchable on demand from a local
                           FTS5 store.
 
-Pick one. See docs/usage/context-compression.md "Context Mode" for trade-offs.
+Pick one. See "Context Mode" in
+https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/context-compression.md for trade-offs.
 EOF
 	exit 1
 fi

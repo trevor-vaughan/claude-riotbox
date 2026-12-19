@@ -392,7 +392,8 @@ _backup_project() {
 			echo "  WARNING: ${project_name}: that store predates --no-hardlinks, so its objects may" >&2
 			echo "           still be hardlinked to ${dir}/.git and it is NOT isolated from it." >&2
 			echo "           Force a fresh clone — see \"Upgrading from checkpoint tags\" in the" >&2
-			echo "           docs/usage/safety.md for the four steps that keep the old snapshots." >&2
+			echo "           https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/safety.md" >&2
+			echo "           for the four steps that keep the old snapshots." >&2
 		else
 			echo "  WARNING: ${project_name}: could not migrate legacy backup ${legacy_dir}:" >&2
 			printf '%s\n' "${err}" >&2

@@ -68,7 +68,8 @@ omitted), or http://host[:PORT] or http://*.domain[:PORT] for plain HTTP
                   line, or strict/permissive as `strict = on|off` /
                   `permissive = on|off|deny` (--clear removes it)
 
-See docs/usage/egress.md "Egress proxy".
+See "Egress proxy" in
+https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/egress.md
 EOF
 }
 
