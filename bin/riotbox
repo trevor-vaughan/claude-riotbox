@@ -30,6 +30,14 @@ source "${RIOTBOX_DIR}/agents/registry.sh"
 
 ensure_image() { "${LIBEXEC}/ensure-image.sh"; }
 
+# run, nested-run and socket-run: a missing prompt, or one that is really an
+# option, must reach run.sh's own error before ensure_image can offer a long build.
+ensure_image_for_run() {
+	if [[ $# -gt 0 && "$1" != -* ]]; then
+		ensure_image
+	fi
+}
+
 all_paths() {
 	[[ $# -ge 1 ]] || return 1
 	for arg in "$@"; do [[ -e "${arg}" ]] || return 1; done
@@ -457,7 +465,7 @@ update)
 	;;
 
 run)
-	ensure_image
+	ensure_image_for_run "$@"
 	exec "${LIBEXEC}/run.sh" "$@"
 	;;
 shell)
@@ -490,7 +498,7 @@ audit)
 	;;
 
 nested-run)
-	ensure_image
+	ensure_image_for_run "$@"
 	export RIOTBOX_NESTED=1
 	nested_warning
 	exec "${LIBEXEC}/run.sh" "$@"
@@ -503,7 +511,7 @@ nested-shell)
 	exec "${LIBEXEC}/launch.sh" bash
 	;;
 socket-run)
-	ensure_image
+	ensure_image_for_run "$@"
 	export RIOTBOX_SOCKET=1
 	socket_warning
 	exec "${LIBEXEC}/run.sh" "$@"
@@ -556,6 +564,20 @@ mounts)
 	# contributed mounts (credentials nest, opencode config/auth, Pi
 	# config/auth) are listed separately as a static note so the user knows
 	# what gets added.
+	#
+	# Same config layer as libexec/launch.sh, so a RIOTBOX_CREDFILE_VARS (or
+	# mounts-affecting setting) from the config file shows here as it would
+	# at launch.
+	# shellcheck source=scripts/lib/bind-mounts.sh disable=SC1091
+	source "${SCRIPTS}/lib/bind-mounts.sh"
+	# shellcheck source=scripts/lib/host-config.sh disable=SC1091
+	source "${SCRIPTS}/lib/host-config.sh"
+	# shellcheck disable=SC2310 # it has already said why it failed
+	riotbox_config_vet || exit 1
+	for _riotbox_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
+		# shellcheck disable=SC1090
+		source "${_riotbox_config}"
+	done
 	echo "Auto-detected (always-mounted) — from scripts/detect-mounts.sh:"
 	"${SCRIPTS}/detect-mounts.sh" | while read -r _flag path; do echo "  ${path}"; done
 	echo ""
@@ -564,6 +586,21 @@ mounts)
 	RIOTBOX_DRY_RUN=1 RIOTBOX_PROJECTS="${*:-${here}}" \
 		"${SCRIPTS}/mount-projects.sh" --format=triple |
 		while IFS= read -r line; do echo "  ${line}"; done
+	echo ""
+	# shellcheck source=libexec/credfile-vars.sh disable=SC1091
+	source "${LIBEXEC}/credfile-vars.sh"
+	echo "Credential files — RIOTBOX_CREDFILE_VARS, from libexec/credfile-vars.sh:"
+	_credfile_flags="$(credfile_flags)"
+	read -r -a _credfile_words <<<"${_credfile_flags}"
+	_credfile_n=0
+	for ((_i = 0; _i < ${#_credfile_words[@]}; _i++)); do
+		if [[ "${_credfile_words[_i]}" = "-v" ]]; then
+			_spec="${_credfile_words[_i + 1]%:ro,z}"
+			echo "  ${_spec%:*} → ${_spec##*:} (RO)"
+			_credfile_n=$((_credfile_n + 1))
+		fi
+	done
+	[[ "${_credfile_n}" -gt 0 ]] || echo "  (none: no variable in the list names an existing file)"
 	echo ""
 	echo "RiotBox config — added at launch by launch.sh (not shown above):"
 	echo "  ~/.config/riotbox/ → copy made for each launch (riotbox-state/<session>/riotbox-config.*, RO), removed when it ends"

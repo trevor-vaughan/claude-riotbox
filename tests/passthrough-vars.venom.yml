@@ -713,3 +713,52 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "-e FOO"
           - result.systemout ShouldContainSubstring "-e BAR"
+
+  # `-t` makes podman warn "input device is not a TTY" on every piped or
+  # scheduled run. launch.sh must ask for a terminal only when it has one.
+  - name: launch.sh requests a terminal (-t) only when stdin is a TTY
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          cd "{{.riotbox_dir}}"
+          stub_dir="$(mktemp -d)"
+          trap 'rm -rf "${stub_dir}"' EXIT
+
+          cat > "${stub_dir}/podman" <<'STUB'
+          #!/usr/bin/env bash
+          printf '%s\n' "$@" > "${STUB_ARGV_FILE}"
+          exit 0
+          STUB
+          chmod +x "${stub_dir}/podman"
+
+          export HOME="${stub_dir}/home"
+          export XDG_CONFIG_HOME="${stub_dir}/home/.config"
+          export XDG_DATA_HOME="${stub_dir}/home/.local/share"
+          mkdir -p "${XDG_CONFIG_HOME}/riotbox" "${XDG_DATA_HOME}"
+          : > "${XDG_CONFIG_HOME}/riotbox/mounts.conf"
+          export ROOT_DIR="{{.riotbox_dir}}"
+          export PATH="${stub_dir}:${PATH}"
+          export CONTAINER_CMD="${stub_dir}/podman"
+          export IMAGE_NAME="riotbox-stub"
+          export STUB_ARGV_FILE="${stub_dir}/argv.txt"
+          mkdir -p "${stub_dir}/proj"
+          export RIOTBOX_PROJECTS="${stub_dir}/proj"
+
+          # Piped stdin: no TTY.
+          rm -f "${STUB_ARGV_FILE}"
+          bash libexec/launch.sh true </dev/null 2>/dev/null || true
+          grep -qx -- '-i' "${STUB_ARGV_FILE}" || { echo "BAD: no -i without a TTY"; exit 1; }
+          grep -qxE -- '-t|-it|-ti' "${STUB_ARGV_FILE}" && { echo "BAD: -t without a TTY"; exit 1; }
+          echo NOTTY_OK
+
+          # Real pty for stdin (util-linux script).
+          rm -f "${STUB_ARGV_FILE}"
+          script -qec "bash libexec/launch.sh true" /dev/null >/dev/null 2>&1 || true
+          grep -qx -- '-t' "${STUB_ARGV_FILE}" || { echo "BAD: no -t on a TTY"; cat "${STUB_ARGV_FILE}" 2>&1; exit 1; }
+          grep -qx -- '-i' "${STUB_ARGV_FILE}" || { echo "BAD: no -i on a TTY"; exit 1; }
+          echo TTY_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring NOTTY_OK
+          - result.systemout ShouldContainSubstring TTY_OK

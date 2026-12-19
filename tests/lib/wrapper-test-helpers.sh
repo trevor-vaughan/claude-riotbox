@@ -91,6 +91,9 @@ echo "/projects/foo:/workspace:rw"
 echo "/home/llm/.local/share/riotbox/foo:/home/llm/.claude:rw"
 MOUNTPROJ
 	chmod +x "${TEST_DIR}/app/scripts/mount-projects.sh"
+
+	# The `mounts` verb sources the config layer from scripts/lib, as launch.sh does.
+	ln -s "${RIOTBOX_DIR}/scripts/lib" "${TEST_DIR}/app/scripts/lib"
 }
 
 # _write_capture_stub <dest> <scriptname>

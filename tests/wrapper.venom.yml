@@ -526,6 +526,7 @@ testcases:
           export RIOTBOX_DIR="{{.riotbox_dir}}"
           setup_wrapper_test
           trap 'rm -rf "${TEST_DIR}"' EXIT
+          cp "${RIOTBOX_DIR}/libexec/credfile-vars.sh" "${TEST_DIR}/app/libexec/credfile-vars.sh"
           cd "${TEST_DIR}/projects"
           "${TEST_DIR}/app/bin/riotbox" mounts
         assertions:
@@ -536,6 +537,7 @@ testcases:
           - result.systemout ShouldContainSubstring "/home/llm/.cache"
           # mount-projects group (per-launch)
           - result.systemout ShouldContainSubstring "Project + session"
+          - result.systemout ShouldContainSubstring "Credential files"
           # Static agent host_sync note
           - result.systemout ShouldContainSubstring "Agent host_sync"
           # opencode and Pi copies land in the state dir, not the session dir

@@ -113,3 +113,67 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "teardown rc=5"
+
+  # libexec/run.sh and libexec/audit.sh argument handling. Both run against a
+  # throwaway app tree whose launch.sh, checkpoint.sh and ensure-image.sh are
+  # stubs that record the call, so no container is ever started. The real
+  # scripts/ and agents/ are copied in: resolve_projects and the agent argv
+  # builders are part of what is under test.
+  - name: run.sh hints at an unquoted prompt when a prompt word is taken for a project
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          cd "${T}"
+          rc=0; err="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/run.sh" add a hello world script 2>&1)" || rc=$?
+          echo "${err}"
+          [ "${rc}" -eq 1 ]
+          printf '%s\n' "${err}" | grep -q 'project path does not exist or is not a directory: a$'
+          printf '%s\n' "${err}" | grep -qF '(did you forget to quote the prompt? riotbox run "add a hello world script")'
+          # A path-shaped project that is missing is a plain typo: no quoting hint.
+          rc=0; err="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/run.sh" "do it" ./nope 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ]
+          printf '%s\n' "${err}" | grep -q 'project path does not exist'
+          if printf '%s\n' "${err}" | grep -q 'forget to quote'; then echo "BAD: hint on a path-shaped project" >&2; exit 1; fi
+          echo HINT_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring HINT_OK
+
+  - name: run.sh and audit.sh accept a dash-leading prompt after -- and refuse it without
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          app="$(mktemp -d)"; trap 'rm -rf "${app}"' EXIT
+          mkdir -p "${app}/libexec" "${app}/projects/p"
+          cp -r "{{.riotbox_dir}}/scripts" "{{.riotbox_dir}}/agents" "${app}/"
+          cp "{{.riotbox_dir}}/libexec/run.sh" "{{.riotbox_dir}}/libexec/audit.sh" "{{.riotbox_dir}}/libexec/riotbox-core" "${app}/libexec/"
+          cp "{{.riotbox_dir}}/VERSION" "${app}/VERSION"
+          printf '#!/usr/bin/env bash\necho "ENSURE-IMAGE" >> "${CAPTURE}"\n' > "${app}/libexec/ensure-image.sh"
+          printf '#!/usr/bin/env bash\n:\n' > "${app}/libexec/checkpoint.sh"
+          printf '#!/usr/bin/env bash\nprintf "LAUNCH:%%s\\n" "$*" >> "${CAPTURE}"\n' > "${app}/libexec/launch.sh"
+          chmod +x "${app}"/libexec/*.sh
+          export CAPTURE="${app}/capture" ROOT_DIR="${app}" RIOTBOX_AGENT=claude
+          cd "${app}/projects"
+          for verb in run audit; do
+            : > "${CAPTURE}"
+            bash "${app}/libexec/${verb}.sh" -- "-x is a flag" p
+            grep -qF -- '-x is a flag' "${CAPTURE}" || { echo "BAD [${verb} --]: $(cat "${CAPTURE}")"; exit 1; }
+            for p in "-x" "--agent=pi"; do
+              rc=0; err="$(bash "${app}/libexec/${verb}.sh" "${p}" p 2>&1)" || rc=$?
+              [ "${rc}" -eq 2 ] || { echo "BAD [${verb} ${p}]: rc ${rc}"; exit 1; }
+            done
+            : > "${CAPTURE}"
+            rc=0; err="$(bash "${app}/libexec/${verb}.sh" -- 2>&1)" || rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD [${verb} bare --]: rc ${rc}"; exit 1; }
+            [ ! -s "${CAPTURE}" ] || { echo "BAD [${verb}]: launched on a bare --"; exit 1; }
+          done
+          # run.sh does the image check bin/riotbox skips for a '-' first argument.
+          : > "${CAPTURE}"; bash "${app}/libexec/run.sh" -- "-y" p
+          grep -q ENSURE-IMAGE "${CAPTURE}" || { echo "BAD: run -- skipped the image check"; exit 1; }
+          echo DASHDASH_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring DASHDASH_OK

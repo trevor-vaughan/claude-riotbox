@@ -19,18 +19,48 @@ Examples:
   riotbox run "fix the failing tests"
   riotbox run "add error handling to the API" . ../shared-lib
   riotbox run "refactor the auth module" .
+
+A prompt that starts with '-' goes after '--': riotbox run -- "-x is a flag"
 EOF
 	exit 1
 fi
 
-task_prompt="$1"
+# `riotbox run -- "-x is a flag"` ends option parsing, so a prompt may start
+# with '-'. A bare `--` has no prompt after it and is refused below. bin/riotbox
+# skips its image check for any first argument starting with '-', so do it here.
+if [[ "$1" == -- && $# -ge 2 ]]; then
+	shift
+	"${ROOT_DIR}/libexec/ensure-image.sh"
+	task_prompt="$1"
+else
+	task_prompt="$1"
+	# `riotbox run --agent=pi` would otherwise hand the option to the agent as its task.
+	if [[ "${task_prompt}" == --agent* ]]; then
+		echo "Error: --agent goes before the command: riotbox --agent=pi run \"...\"" >&2
+		exit 2
+	fi
+	if [[ "${task_prompt}" == -* ]]; then
+		echo "Error: a prompt can't start with '-'; options go before the command (or use: riotbox run -- \"-...\")." >&2
+		exit 2
+	fi
+fi
 shift
 projects="${*:-}"
 
 export RIOTBOX_PROJECTS="${projects}"
 
 source "${ROOT_DIR}/scripts/mount-projects.sh"
-resolve_projects "${RIOTBOX_PROJECTS}"
+# shellcheck disable=SC2310  # if-condition handles non-zero; set -e suppression is intentional
+if ! resolve_projects "${RIOTBOX_PROJECTS}"; then
+	# An unquoted prompt splits into words; the second one is taken for a project.
+	for p in "$@"; do
+		if [[ "${p}" != */* && ! -d "${p}" ]]; then
+			echo "       (did you forget to quote the prompt? riotbox run \"${task_prompt} ${projects}\")" >&2
+			break
+		fi
+	done
+	exit 1
+fi
 
 # Resolve the agent's argv via the registry. The previous implementation
 # had a per-agent case statement here; with the registry every agent
@@ -52,7 +82,6 @@ echo "Launching ${agent} in riotbox..."
 echo "   Projects: ${PROJECT_SUMMARY}"
 echo "   Task    : ${task_prompt}"
 echo "   Workdir : /workspace"
-echo "   Network : enabled (no host credentials mounted)"
 echo ""
 
 # Non-interactive runs should never prompt to create a git repo, even when a
