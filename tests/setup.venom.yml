@@ -1013,7 +1013,7 @@ testcases:
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
           for opt in --help -h; do
-            HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" "${opt}" </dev/null 2>&1 || echo "SETUPSH_RC_FAIL ${opt}"
+            LC_ALL=C HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" "${opt}" </dev/null 2>&1 || echo "SETUPSH_RC_FAIL ${opt}"
             env -u RIOTBOX_DIR HOME="${FAKE_HOME}" "{{.riotbox_dir}}/libexec/setup.sh" "${opt}" </dev/null 2>&1 || echo "LIBEXEC_RC_FAIL ${opt}"
           done
           test ! -e "${FAKE_HOME}/.local" && echo NOTHING_INSTALLED

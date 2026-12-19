@@ -18,7 +18,7 @@ set -euo pipefail
 for arg in "$@"; do
 	case "${arg}" in
 	--help | -h)
-		sed -n '3,/^# ──*$/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
+		sed -n '3,/^# ─/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
 		exit 0
 		;;
 	*) ;;
