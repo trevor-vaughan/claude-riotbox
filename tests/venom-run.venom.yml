@@ -1,0 +1,50 @@
+name: scripts/venom-run.sh — hermetic runtime environment
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+# Pins that a direct venom run drops every RIOTBOX_* variable inherited from
+# the caller (a riotbox session exports RIOTBOX_NESTED=1, RIOTBOX_AGENT, ...)
+# and ignores the caller's host config, while the allowlisted test opt-ins
+# (RIOTBOX_CONFIG_E2E, RIOTBOX_REQUIRE_GIT_AI, ...) still reach the suite. The script is copied into a throwaway tree with a stub
+# venom-output.sh and a fake `venom` that reports what it sees, so no real suite
+# runs.
+
+testcases:
+  - name: inherited RIOTBOX_* variables and host config are scrubbed, allowlisted opt-ins survive
+    steps:
+      - type: exec
+        script: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "${tmp}"' EXIT
+          mkdir -p "${tmp}/scripts" "${tmp}/.taskfiles/scripts" "${tmp}/bin"
+          cp "{{.riotbox_dir}}/scripts/venom-run.sh" "${tmp}/scripts/"
+          echo 0.0.0 > "${tmp}/VERSION"
+          printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "${tmp}/.taskfiles/scripts/venom-output.sh"
+          cat > "${tmp}/bin/venom" <<'FAKE'
+          #!/usr/bin/env bash
+          for v in RIOTBOX_NESTED RIOTBOX_AGENT RIOTBOX_CM_PLUGIN_DIR RIOTBOX_EXTRA_ARGS RIOTBOX_PROJECTS RIOTBOX_STATE_ROOT RIOTBOX_REQUIRE_GIT_AI; do
+            echo "${v}=${!v-unset}"
+          done
+          echo "RIOTBOX_CONFIG_E2E=${RIOTBOX_CONFIG_E2E-unset}"
+          echo "XDG_CONFIG_HOME=${XDG_CONFIG_HOME#"${TEST_TMP}"}"
+          echo "RIOTBOX_SYSCONF_DIR=${RIOTBOX_SYSCONF_DIR#"${TEST_TMP}"}"
+          FAKE
+          chmod +x "${tmp}/.taskfiles/scripts/venom-output.sh" "${tmp}/bin/venom"
+          TEST_TMP="${tmp}" RIOTBOX_PROJECTS=/p RIOTBOX_STATE_ROOT=/s RIOTBOX_REQUIRE_GIT_AI=1 \
+            RIOTBOX_NESTED=1 RIOTBOX_AGENT=x RIOTBOX_CM_PLUGIN_DIR=/x RIOTBOX_EXTRA_ARGS=--x \
+            RIOTBOX_CONFIG_E2E=1 XDG_CONFIG_HOME=/nonexistent RIOTBOX_SYSCONF_DIR=/nonexistent \
+            PATH="${tmp}/bin:${PATH}" bash "${tmp}/scripts/venom-run.sh" 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "RIOTBOX_NESTED=unset"
+          - result.systemout ShouldContainSubstring "RIOTBOX_AGENT=unset"
+          - result.systemout ShouldContainSubstring "RIOTBOX_CM_PLUGIN_DIR=unset"
+          - result.systemout ShouldContainSubstring "RIOTBOX_EXTRA_ARGS=unset"
+          - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_E2E=1"
+          - result.systemout ShouldContainSubstring "XDG_CONFIG_HOME=/.test-output/empty-config"
+          - result.systemout ShouldContainSubstring "RIOTBOX_SYSCONF_DIR=/.test-output/empty-config"
+          - result.systemout ShouldContainSubstring "RIOTBOX_PROJECTS=unset"
+          - result.systemout ShouldContainSubstring "RIOTBOX_STATE_ROOT=unset"
+          - result.systemout ShouldContainSubstring "RIOTBOX_REQUIRE_GIT_AI=1"
+          - result.systemout ShouldNotContainSubstring "/nonexistent"

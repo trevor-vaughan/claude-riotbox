@@ -58,6 +58,26 @@ for arg in "$@"; do
 	esac
 done
 
+# Hermetic runtime mode. A suite must see the same riotbox settings under
+# this script as under `task test` (clean container), whatever shell or
+# riotbox session it is run from. Inside a session RIOTBOX_NESTED=1,
+# RIOTBOX_AGENT, ... are exported, and the host config files set more; both
+# change launch.sh behaviour (e.g. NESTED refuses project mounting), so cases
+# that launch without setting them fail. Unset every inherited RIOTBOX_*
+# variable except the test opt-ins below, which suites read from the caller;
+# suites export anything else they need themselves. A new caller opt-in must
+# be added to this allowlist. The config lookups point at an empty directory.
+allowed_opt_ins=" RIOTBOX_CONFIG_E2E RIOTBOX_EGRESS_E2E RIOTBOX_EGRESS_IMAGE RIOTBOX_REQUIRE_GIT_AI RIOTBOX_REQUIRE_CM_NODE RIOTBOX_TEST_NVAPIKEY "
+# shellcheck disable=SC2312  # grep exits 1 when no RIOTBOX_* variable is set
+while IFS= read -r inherited_var; do
+	if [[ "${allowed_opt_ins}" != *" ${inherited_var} "* ]]; then
+		unset "${inherited_var}"
+	fi
+done < <(compgen -e | grep '^RIOTBOX_')
+EMPTY_CONFIG_DIR="${OUTPUT_DIR}/empty-config"
+mkdir -p "${EMPTY_CONFIG_DIR}"
+export XDG_CONFIG_HOME="${EMPTY_CONFIG_DIR}" RIOTBOX_SYSCONF_DIR="${EMPTY_CONFIG_DIR}"
+
 cd "${OUTPUT_DIR}"
 
 # shellcheck disable=SC2312  # var assembly — command -v/cat fallbacks are intentional
