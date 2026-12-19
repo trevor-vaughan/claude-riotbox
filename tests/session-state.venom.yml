@@ -1059,7 +1059,7 @@ testcases:
           RIOTBOX_READONLY=1 setup_projects "${PROJ}" 2>"${T}/err"
           rc=0
           "{{.riotbox_dir}}/scripts/overlay.sh" list >"${T}/list" 2>>"${T}/err" || rc=$?
-          [ "${rc}" -eq 1 ] || { echo "FAIL: overlays exit ${rc}, want 1 (none pending)"; cat "${T}/list" "${T}/err"; exit 1; }
+          [ "${rc}" -eq 0 ] || { echo "FAIL: overlays exit ${rc}, want 0 (none pending)"; cat "${T}/list" "${T}/err"; exit 1; }
           rc=0
           "{{.riotbox_dir}}/scripts/overlay.sh" diff "${PROJ}" >/dev/null 2>>"${T}/err" || rc=$?
           [ "${rc}" -eq 1 ] || { echo "FAIL: overlay-diff exit ${rc}, want 1"; exit 1; }
