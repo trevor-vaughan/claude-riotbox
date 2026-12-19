@@ -3,8 +3,8 @@ bin/riotbox
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.7",
-  "base_commit_sha": "7883e94ab4a1de3d83207b36db043b231983dda0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "af24e5bd26c560c77066d93f810605b21f2c09f8",
   "prompts": {},
   "sessions": {
     "s_38642717202651": {
