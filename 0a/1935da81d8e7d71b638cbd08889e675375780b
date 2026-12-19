@@ -1,0 +1,29 @@
+tests/config-layer.venom.yml
+  s_8a475a4f6fd892::t_4325c11360a294 77,105,129,154,184
+tests/lib/egress-test-helpers.sh
+  s_8a475a4f6fd892::t_f67b8e08a5f0ca 30
+tests/lib/session-state-helpers.sh
+  s_8a475a4f6fd892::t_b8aa05bf8ef310 36
+tests/lib/wrapper-test-helpers.sh
+  s_8a475a4f6fd892::t_ae1fb810df985e 20
+tests/mount-format-triple.venom.yml
+  s_8a475a4f6fd892::t_24440854f9f091 20,39-40,53,88
+tests/mounts-conf.venom.yml
+  s_8a475a4f6fd892::t_6fc157a0ff113c 27,46,70,87,116,142,162,182-183,209,235,274,304,334,360,384,411,438,463
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0a1935da81d8e7d71b638cbd08889e675375780b",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
