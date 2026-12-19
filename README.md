@@ -69,6 +69,9 @@ riotbox shell
 
 # After a run, rewrite the agent's commits to use your identity
 riotbox reown
+
+# Everyday commands; `help --all` lists every command
+riotbox help
 ```
 
 Start from the main checkout, not a linked `git worktree`. A worktree's `.git`

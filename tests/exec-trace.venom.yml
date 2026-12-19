@@ -22,7 +22,7 @@ testcases:
             [ "${rc}" -eq 2 ] || { echo "BAD: 'trace ${args}' exited ${rc}, want 2" >&2; exit 1; }
           done
           rb --help | grep -q '^usage: riotbox trace list' || { echo "BAD: --help" >&2; exit 1; }
-          bash "{{.root}}/bin/riotbox" --help | grep -q '^  trace <list|log>' || { echo "BAD: top-level help" >&2; exit 1; }
+          bash "{{.root}}/bin/riotbox" help --all | grep -q '^  trace <list|log>' || { echo "BAD: top-level help" >&2; exit 1; }
           out="$(rb list)"; [[ "${out}" == "No traced sessions." ]] || { echo "BAD: empty list: ${out}" >&2; exit 1; }
           TR="${XDG_DATA_HOME}/riotbox-trace"
           mkdir -p "${TR}/riotbox-demo"

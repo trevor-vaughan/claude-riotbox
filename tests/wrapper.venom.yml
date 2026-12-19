@@ -298,7 +298,7 @@ testcases:
     steps:
       - type: exec
         script: |
-          "{{.riotbox_dir}}/bin/riotbox" help
+          "{{.riotbox_dir}}/bin/riotbox" help --all
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "session-migrate [project...]"
@@ -716,7 +716,7 @@ testcases:
           setup_wrapper_test
           trap 'rm -rf "${TEST_DIR}"' EXIT
           cd "${TEST_DIR}/projects"
-          "${TEST_DIR}/app/bin/riotbox" help
+          "${TEST_DIR}/app/bin/riotbox" help --all
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "agents"

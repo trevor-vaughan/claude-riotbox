@@ -18,7 +18,7 @@ testcases:
     steps:
       - type: exec
         script: |
-          "{{.riotbox_dir}}/bin/riotbox" help
+          "{{.riotbox_dir}}/bin/riotbox" help --all
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "run"
@@ -70,7 +70,7 @@ testcases:
   - name: help lists setup
     steps:
       - type: exec
-        script: '"{{.riotbox_dir}}/bin/riotbox" help'
+        script: '"{{.riotbox_dir}}/bin/riotbox" help --all'
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "setup [--yes] [--no-image]"
@@ -84,3 +84,185 @@ testcases:
           - 'result.systemout ShouldContainSubstring "Usage: riotbox setup [--yes] [--no-image]"'
           - result.systemout ShouldContainSubstring "podman system reset"
           - result.systemout ShouldNotContainSubstring "RiotBox host setup"
+
+  - name: bare riotbox and help print the short everyday help
+    steps:
+      - type: exec
+        script: |
+          for args in "" help -h --help; do
+            # shellcheck disable=SC2086 # empty args on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${args})"
+            printf '%s\n' "${out}" | grep -q 'run "prompt"' || { echo "BAD [${args}]: no run"; exit 1; }
+            printf '%s\n' "${out}" | grep -q '^  setup ' || { echo "BAD [${args}]: no setup"; exit 1; }
+            printf '%s\n' "${out}" | grep -q "help --all" || { echo "BAD [${args}]: no pointer"; exit 1; }
+            for hidden in nested-run session-reset tokscale checkpoint-prune; do
+              if printf '%s\n' "${out}" | grep -q "${hidden}"; then echo "BAD [${args}]: lists ${hidden}"; exit 1; fi
+            done
+            lines="$(printf '%s\n' "${out}" | wc -l)"
+            [ "${lines}" -le 25 ] || { echo "BAD [${args}]: ${lines} lines"; exit 1; }
+            wide="$(printf '%s\n' "${out}" | awk 'length > 80' | wc -l)"
+            [ "${wide}" -eq 0 ] || { echo "BAD [${args}]: ${wide} lines over 80 columns"; exit 1; }
+            for shown in checkpoints install-hooks; do
+              printf '%s\n' "${out}" | grep -q "^  ${shown} " || { echo "BAD [${args}]: no ${shown}"; exit 1; }
+            done
+          done
+          echo SHORT_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring SHORT_OK
+
+  - name: help --all lists every command
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" help --all'
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "nested-run / nested-shell"
+          - result.systemout ShouldContainSubstring "session-reset [all] [force]"
+          - result.systemout ShouldContainSubstring "tokscale [args...]"
+          - result.systemout ShouldContainSubstring "checkpoint-prune"
+
+  - name: run, shell and resume have their own help stanzas
+    steps:
+      - type: exec
+        script: |
+          for verb in run shell resume; do
+            for form in "${verb} --help" "help ${verb}"; do
+              # shellcheck disable=SC2086 # split on purpose
+              out="$("{{.riotbox_dir}}/bin/riotbox" ${form})"
+              printf '%s\n' "${out}" | grep -q "^Usage: riotbox ${verb}" || { echo "BAD [${form}]: no usage"; exit 1; }
+              printf '%s\n' "${out}" | grep -q 'RIOTBOX_CHECKPOINT=0' || { echo "BAD [${form}]: no knobs"; exit 1; }
+              printf '%s\n' "${out}" | grep -q 'https://github.com/.*/docs/usage' || { echo "BAD [${form}]: no docs pointer"; exit 1; }
+              if printf '%s\n' "${out}" | grep -q 'session-reset'; then echo "BAD [${form}]: full list"; exit 1; fi
+            done
+          done
+          echo STANZA_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring STANZA_OK
+
+  - name: reown and checkpoints --help route to their scripts
+    steps:
+      - type: exec
+        script: |
+          d="$(mktemp -d)"
+          trap 'rm -rf "${d}"' EXIT
+          cd "${d}"
+          for form in "reown --help" "reown -h" "help reown"; do
+            # shellcheck disable=SC2086 # split on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${form})" || { echo "BAD [${form}]: nonzero"; exit 1; }
+            printf '%s\n' "${out}" | grep -q 'riotbox reown \[<since-ref>\]' || { echo "BAD [${form}]: not reown help"; exit 1; }
+          done
+          for form in "checkpoints --help" "help checkpoints"; do
+            # shellcheck disable=SC2086 # split on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${form})" || { echo "BAD [${form}]: nonzero"; exit 1; }
+            printf '%s\n' "${out}" | grep -q 'checkpoint-prune' || { echo "BAD [${form}]: not checkpoints help"; exit 1; }
+          done
+          echo ROUTE_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring ROUTE_OK
+
+  - name: a verb without its own stanza shows its entry from the full list
+    steps:
+      - type: exec
+        script: |
+          for form in "session-list --help" "help session-list"; do
+            # shellcheck disable=SC2086 # split on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${form})"
+            printf '%s\n' "${out}" | grep -q 'List all RiotBox sessions' || { echo "BAD [${form}]: no entry"; exit 1; }
+            printf '%s\n' "${out}" | grep -q 'help --all' || { echo "BAD [${form}]: no pointer"; exit 1; }
+            if printf '%s\n' "${out}" | grep -q 'session-reset'; then echo "BAD [${form}]: full list"; exit 1; fi
+          done
+          echo ENTRY_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring ENTRY_OK
+
+  - name: an entry includes its continuation lines
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" session-reset --help'
+        assertions:
+          - result.code ShouldEqual 0
+          - 'result.systemout ShouldContainSubstring "all: every session"'
+          - result.systemout ShouldNotContainSubstring "session-list"
+
+  - name: either name of a combined row finds the entry
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" help nested-shell'
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "nested-run / nested-shell"
+          - result.systemout ShouldNotContainSubstring "socket-run"
+
+  - name: help <verb> with its own stanza matches <verb> --help
+    steps:
+      - type: exec
+        script: |
+          a="$("{{.riotbox_dir}}/bin/riotbox" help setup)"
+          b="$("{{.riotbox_dir}}/bin/riotbox" setup --help)"
+          [ "${a}" = "${b}" ] && echo SAME
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring SAME
+
+  - name: help for an unknown command is an error
+    steps:
+      - type: exec
+        script: |
+          for form in "help frob" "frob --help"; do
+            # shellcheck disable=SC2086 # split on purpose
+            rc=0; err="$("{{.riotbox_dir}}/bin/riotbox" ${form} 2>&1 >/dev/null)" || rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD [${form}]: rc ${rc}"; exit 1; }
+            printf '%s\n' "${err}" | grep -q "unknown command 'frob'" || { echo "BAD [${form}]: ${err}"; exit 1; }
+          done
+          echo UNKNOWN_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring UNKNOWN_OK
+
+  - name: help version shows the version entry
+    steps:
+      - type: exec
+        script: |
+          set -e
+          a="$("{{.riotbox_dir}}/bin/riotbox" help version)"
+          b="$("{{.riotbox_dir}}/bin/riotbox" --version --help)"
+          printf '%s\n' "${a}" | grep -q 'Show the current version' || { echo "BAD: help version"; exit 1; }
+          printf '%s\n' "${b}" | grep -q 'Show the current version' || { echo "BAD: --version --help"; exit 1; }
+          echo VERSION_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring VERSION_OK
+
+  - name: help for a header or continuation word is an error
+    steps:
+      - type: exec
+        script: |
+          for form in "help May" "session --help"; do
+            # shellcheck disable=SC2086 # split on purpose
+            rc=0; err="$("{{.riotbox_dir}}/bin/riotbox" ${form} 2>&1 >/dev/null)" || rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD [${form}]: rc ${rc}"; exit 1; }
+            printf '%s\n' "${err}" | grep -q "unknown command" || { echo "BAD [${form}]: ${err}"; exit 1; }
+          done
+          echo NOROW_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring NOROW_OK
+
+  - name: --help after a project path shows the shell entry
+    steps:
+      - type: exec
+        script: |
+          d="$(mktemp -d)"; trap 'rmdir "${d}"' EXIT
+          out="$("{{.riotbox_dir}}/bin/riotbox" "${d}" --help)"
+          printf '%s\n' "${out}" | grep -q 'Open a shell here' || { echo "BAD: ${out}"; exit 1; }
+          rc=0; "{{.riotbox_dir}}/bin/riotbox" "${d}/nope" --help >/dev/null 2>&1 || rc=$?
+          [ "${rc}" -eq 2 ] || { echo "BAD: missing path rc ${rc}"; exit 1; }
+          "{{.riotbox_dir}}/bin/riotbox" help . | grep -q 'Open a shell here' || { echo "BAD: help ."; exit 1; }
+          echo PATH_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring PATH_OK

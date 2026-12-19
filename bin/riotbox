@@ -51,6 +51,46 @@ socket_warning() {
 
 usage() {
 	cat <<EOF
+RiotBox runs an AI coding agent (Claude Code, opencode or Pi) autonomously
+in a container against your project.
+
+Usage: riotbox [--agent=<claude|opencode|pi>] <command> [args...]
+
+Get started:
+  setup                        Check and configure this host, build the image
+  doctor                       Check the host; prints a fix for each problem
+
+Everyday:
+  run "prompt" [projects...]   Run the agent on a task
+  shell [projects...]          Open a shell in the container (also: riotbox .)
+  resume [projects...]         Resume the last session
+  audit [args...]              Audit an untrusted repo (read-only workspace)
+  reown [flags...]             Rewrite the agent's commits to your git identity
+  checkpoints [dir...]         List the snapshots taken before each session
+  install-hooks                Block pushes made under the container identity
+  session-list                 List sessions
+  update                       Upgrade the agent and LLM tools in the image
+
+--agent defaults to claude; RIOTBOX_AGENT sets it too.
+'riotbox help --all' lists every command; 'riotbox help <command>' shows one.
+Docs: https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage
+EOF
+}
+
+# Print <cmd>'s entry from usage_all: its row plus indented continuation
+# lines. A combined row ("nested-run / nested-shell") matches either name.
+# Exit 1 when usage_all has no such entry.
+print_command_entry() {
+	usage_all | awk -v c="$1" '
+		done { next }
+		!on && /^  [^ ]/ && ($1 == c || ($2 == "/" && $3 == c)) { on = 1; found = 1; print; next }
+		on && /^   / { print; next }
+		on { done = 1 }
+		END { exit !found }'
+}
+
+usage_all() {
+	cat <<EOF
 Usage: riotbox [--agent=<name>] <command> [args...]
 
 Global flags:
@@ -58,7 +98,7 @@ Global flags:
                                May also be set via RIOTBOX_AGENT env var.
 
 Session commands:
-  .                            Open a shell in the current directory
+  . | <dir>...                 Open a shell here or in the given dirs
   shell [projects...]          Open a shell (explicit)
   run "prompt" [projects...]   Run the agent with a prompt
   resume [projects...]         Resume the last session
@@ -131,7 +171,7 @@ Info:
   ctx-stats [args...]          Context Mode savings recorded across sessions
   doctor                       Verify host setup (preflight checks)
   version                      Show the current version
-  help                         Show this help
+  help [--all | <command>]     Show the short help, this list, or one command's help
 EOF
 }
 
@@ -194,6 +234,7 @@ esac
 # to a short stanza printed here. Without this, `riotbox audit --help`
 # was treated as the prompt argument and silently sent to the agent.
 print_command_help() {
+	local entry_name
 	case "$1" in
 	audit) exec "${LIBEXEC}/audit.sh" --help ;;
 	egress) exec "${LIBEXEC}/egress.sh" --help ;;
@@ -201,6 +242,46 @@ print_command_help() {
 	hub) exec "${LIBEXEC}/hub.sh" --help ;;
 	install-hooks) exec "${LIBEXEC}/install-hooks.sh" --help ;;
 	ctx-stats) exec "${SCRIPTS}/ctx-stats.sh" --help ;;
+	reown) exec "${SCRIPTS}/reown-commits.sh" --help ;;
+	checkpoints) exec "${LIBEXEC}/checkpoints.sh" --help ;;
+	run)
+		echo 'Usage: riotbox run "prompt" [project ...]'
+		echo ""
+		echo "Run the agent unattended on a task, in a container. Projects default"
+		echo "to the current directory. Every project's git repo is checkpointed"
+		echo "first, so you can roll back (see 'riotbox checkpoints')."
+		echo "  RIOTBOX_NETWORK=none   Remove the container's outbound network"
+		echo "  RIOTBOX_CHECKPOINT=0   Skip the pre-session checkpoint (warns)"
+		echo "  RIOTBOX_GIT_INIT=1     git-init a non-git project instead of warning"
+		echo "A prompt that starts with '-' goes after '--': riotbox run -- \"-x ...\""
+		echo "Docs: commands-and-tools.md and safety.md in"
+		echo "      https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage"
+		;;
+	shell)
+		echo "Usage: riotbox shell [project ...]"
+		echo "       riotbox . | riotbox <dir>..."
+		echo ""
+		echo "Open an interactive shell in the container, with the agent and its"
+		echo "tools installed. Projects default to the current directory and are"
+		echo "checkpointed first."
+		echo "  SESSION_BRANCH=1|0     Always / never create a session branch"
+		echo "                         (unset: ask on a terminal)"
+		echo "  RIOTBOX_NETWORK=none   Remove the container's outbound network"
+		echo "  RIOTBOX_CHECKPOINT=0   Skip the pre-session checkpoint (warns)"
+		echo "Docs: commands-and-tools.md and safety.md in"
+		echo "      https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage"
+		;;
+	resume)
+		echo "Usage: riotbox resume [project ...]"
+		echo ""
+		echo "Continue the last session of the selected agent (--agent or"
+		echo "RIOTBOX_AGENT) in a container. Projects default to the current"
+		echo "directory and are checkpointed first."
+		echo "  RIOTBOX_NETWORK=none   Remove the container's outbound network"
+		echo "  RIOTBOX_CHECKPOINT=0   Skip the pre-session checkpoint (warns)"
+		echo "Docs: commands-and-tools.md in"
+		echo "      https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage"
+		;;
 	setup)
 		echo "Usage: riotbox setup [--yes] [--no-image]"
 		echo ""
@@ -307,9 +388,28 @@ print_command_help() {
 		echo "dir is created."
 		;;
 	*)
-		# Fall back to the global usage; common verbs are documented
-		# there. Avoid pretending we have a man page for everything.
-		usage
+		# No dedicated stanza: show the command's entry from the full
+		# list; aliases map to their canonical verb. No entry means the
+		# word is not a command, same as the dispatcher's unknown-command error.
+		entry_name="$1"
+		case "${entry_name}" in
+		-h | --help) entry_name=help ;;
+		--version | -V) entry_name=version ;;
+		*) ;;
+		esac
+		# shellcheck disable=SC2310  # non-zero means "no entry" / "not a path"; set -e is suppressed in if-conditions intentionally
+		if print_command_entry "${entry_name}"; then
+			echo ""
+			echo "'riotbox help --all' lists every command."
+		# An existing path is the `riotbox <dir>...` shell form, not a typo.
+		elif all_paths "$1"; then
+			print_command_entry .
+			echo ""
+			echo "'riotbox help --all' lists every command."
+		else
+			echo "Error: unknown command '$1'. Run 'riotbox help'." >&2
+			exit 2
+		fi
 		;;
 	esac
 }
@@ -320,7 +420,15 @@ if [[ "${1:-}" = "-h" ]] || [[ "${1:-}" = "--help" ]]; then
 fi
 
 case "${cmd}" in
-help | -h | --help) usage ;;
+help | -h | --help)
+	if [[ "${1:-}" = "--all" ]]; then
+		usage_all
+	elif [[ -n "${1:-}" ]]; then
+		print_command_help "$1"
+	else
+		usage
+	fi
+	;;
 version | --version | -V) echo "riotbox ${VERSION}" ;;
 doctor) exec "${SCRIPTS}/preflight.sh" "$@" ;;
 setup) exec "${LIBEXEC}/setup.sh" "$@" ;;

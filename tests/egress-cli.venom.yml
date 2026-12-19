@@ -47,7 +47,7 @@ testcases:
           [[ "${err}" == *"ERROR: give only one of --enable, --deny, --disable and --clear"* ]] || { echo "BAD: enable+deny: ${err}" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress permissive --enable|--deny|--disable|--clear' || { echo "BAD: help lacks permissive" >&2; exit 1; }
           rb --help | tr -s ' \n' ' ' | grep -qF 'forward everything except what egress.conf or `riotbox egress deny` denies; those still get 403' || { echo "BAD: help lacks --deny line" >&2; exit 1; }
-          bash "{{.root}}/bin/riotbox" --help | grep -q '^  egress <list|groups|allow|deny|strict|permissive|log|reload>' || { echo "BAD: top-level help lacks permissive and log" >&2; exit 1; }
+          bash "{{.root}}/bin/riotbox" help --all | grep -q '^  egress <list|groups|allow|deny|strict|permissive|log|reload>' || { echo "BAD: top-level help lacks permissive and log" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress log ' || { echo "BAD: help lacks log" >&2; exit 1; }
           rb --help | grep -q '^       riotbox egress groups$' || { echo "BAD: help lacks groups" >&2; exit 1; }
           echo OK

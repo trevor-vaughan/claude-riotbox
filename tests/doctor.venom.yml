@@ -605,7 +605,7 @@ testcases:
           # route it to scripts/preflight.sh. The help check confirms the verb
           # is user-discoverable; the static grep confirms the dispatch target
           # without launching a real preflight (which probes the host).
-          "{{.riotbox_dir}}/bin/riotbox" help | grep -q '^  doctor ' \
+          "{{.riotbox_dir}}/bin/riotbox" help --all | grep -q '^  doctor ' \
               || { echo "BAD: help missing doctor" >&2; exit 1; }
           grep -Eq 'doctor\).*preflight\.sh' "{{.riotbox_dir}}/bin/riotbox" \
               || { echo "BAD: dispatch missing preflight.sh" >&2; exit 1; }

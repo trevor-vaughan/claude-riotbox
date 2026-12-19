@@ -42,7 +42,7 @@ testcases:
               test -L /usr/bin/riotbox
               test -f /etc/riotbox/config
               riotbox version | grep -q riotbox
-              riotbox help | grep -q nested-run
+              riotbox help --all | grep -q nested-run
               echo RPM_OK
             '
         assertions:
