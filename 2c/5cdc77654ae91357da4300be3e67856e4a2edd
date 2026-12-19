@@ -1,0 +1,29 @@
+THREAT_MODEL.md
+  s_d4a97a1fe0492a::t_49aa12983200d7 1646,1651,1656
+docs/dev/mount-projects.md
+  s_d4a97a1fe0492a::t_7c6f4a5e375ed8 231-251
+docs/usage/agents.md
+  s_d4a97a1fe0492a::t_759e6bf97239ff 69
+docs/usage/commands-and-tools.md
+  s_d4a97a1fe0492a::t_e79d95680b4dff 28-30
+docs/usage/environment-variables.md
+  s_d4a97a1fe0492a::t_26aa4819a4c403 36
+docs/usage/mounts.md
+  s_d4a97a1fe0492a::t_ffdea9903c1c78 51-64,68-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2c5cdc77654ae91357da4300be3e67856e4a2edd",
+  "prompts": {},
+  "sessions": {
+    "s_d4a97a1fe0492a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04e92065-e174-457b-8c47-18a45f4ced3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
