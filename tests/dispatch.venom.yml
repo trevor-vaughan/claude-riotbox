@@ -18,7 +18,7 @@ testcases:
     steps:
       - type: exec
         script: |
-          "{{.riotbox_dir}}/bin/riotbox" help
+          "{{.riotbox_dir}}/bin/riotbox" help --all
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "run"
@@ -66,3 +66,375 @@ testcases:
         assertions:
           - result.code ShouldEqual 2
           - result.systemout ShouldContainSubstring "--agent must be one of"
+
+  - name: help lists setup
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" help --all'
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "setup [--yes] [--no-image]"
+
+  - name: setup --help states the prompt contract without running setup
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" setup --help'
+        assertions:
+          - result.code ShouldEqual 0
+          - 'result.systemout ShouldContainSubstring "Usage: riotbox setup [--yes] [--no-image]"'
+          - result.systemout ShouldContainSubstring "podman system reset"
+          - result.systemout ShouldNotContainSubstring "RiotBox host setup"
+
+  - name: bare riotbox and help print the short everyday help
+    steps:
+      - type: exec
+        script: |
+          for args in "" help -h --help; do
+            # shellcheck disable=SC2086 # empty args on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${args})"
+            printf '%s\n' "${out}" | grep -q 'run "prompt"' || { echo "BAD [${args}]: no run"; exit 1; }
+            printf '%s\n' "${out}" | grep -q '^  setup ' || { echo "BAD [${args}]: no setup"; exit 1; }
+            printf '%s\n' "${out}" | grep -q "help --all" || { echo "BAD [${args}]: no pointer"; exit 1; }
+            for hidden in nested-run session-reset tokscale checkpoint-prune; do
+              if printf '%s\n' "${out}" | grep -q "${hidden}"; then echo "BAD [${args}]: lists ${hidden}"; exit 1; fi
+            done
+            lines="$(printf '%s\n' "${out}" | wc -l)"
+            [ "${lines}" -le 25 ] || { echo "BAD [${args}]: ${lines} lines"; exit 1; }
+            wide="$(printf '%s\n' "${out}" | awk 'length > 80' | wc -l)"
+            [ "${wide}" -eq 0 ] || { echo "BAD [${args}]: ${wide} lines over 80 columns"; exit 1; }
+            for shown in checkpoints install-hooks; do
+              printf '%s\n' "${out}" | grep -q "^  ${shown} " || { echo "BAD [${args}]: no ${shown}"; exit 1; }
+            done
+          done
+          echo SHORT_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring SHORT_OK
+
+  - name: help --all lists every command
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" help --all'
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "nested-run / nested-shell"
+          - result.systemout ShouldContainSubstring "session-reset [all] [force]"
+          - result.systemout ShouldContainSubstring "tokscale [args...]"
+          - result.systemout ShouldContainSubstring "checkpoint-prune"
+
+  - name: run, shell and resume have their own help stanzas
+    steps:
+      - type: exec
+        script: |
+          for verb in run shell resume; do
+            for form in "${verb} --help" "help ${verb}"; do
+              # shellcheck disable=SC2086 # split on purpose
+              out="$("{{.riotbox_dir}}/bin/riotbox" ${form})"
+              printf '%s\n' "${out}" | grep -q "^Usage: riotbox ${verb}" || { echo "BAD [${form}]: no usage"; exit 1; }
+              printf '%s\n' "${out}" | grep -q 'RIOTBOX_CHECKPOINT=0' || { echo "BAD [${form}]: no knobs"; exit 1; }
+              printf '%s\n' "${out}" | grep -q 'https://github.com/.*/docs/usage' || { echo "BAD [${form}]: no docs pointer"; exit 1; }
+              if printf '%s\n' "${out}" | grep -q 'session-reset'; then echo "BAD [${form}]: full list"; exit 1; fi
+            done
+          done
+          echo STANZA_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring STANZA_OK
+
+  - name: reown and checkpoints --help route to their scripts
+    steps:
+      - type: exec
+        script: |
+          d="$(mktemp -d)"
+          trap 'rm -rf "${d}"' EXIT
+          cd "${d}"
+          for form in "reown --help" "reown -h" "help reown"; do
+            # shellcheck disable=SC2086 # split on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${form})" || { echo "BAD [${form}]: nonzero"; exit 1; }
+            printf '%s\n' "${out}" | grep -q 'riotbox reown \[<since-ref>\]' || { echo "BAD [${form}]: not reown help"; exit 1; }
+          done
+          for form in "checkpoints --help" "help checkpoints"; do
+            # shellcheck disable=SC2086 # split on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${form})" || { echo "BAD [${form}]: nonzero"; exit 1; }
+            printf '%s\n' "${out}" | grep -q 'checkpoint-prune' || { echo "BAD [${form}]: not checkpoints help"; exit 1; }
+          done
+          echo ROUTE_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring ROUTE_OK
+
+  - name: a verb without its own stanza shows its entry from the full list
+    steps:
+      - type: exec
+        script: |
+          for form in "session-list --help" "help session-list"; do
+            # shellcheck disable=SC2086 # split on purpose
+            out="$("{{.riotbox_dir}}/bin/riotbox" ${form})"
+            printf '%s\n' "${out}" | grep -q 'List all RiotBox sessions' || { echo "BAD [${form}]: no entry"; exit 1; }
+            printf '%s\n' "${out}" | grep -q 'help --all' || { echo "BAD [${form}]: no pointer"; exit 1; }
+            if printf '%s\n' "${out}" | grep -q 'session-reset'; then echo "BAD [${form}]: full list"; exit 1; fi
+          done
+          echo ENTRY_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring ENTRY_OK
+
+  - name: an entry includes its continuation lines
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" session-reset --help'
+        assertions:
+          - result.code ShouldEqual 0
+          - 'result.systemout ShouldContainSubstring "all: every session"'
+          - result.systemout ShouldNotContainSubstring "session-list"
+
+  - name: either name of a combined row finds the entry
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" help nested-shell'
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "nested-run / nested-shell"
+          - result.systemout ShouldNotContainSubstring "socket-run"
+
+  - name: help <verb> with its own stanza matches <verb> --help
+    steps:
+      - type: exec
+        script: |
+          a="$("{{.riotbox_dir}}/bin/riotbox" help setup)"
+          b="$("{{.riotbox_dir}}/bin/riotbox" setup --help)"
+          [ "${a}" = "${b}" ] && echo SAME
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring SAME
+
+  - name: help for an unknown command is an error
+    steps:
+      - type: exec
+        script: |
+          for form in "help frob" "frob --help"; do
+            # shellcheck disable=SC2086 # split on purpose
+            rc=0; err="$("{{.riotbox_dir}}/bin/riotbox" ${form} 2>&1 >/dev/null)" || rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD [${form}]: rc ${rc}"; exit 1; }
+            printf '%s\n' "${err}" | grep -q "unknown command 'frob'" || { echo "BAD [${form}]: ${err}"; exit 1; }
+          done
+          echo UNKNOWN_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring UNKNOWN_OK
+
+  - name: help version shows the version entry
+    steps:
+      - type: exec
+        script: |
+          set -e
+          a="$("{{.riotbox_dir}}/bin/riotbox" help version)"
+          b="$("{{.riotbox_dir}}/bin/riotbox" --version --help)"
+          printf '%s\n' "${a}" | grep -q 'Show the current version' || { echo "BAD: help version"; exit 1; }
+          printf '%s\n' "${b}" | grep -q 'Show the current version' || { echo "BAD: --version --help"; exit 1; }
+          echo VERSION_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring VERSION_OK
+
+  - name: help for a header or continuation word is an error
+    steps:
+      - type: exec
+        script: |
+          for form in "help May" "session --help"; do
+            # shellcheck disable=SC2086 # split on purpose
+            rc=0; err="$("{{.riotbox_dir}}/bin/riotbox" ${form} 2>&1 >/dev/null)" || rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD [${form}]: rc ${rc}"; exit 1; }
+            printf '%s\n' "${err}" | grep -q "unknown command" || { echo "BAD [${form}]: ${err}"; exit 1; }
+          done
+          echo NOROW_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring NOROW_OK
+
+  - name: --help after a project path shows the shell entry
+    steps:
+      - type: exec
+        script: |
+          d="$(mktemp -d)"; trap 'rmdir "${d}"' EXIT
+          out="$("{{.riotbox_dir}}/bin/riotbox" "${d}" --help)"
+          printf '%s\n' "${out}" | grep -q 'Open a shell here' || { echo "BAD: ${out}"; exit 1; }
+          rc=0; "{{.riotbox_dir}}/bin/riotbox" "${d}/nope" --help >/dev/null 2>&1 || rc=$?
+          [ "${rc}" -eq 2 ] || { echo "BAD: missing path rc ${rc}"; exit 1; }
+          "{{.riotbox_dir}}/bin/riotbox" help . | grep -q 'Open a shell here' || { echo "BAD: help ."; exit 1; }
+          echo PATH_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring PATH_OK
+
+  # A missing prompt must reach the usage error, not an image-build offer.
+  # The stub ensure-image records itself; run.sh's real usage text is not
+  # needed — the stub run.sh is what the dispatcher must still call.
+  - name: run, nested-run and socket-run validate arguments before ensure_image
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/wrapper-test-helpers.sh"
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          setup_wrapper_test
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          printf '#!/usr/bin/env bash\necho "CALL ensure-image" >> "%s"\n' "${CAPTURE}" > "${TEST_DIR}/app/libexec/ensure-image.sh"
+          cd "${TEST_DIR}/projects"
+          for verb in run nested-run socket-run; do
+            for args in "" "--agent=pi" "--agent pi" "-x"; do
+              : > "${CAPTURE}"
+              # shellcheck disable=SC2086 # split on purpose
+              "${TEST_DIR}/app/bin/riotbox" "${verb}" ${args} >/dev/null 2>&1
+              grep -q "CALL run.sh" "${CAPTURE}" || { echo "BAD [${verb} ${args}]: run.sh not reached"; exit 1; }
+              ! grep -q "CALL ensure-image" "${CAPTURE}" || { echo "BAD [${verb} ${args}]: ensure_image ran first"; exit 1; }
+            done
+            : > "${CAPTURE}"
+            "${TEST_DIR}/app/bin/riotbox" "${verb}" "do work" >/dev/null 2>&1
+            grep -q "CALL ensure-image" "${CAPTURE}" || { echo "BAD [${verb}]: valid prompt skipped ensure_image"; exit 1; }
+          done
+          echo ORDER_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring ORDER_OK
+
+  # The network line lives in launch.sh so `shell` gets it as well as `run`.
+  # Real launch.sh, stub podman: no container is started.
+  - name: launch.sh states the real network mode and points at riotbox mounts
+    steps:
+      - type: exec
+        script: |
+          stub="$(mktemp -d)"; trap 'rm -rf "${stub}"' EXIT
+          printf '#!/usr/bin/env bash\nexit 0\n' > "${stub}/podman"; chmod +x "${stub}/podman"
+          mkdir -p "${stub}/home/.config/riotbox" "${stub}/proj"
+          : > "${stub}/home/.config/riotbox/mounts.conf"
+          export HOME="${stub}/home" XDG_CONFIG_HOME="${stub}/home/.config" XDG_DATA_HOME="${stub}/home/.local/share"
+          export ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_SYSCONF_DIR="${stub}/etc" RIOTBOX_PROJECTS="${stub}/proj"
+          export CONTAINER_CMD="${stub}/podman" IMAGE_NAME=riotbox-stub
+          unset RIOTBOX_NETWORK RIOTBOX_EGRESS RIOTBOX_EGRESS_CONF
+          banner() { (cd "${stub}/proj" && bash "{{.riotbox_dir}}/libexec/launch.sh" true 2>/dev/null </dev/null | grep -E 'Network|Mounts|credentials'); }
+
+          out="$(banner)"
+          printf '%s\n' "${out}" | grep -q 'Network : enabled$' || { echo "BAD default: ${out}"; exit 1; }
+          printf '%s\n' "${out}" | grep -q "riotbox mounts" || { echo "BAD: no pointer to riotbox mounts: ${out}"; exit 1; }
+          ! printf '%s\n' "${out}" | grep -q 'no host credentials' || { echo "BAD: credentials claim: ${out}"; exit 1; }
+
+          out="$(RIOTBOX_NETWORK=none banner)"
+          printf '%s\n' "${out}" | grep -q 'Network : none (outbound network disabled)' || { echo "BAD none: ${out}"; exit 1; }
+
+          echo 'RIOTBOX_NETWORK=none' > "${stub}/home/.config/riotbox/config"
+          chmod 600 "${stub}/home/.config/riotbox/config"
+          out="$(banner)"
+          printf '%s\n' "${out}" | grep -q 'Network : none' || { echo "BAD config none: ${out}"; exit 1; }
+          rm "${stub}/home/.config/riotbox/config"
+
+          # The banner is printed before the proxy starts, so it is seen
+          # whether or not the stub engine can start one.
+          out="$(RIOTBOX_EGRESS=1 banner)"
+          printf '%s\n' "${out}" | grep -q 'Network : enabled, through the egress proxy' || { echo "BAD egress: ${out}"; exit 1; }
+          : > "${stub}/egress.conf"
+          out="$(RIOTBOX_EGRESS_CONF="${stub}/egress.conf" banner)"
+          printf '%s\n' "${out}" | grep -q 'Network : enabled, through the egress proxy' || { echo "BAD egress conf: ${out}"; exit 1; }
+          echo BANNER_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring BANNER_OK
+
+  - name: run.sh no longer prints the network line or vets the config itself
+    steps:
+      - type: exec
+        script: |
+          grep -q 'Network' "{{.riotbox_dir}}/libexec/run.sh" && { echo "BAD: run.sh still has a network line"; exit 1; }
+          grep -q 'riotbox_config_vet' "{{.riotbox_dir}}/libexec/run.sh" && { echo "BAD: run.sh vets the config"; exit 1; }
+          echo ONCE_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring ONCE_OK
+
+  - name: run.sh rejects a prompt that is a misplaced --agent option
+    steps:
+      - type: exec
+        script: |
+          app="$(mktemp -d)"; trap 'rm -rf "${app}"' EXIT
+          mkdir -p "${app}/libexec"
+          cp "{{.riotbox_dir}}/libexec/run.sh" "${app}/libexec/run.sh"
+          for p in "--agent=pi" "--agent"; do
+            rc=0; err="$(ROOT_DIR="${app}" bash "${app}/libexec/run.sh" "${p}" 2>&1)" || rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD [${p}]: rc ${rc}"; exit 1; }
+            printf '%s\n' "${err}" | grep -q -- '--agent goes before the command: riotbox --agent=pi run "..."' || { echo "BAD [${p}]: ${err}"; exit 1; }
+          done
+          echo AGENT_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring AGENT_OK
+
+  - name: run.sh rejects any other prompt starting with a dash
+    steps:
+      - type: exec
+        script: |
+          app="$(mktemp -d)"; trap 'rm -rf "${app}"' EXIT
+          mkdir -p "${app}/libexec"
+          cp "{{.riotbox_dir}}/libexec/run.sh" "${app}/libexec/run.sh"
+          for p in "--help" "-x" "--" "-fix the tests"; do
+            rc=0; err="$(ROOT_DIR="${app}" bash "${app}/libexec/run.sh" "${p}" 2>&1)" || rc=$?
+            [ "${rc}" -eq 2 ] || { echo "BAD [${p}]: rc ${rc}"; exit 1; }
+            printf '%s\n' "${err}" | grep -qF "a prompt can't start with '-'; options go before the command" || { echo "BAD [${p}]: ${err}"; exit 1; }
+          done
+          echo DASH_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring DASH_OK
+
+  - name: riotbox run --help prints the command help, not a launch
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/wrapper-test-helpers.sh"
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          setup_wrapper_test
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cd "${TEST_DIR}/projects"
+          out="$("${TEST_DIR}/app/bin/riotbox" run --help 2>&1)"
+          printf '%s\n' "${out}" | grep -q 'Usage: riotbox run' || { echo "BAD: ${out}"; exit 1; }
+          ! grep -q 'CALL run.sh' "${CAPTURE}" || { echo "BAD: run.sh reached"; exit 1; }
+          echo HELP_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring HELP_OK
+
+  # `riotbox mounts` promises the table a launch would apply, so the
+  # RIOTBOX_CREDFILE_VARS bind mounts have to be in it.
+  - name: mounts lists credential-file mounts that a launch would add
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/wrapper-test-helpers.sh"
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          setup_wrapper_test
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cp "{{.riotbox_dir}}/libexec/credfile-vars.sh" "${TEST_DIR}/app/libexec/credfile-vars.sh"
+          cd "${TEST_DIR}/projects"
+          unset GOOGLE_APPLICATION_CREDENTIALS AWS_SHARED_CREDENTIALS_FILE AWS_CONFIG_FILE KUBECONFIG RIOTBOX_CREDFILE_VARS
+          none="$("${TEST_DIR}/app/bin/riotbox" mounts 2>&1)"
+          printf '%s\n' "${none}" | grep -q 'Credential files' || { echo "BAD: no credentials group when none set"; exit 1; }
+          printf '%s\n' "${none}" | grep -q '(none' || { echo "BAD: empty group not stated"; exit 1; }
+
+          : > "${TEST_DIR}/gcp.json"
+          out="$(GOOGLE_APPLICATION_CREDENTIALS="${TEST_DIR}/gcp.json" "${TEST_DIR}/app/bin/riotbox" mounts 2>&1)"
+          printf '%s\n' "${out}" | grep -qF "${TEST_DIR}/gcp.json → /run/secrets/gcp-creds.json (RO)" || { echo "BAD: gcp mount missing: ${out}"; exit 1; }
+
+          out="$(RIOTBOX_CREDFILE_VARS='MY_CRED:/run/secrets/my' MY_CRED="${TEST_DIR}/gcp.json" "${TEST_DIR}/app/bin/riotbox" mounts 2>&1)"
+          printf '%s\n' "${out}" | grep -qF "→ /run/secrets/my (RO)" || { echo "BAD: custom var missing: ${out}"; exit 1; }
+
+          out="$(GOOGLE_APPLICATION_CREDENTIALS="${TEST_DIR}/nope.json" "${TEST_DIR}/app/bin/riotbox" mounts 2>&1)"
+          ! printf '%s\n' "${out}" | grep -qF "→ /run/secrets/gcp-creds.json" || { echo "BAD: missing file listed"; exit 1; }
+
+          # The config file's RIOTBOX_CREDFILE_VARS counts, as it does at launch.
+          mkdir -p "${TEST_DIR}/home/.config/riotbox"
+          printf 'RIOTBOX_CREDFILE_VARS="CFG_CRED:/run/secrets/cfg"\n' > "${TEST_DIR}/home/.config/riotbox/config"
+          chmod 600 "${TEST_DIR}/home/.config/riotbox/config"
+          out="$(HOME="${TEST_DIR}/home" XDG_CONFIG_HOME="${TEST_DIR}/home/.config" RIOTBOX_SYSCONF_DIR="${TEST_DIR}/etc" CFG_CRED="${TEST_DIR}/gcp.json" "${TEST_DIR}/app/bin/riotbox" mounts 2>&1)"
+          printf '%s\n' "${out}" | grep -qF "→ /run/secrets/cfg (RO)" || { echo "BAD: config-file var missing: ${out}"; exit 1; }
+          echo CRED_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring CRED_OK

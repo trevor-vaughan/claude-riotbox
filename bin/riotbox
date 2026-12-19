@@ -30,6 +30,14 @@ source "${RIOTBOX_DIR}/agents/registry.sh"
 
 ensure_image() { "${LIBEXEC}/ensure-image.sh"; }
 
+# run, nested-run and socket-run: a missing prompt, or one that is really an
+# option, must reach run.sh's own error before ensure_image can offer a long build.
+ensure_image_for_run() {
+	if [[ $# -gt 0 && "$1" != -* ]]; then
+		ensure_image
+	fi
+}
+
 all_paths() {
 	[[ $# -ge 1 ]] || return 1
 	for arg in "$@"; do [[ -e "${arg}" ]] || return 1; done
@@ -45,11 +53,53 @@ socket_warning() {
 	echo "WARNING: Socket mode bind-mounts the host podman socket into the container." >&2
 	echo "         This grants the container effective root on the host. Use only" >&2
 	echo "         with trusted code — this is a broader trust delegation than nested" >&2
-	echo "         mode. See docs/usage/runtime-modes.md \"Container runtime modes\" for alternatives." >&2
+	echo "         mode. See \"Container runtime modes\" in" >&2
+	echo "         https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/runtime-modes.md" >&2
+	echo "         for alternatives." >&2
 	echo "" >&2
 }
 
 usage() {
+	cat <<EOF
+RiotBox runs an AI coding agent (Claude Code, opencode or Pi) autonomously
+in a container against your project.
+
+Usage: riotbox [--agent=<claude|opencode|pi>] <command> [args...]
+
+Get started:
+  setup                        Check and configure this host, build the image
+  doctor                       Check the host; prints a fix for each problem
+
+Everyday:
+  run "prompt" [projects...]   Run the agent on a task
+  shell [projects...]          Open a shell in the container (also: riotbox .)
+  resume [projects...]         Resume the last session
+  audit [args...]              Audit an untrusted repo (read-only workspace)
+  reown [flags...]             Rewrite the agent's commits to your git identity
+  checkpoints [dir...]         List the snapshots taken before each session
+  install-hooks                Block pushes made under the container identity
+  session-list                 List sessions
+  update                       Upgrade the agent and LLM tools in the image
+
+--agent defaults to claude; RIOTBOX_AGENT sets it too.
+'riotbox help --all' lists every command; 'riotbox help <command>' shows one.
+Docs: https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage
+EOF
+}
+
+# Print <cmd>'s entry from usage_all: its row plus indented continuation
+# lines. A combined row ("nested-run / nested-shell") matches either name.
+# Exit 1 when usage_all has no such entry.
+print_command_entry() {
+	usage_all | awk -v c="$1" '
+		done { next }
+		!on && /^  [^ ]/ && ($1 == c || ($2 == "/" && $3 == c)) { on = 1; found = 1; print; next }
+		on && /^   / { print; next }
+		on { done = 1 }
+		END { exit !found }'
+}
+
+usage_all() {
 	cat <<EOF
 Usage: riotbox [--agent=<name>] <command> [args...]
 
@@ -58,20 +108,22 @@ Global flags:
                                May also be set via RIOTBOX_AGENT env var.
 
 Session commands:
-  .                            Open a shell in the current directory
+  . | <dir>...                 Open a shell here or in the given dirs
   shell [projects...]          Open a shell (explicit)
   run "prompt" [projects...]   Run the agent with a prompt
   resume [projects...]         Resume the last session
   audit [args...]              Audit an untrusted repo (read-only workspace)
   anywhere [projects...]       Serve Yep Anywhere, a phone-friendly web UI that
-                               drives Claude Code and opencode (see docs/usage/anywhere.md)
+                               drives Claude Code and opencode; see
+                               https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/anywhere.md
   hub [install|status|logs|link|new-token|uninstall]
                                Serve one page listing every running
                                riotbox anywhere session, with links; install
                                runs it as a systemd user service
   reown [flags...]             Rewrite the agent's commits to your git identity
 
-Privileged session modes (reduced isolation — see docs/usage/runtime-modes.md):
+Privileged session modes (reduced isolation). See "Container runtime modes" in
+  https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/runtime-modes.md
   nested-run / nested-shell    Enable nested podman (disables SELinux confinement)
   socket-run / socket-shell    Share the host podman socket (grants host root)
 
@@ -114,6 +166,7 @@ Checkpoint commands:
   backup-prune [dir...] <sel>       Free backup space (--keep N | --older-than Nd | --orphans; --all)
 
 Setup / maintenance:
+  setup [--yes] [--no-image]   Check and configure this host, then build the image
   mounts                       Show what would be mounted from your home dir
   install-hooks [flags...]     Install the git pre-push identity hook
   build                        Build the RiotBox image
@@ -130,7 +183,7 @@ Info:
   ctx-stats [args...]          Context Mode savings recorded across sessions
   doctor                       Verify host setup (preflight checks)
   version                      Show the current version
-  help                         Show this help
+  help [--all | <command>]     Show the short help, this list, or one command's help
 EOF
 }
 
@@ -177,12 +230,13 @@ cmd="${1:-}"
 # IMAGE_NAME first is a tag build.sh can no longer choose. The `export` with
 # no `=` is what delivers that: it marks the attribute without creating the
 # variable, so an IMAGE_NAME the user never set stays out of build.sh's
-# environment and build.sh's own default fires. Every verb that does need a
-# tag reaches ensure-image.sh or launch.sh (run.sh and libexec/audit.sh exec
-# into launch.sh), both of which read ${IMAGE_NAME} bare under set -u and
-# would abort on an unbound variable, so the default has to be applied here.
+# environment and build.sh's own default fires (setup builds through build.sh
+# too). Every verb that does need a tag reaches ensure-image.sh or launch.sh
+# (run.sh and libexec/audit.sh exec into launch.sh), both of which read
+# ${IMAGE_NAME} bare under set -u and would abort on an unbound variable, so
+# the default has to be applied here.
 case "${cmd}" in
-build | rebuild | update) export IMAGE_NAME ;;
+build | rebuild | update | setup) export IMAGE_NAME ;;
 *) export IMAGE_NAME="${IMAGE_NAME:-riotbox}" ;;
 esac
 
@@ -192,6 +246,7 @@ esac
 # to a short stanza printed here. Without this, `riotbox audit --help`
 # was treated as the prompt argument and silently sent to the agent.
 print_command_help() {
+	local entry_name
 	case "$1" in
 	audit) exec "${LIBEXEC}/audit.sh" --help ;;
 	egress) exec "${LIBEXEC}/egress.sh" --help ;;
@@ -199,6 +254,62 @@ print_command_help() {
 	hub) exec "${LIBEXEC}/hub.sh" --help ;;
 	install-hooks) exec "${LIBEXEC}/install-hooks.sh" --help ;;
 	ctx-stats) exec "${SCRIPTS}/ctx-stats.sh" --help ;;
+	reown) exec "${SCRIPTS}/reown-commits.sh" --help ;;
+	checkpoints) exec "${LIBEXEC}/checkpoints.sh" --help ;;
+	run)
+		echo 'Usage: riotbox run "prompt" [project ...]'
+		echo ""
+		echo "Run the agent unattended on a task, in a container. Projects default"
+		echo "to the current directory. Every project's git repo is checkpointed"
+		echo "first, so you can roll back (see 'riotbox checkpoints')."
+		echo "  RIOTBOX_NETWORK=none   Remove the container's outbound network"
+		echo "  RIOTBOX_CHECKPOINT=0   Skip the pre-session checkpoint (warns)"
+		echo "  RIOTBOX_GIT_INIT=1     git-init a non-git project instead of warning"
+		echo "A prompt that starts with '-' goes after '--': riotbox run -- \"-x ...\""
+		echo "Docs: commands-and-tools.md and safety.md in"
+		echo "      https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage"
+		;;
+	shell)
+		echo "Usage: riotbox shell [project ...]"
+		echo "       riotbox . | riotbox <dir>..."
+		echo ""
+		echo "Open an interactive shell in the container, with the agent and its"
+		echo "tools installed. Projects default to the current directory and are"
+		echo "checkpointed first."
+		echo "  SESSION_BRANCH=1|0     Always / never create a session branch"
+		echo "                         (unset: ask on a terminal)"
+		echo "  RIOTBOX_NETWORK=none   Remove the container's outbound network"
+		echo "  RIOTBOX_CHECKPOINT=0   Skip the pre-session checkpoint (warns)"
+		echo "Docs: commands-and-tools.md and safety.md in"
+		echo "      https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage"
+		;;
+	resume)
+		echo "Usage: riotbox resume [project ...]"
+		echo ""
+		echo "Continue the last session of the selected agent (--agent or"
+		echo "RIOTBOX_AGENT) in a container. Projects default to the current"
+		echo "directory and are checkpointed first."
+		echo "  RIOTBOX_NETWORK=none   Remove the container's outbound network"
+		echo "  RIOTBOX_CHECKPOINT=0   Skip the pre-session checkpoint (warns)"
+		echo "Docs: commands-and-tools.md in"
+		echo "      https://github.com/trevor-vaughan/claude-riotbox/tree/main/docs/usage"
+		;;
+	setup)
+		echo "Usage: riotbox setup [--yes] [--no-image]"
+		echo ""
+		echo "Get this host ready to run RiotBox: find podman or docker, configure"
+		echo "rootless podman (fuse-overlayfs, storage.conf, containers.conf), check"
+		echo "Claude credentials, build the image, then run the 'riotbox doctor' checks."
+		echo "Safe to re-run; it skips what is already done."
+		echo ""
+		echo "Every change to your system (sudo package installs, files under"
+		# shellcheck disable=SC2088 # literal tilde for display
+		echo "~/.config/containers/) asks first."
+		echo "  --yes       Answer yes to every prompt, except podman system reset"
+		echo "              and the optional kernel metacopy change, which it never runs."
+		echo "  --no-image  Skip the image build."
+		echo "RIOTBOX_SETUP_YES=1 and RIOTBOX_SETUP_NO_IMAGE=1 do the same."
+		;;
 	build | rebuild | update)
 		echo "Usage: riotbox ${1}"
 		echo ""
@@ -289,9 +400,28 @@ print_command_help() {
 		echo "dir is created."
 		;;
 	*)
-		# Fall back to the global usage; common verbs are documented
-		# there. Avoid pretending we have a man page for everything.
-		usage
+		# No dedicated stanza: show the command's entry from the full
+		# list; aliases map to their canonical verb. No entry means the
+		# word is not a command, same as the dispatcher's unknown-command error.
+		entry_name="$1"
+		case "${entry_name}" in
+		-h | --help) entry_name=help ;;
+		--version | -V) entry_name=version ;;
+		*) ;;
+		esac
+		# shellcheck disable=SC2310  # non-zero means "no entry" / "not a path"; set -e is suppressed in if-conditions intentionally
+		if print_command_entry "${entry_name}"; then
+			echo ""
+			echo "'riotbox help --all' lists every command."
+		# An existing path is the `riotbox <dir>...` shell form, not a typo.
+		elif all_paths "$1"; then
+			print_command_entry .
+			echo ""
+			echo "'riotbox help --all' lists every command."
+		else
+			echo "Error: unknown command '$1'. Run 'riotbox help'." >&2
+			exit 2
+		fi
 		;;
 	esac
 }
@@ -302,9 +432,18 @@ if [[ "${1:-}" = "-h" ]] || [[ "${1:-}" = "--help" ]]; then
 fi
 
 case "${cmd}" in
-help | -h | --help) usage ;;
+help | -h | --help)
+	if [[ "${1:-}" = "--all" ]]; then
+		usage_all
+	elif [[ -n "${1:-}" ]]; then
+		print_command_help "$1"
+	else
+		usage
+	fi
+	;;
 version | --version | -V) echo "riotbox ${VERSION}" ;;
 doctor) exec "${SCRIPTS}/preflight.sh" "$@" ;;
+setup) exec "${LIBEXEC}/setup.sh" "$@" ;;
 agents)
 	agents_max_width=0
 	for agent in "${AGENT_REGISTRY[@]}"; do
@@ -330,7 +469,7 @@ update)
 	;;
 
 run)
-	ensure_image
+	ensure_image_for_run "$@"
 	exec "${LIBEXEC}/run.sh" "$@"
 	;;
 shell)
@@ -363,7 +502,7 @@ audit)
 	;;
 
 nested-run)
-	ensure_image
+	ensure_image_for_run "$@"
 	export RIOTBOX_NESTED=1
 	nested_warning
 	exec "${LIBEXEC}/run.sh" "$@"
@@ -376,7 +515,7 @@ nested-shell)
 	exec "${LIBEXEC}/launch.sh" bash
 	;;
 socket-run)
-	ensure_image
+	ensure_image_for_run "$@"
 	export RIOTBOX_SOCKET=1
 	socket_warning
 	exec "${LIBEXEC}/run.sh" "$@"
@@ -429,6 +568,20 @@ mounts)
 	# contributed mounts (credentials nest, opencode config/auth, Pi
 	# config/auth) are listed separately as a static note so the user knows
 	# what gets added.
+	#
+	# Same config layer as libexec/launch.sh, so a RIOTBOX_CREDFILE_VARS (or
+	# mounts-affecting setting) from the config file shows here as it would
+	# at launch.
+	# shellcheck source=scripts/lib/bind-mounts.sh disable=SC1091
+	source "${SCRIPTS}/lib/bind-mounts.sh"
+	# shellcheck source=scripts/lib/host-config.sh disable=SC1091
+	source "${SCRIPTS}/lib/host-config.sh"
+	# shellcheck disable=SC2310 # it has already said why it failed
+	riotbox_config_vet || exit 1
+	for _riotbox_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
+		# shellcheck disable=SC1090
+		source "${_riotbox_config}"
+	done
 	echo "Auto-detected (always-mounted) — from scripts/detect-mounts.sh:"
 	"${SCRIPTS}/detect-mounts.sh" | while read -r _flag path; do echo "  ${path}"; done
 	echo ""
@@ -437,6 +590,21 @@ mounts)
 	RIOTBOX_DRY_RUN=1 RIOTBOX_PROJECTS="${*:-${here}}" \
 		"${SCRIPTS}/mount-projects.sh" --format=triple |
 		while IFS= read -r line; do echo "  ${line}"; done
+	echo ""
+	# shellcheck source=libexec/credfile-vars.sh disable=SC1091
+	source "${LIBEXEC}/credfile-vars.sh"
+	echo "Credential files — RIOTBOX_CREDFILE_VARS, from libexec/credfile-vars.sh:"
+	_credfile_flags="$(credfile_flags)"
+	read -r -a _credfile_words <<<"${_credfile_flags}"
+	_credfile_n=0
+	for ((_i = 0; _i < ${#_credfile_words[@]}; _i++)); do
+		if [[ "${_credfile_words[_i]}" = "-v" ]]; then
+			_spec="${_credfile_words[_i + 1]%:ro,z}"
+			echo "  ${_spec%:*} → ${_spec##*:} (RO)"
+			_credfile_n=$((_credfile_n + 1))
+		fi
+	done
+	[[ "${_credfile_n}" -gt 0 ]] || echo "  (none: no variable in the list names an existing file)"
 	echo ""
 	echo "RiotBox config — added at launch by launch.sh (not shown above):"
 	echo "  ~/.config/riotbox/ → copy made for each launch (riotbox-state/<session>/riotbox-config.*, RO), removed when it ends"

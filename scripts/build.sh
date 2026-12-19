@@ -27,6 +27,24 @@ if ! VERSION="$(cat "${PROJECT_DIR}/VERSION")" || [[ -z "${VERSION}" ]]; then
 	exit 1
 fi
 
+# One build per image name at a time: a second 15-60 minute build of the same
+# tag would only fight the first for the cache and the tag. The lock is on fd 9,
+# so the kernel drops it on any exit, including a kill. The build's children
+# inherit the fd, so the lock also outlives a killed build.sh until its engine
+# process exits. XDG_RUNTIME_DIR is per-user and private; the cache fallback is
+# created 0700 for the same reason.
+BUILD_LOCK_DIR="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}}/riotbox"
+mkdir -p "${BUILD_LOCK_DIR}"
+chmod 700 "${BUILD_LOCK_DIR}"
+BUILD_LOCK="${BUILD_LOCK_DIR}/build-${IMAGE_NAME//[^A-Za-z0-9_.-]/_}.lock"
+exec 9>>"${BUILD_LOCK}"
+if ! flock -n 9; then
+	_holder="$(cat "${BUILD_LOCK}" 2>/dev/null)" || _holder=""
+	echo "ERROR: A build of '${IMAGE_NAME}' is already running${_holder:+ (started by PID ${_holder})}; wait for it to finish, then try again." >&2
+	exit 75 # EX_TEMPFAIL; libexec/ensure-image.sh keys off it
+fi
+echo "$$" >"${BUILD_LOCK}"
+
 # Container runtime: prefer podman, fall back to docker
 if command -v podman &>/dev/null; then
 	CONTAINER_CMD="podman"
@@ -138,7 +156,8 @@ EOF
 
 After the change, verify both maps:
   podman unshare cat /proc/self/uid_map /proc/self/gid_map
-Then retry the build. See docs/usage/troubleshooting.md#required-build-uidgid-mappings for steps.
+Then retry the build. Steps:
+https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/troubleshooting.md#required-build-uidgid-mappings
 EOF
 		exit 1
 	fi
@@ -414,7 +433,10 @@ echo ""
 
 if [[ "${RIOTBOX_NONINTERACTIVE_BUILD:-}" != 1 ]] && [[ -t 0 ]]; then
 	printf "  Proceed with build? [Y/n] "
-	read -r _proceed || _proceed=""
+	if ! read -r _proceed; then
+		echo
+		_proceed=n
+	fi
 	if [[ "${_proceed}" =~ ^[Nn] ]]; then
 		echo "  Aborted by user." >&2
 		exit 1

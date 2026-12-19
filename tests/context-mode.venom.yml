@@ -1580,6 +1580,8 @@ testcases:
           exit 0
           STUB
           chmod +x "${stub_dir}/podman"
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${stub_dir}/iso"
           export HOME="${stub_dir}/home"
           unset CONTEXT_MODE_DIR CONTEXT_MODE_DATA_DIR RIOTBOX_CONTEXT_MODE RIOTBOX_AGENT
           export XDG_CONFIG_HOME="${stub_dir}/home/.config"

@@ -783,7 +783,7 @@ testcases:
           out="$(bash "{{.riotbox_dir}}/bin/riotbox" ctx-stats --ledger-dir "${LEDGER}")"
           printf '%s' "${out}" | grep -q 'no runs recorded yet' \
             || { echo "FAIL: verb not routed, got: ${out}"; exit 1; }
-          help="$(bash "{{.riotbox_dir}}/bin/riotbox" help)"
+          help="$(bash "{{.riotbox_dir}}/bin/riotbox" help --all)"
           printf '%s' "${help}" | grep -q 'ctx-stats' \
             || { echo "FAIL: verb missing from usage"; exit 1; }
           verb_help="$(bash "{{.riotbox_dir}}/bin/riotbox" ctx-stats --help)"

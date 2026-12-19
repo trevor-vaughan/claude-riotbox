@@ -19,6 +19,7 @@ they are the way they are.
 | Change `scripts/mount-projects.sh` without breaking it | [dev/mount-projects.md](dev/mount-projects.md) |
 | Build, test or release `riotbox-core`, or change how session keys are computed | [dev/riotbox-core.md](dev/riotbox-core.md) |
 | Set up a dev environment, run the tasks, cut a release | [dev/development.md](dev/development.md) |
+| Understand how the image is built and what a launch wires together | [dev/how-it-works.md](dev/how-it-works.md) |
 
 ## Layout
 
@@ -31,6 +32,7 @@ docs/
     agent-contract.md    reference   — every manifest verb, in detail
     context-mode.md      explanation — how the Context Mode integration works today
     egress.md            reference   — the egress proxy: topology, security argument, reloads
+    how-it-works.md      explanation — how the image is built and what a launch wires together
     exec-trace.md        reference   — the exec trace: strace flags and why, invariants, spike results
     os-contract.md       reference   — OS plugins: each distro's mirrors and repo rewrite
     mount-projects.md    reference   — invariants you must not break

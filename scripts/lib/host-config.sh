@@ -80,7 +80,9 @@ riotbox_config_vet() {
 		fi
 		if [[ -n "${why}" ]]; then
 			echo "ERROR: riotbox will not source ${file}: ${path} ${why}." >&2
-			echo "       Whoever can write it can run commands as you. See docs/usage/mounts.md \"Config file security\"." >&2
+			echo "       Whoever can write it can run commands as you." >&2
+			echo "       See \"Config file security\" in" >&2
+			echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 			return 1
 		fi
 		if [[ "${file}" == "${XDG_CONFIG_HOME:-${HOME}/.config}/riotbox/config" ]] &&
@@ -178,13 +180,17 @@ config_protect_mounts() {
 	cfg="${XDG_CONFIG_HOME:-${HOME}/.config}/riotbox/config"
 	if [[ "${cfg}" != /* ]]; then
 		echo "ERROR: the riotbox config path ${cfg} is not absolute: riotbox would read it relative to the current directory, which the agent may be able to write." >&2
-		echo "       Set XDG_CONFIG_HOME to an absolute path, or unset it. See docs/usage/mounts.md \"Config file security\"." >&2
+		echo "       Set XDG_CONFIG_HOME to an absolute path, or unset it." >&2
+		echo "       See \"Config file security\" in" >&2
+		echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 		return 1
 	fi
 	# shellcheck disable=SC2310 # its failure is reported here
 	if ! _config_walk "${cfg}"; then
 		echo "ERROR: the riotbox config path ${cfg} cannot be resolved: it meets a link loop, or more than 40 links." >&2
-		echo "       Fix the links on its path. See docs/usage/mounts.md \"Config file security\"." >&2
+		echo "       Fix the links on its path." >&2
+		echo "       See \"Config file security\" in" >&2
+		echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 		return 1
 	fi
 	file="${CONFIG_WALK_FILE}"
@@ -202,7 +208,9 @@ config_protect_mounts() {
 			why="$(mount_unreadable_why "${recs[i]}")"
 			[[ -n "${why}" ]] || continue
 			echo "ERROR: ${origin} has a --mount with ${why}, which riotbox cannot check for a mount reaching the riotbox config (${cfg})." >&2
-			echo "       Write it as type=bind,source=…,destination=… without quotes, or as -v. See docs/usage/mounts.md \"Config file security\"." >&2
+			echo "       Write it as type=bind,source=…,destination=… without quotes, or as -v." >&2
+			echo "       See \"Config file security\" in" >&2
+			echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 			return 1
 		done
 	done
@@ -241,7 +249,9 @@ config_protect_mounts() {
 			# shellcheck disable=SC2310 # a test, not an action
 			_config_under "${parent}" "${upper}" || _config_under "${upper}" "${reach[@]}" || continue
 			echo "ERROR: ${origin} sets ${field}: podman writes the agent's changes there, and it reaches the riotbox config (${cfg}), which runs as you on the host." >&2
-			echo "       Keep the overlay's upperdir and workdir away from ${parent} and the path to it. See docs/usage/mounts.md \"Config file security\"." >&2
+			echo "       Keep the overlay's upperdir and workdir away from ${parent} and the path to it." >&2
+			echo "       See \"Config file security\" in" >&2
+			echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 			return 1
 		done
 		[[ "${host}" = 1 && -n "${src}" && -n "${dst}" ]] || continue
@@ -250,7 +260,9 @@ config_protect_mounts() {
 		_config_under "${parent}" "${rsrc}" || _config_under "${rsrc}" "${reach[@]}" || continue
 		if [[ -n "${elevated}" ]]; then
 			echo "ERROR: ${elevated} refuses ${origin} mounting ${src}: it reaches the riotbox config (${cfg}), and CAP_SYS_ADMIN could let the agent undo the read-only mount that protects it." >&2
-			echo "       Mount a narrower directory, or run without ${elevated}. See docs/usage/mounts.md \"Config file security\"." >&2
+			echo "       Mount a narrower directory, or run without ${elevated}." >&2
+			echo "       See \"Config file security\" in" >&2
+			echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 			return 1
 		fi
 		access="$(bind_mount_access "${opts}")"
@@ -258,13 +270,17 @@ config_protect_mounts() {
 		for link in "${CONFIG_WALK_LINKS[@]}"; do
 			[[ "${link}" == "${rsrc%/}/"* ]] || continue
 			echo "ERROR: ${origin} mounts ${src} read-write, and ${link} is a link on the path to the riotbox config (${cfg}): the agent could point it at a config of its own, which would run as you on the host." >&2
-			echo "       Mount it read-only (:ro), or replace the link with what it points at. See docs/usage/mounts.md \"Config file security\"." >&2
+			echo "       Mount it read-only (:ro), or replace the link with what it points at." >&2
+			echo "       See \"Config file security\" in" >&2
+			echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 			return 1
 		done
 		# shellcheck disable=SC2310 # a test, not an action
 		if _config_under "${parent}" "${rsrc}"; then
 			echo "ERROR: ${origin} mounts ${src} read-write: it holds the riotbox config (${file}), which runs as you on the host at every launch." >&2
-			echo "       Mount it read-only (:ro), or mount a different directory. See docs/usage/mounts.md \"Config file security\"." >&2
+			echo "       Mount it read-only (:ro), or mount a different directory." >&2
+			echo "       See \"Config file security\" in" >&2
+			echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 			return 1
 		fi
 		reach_src+=("${rsrc}") reach_dst+=("${dst}")
@@ -272,7 +288,9 @@ config_protect_mounts() {
 	((${#reach_src[@]})) || return 0
 	if [[ ! -d "${parent}" ]] && { ! mkdir -p -- "${parent}" || ! chmod 700 -- "${parent}"; }; then
 		echo "ERROR: could not create ${parent} to mount it read-only under ${reach_src[0]}." >&2
-		echo "       Create it yourself (mkdir -m 700 ${parent}). See docs/usage/mounts.md \"Config file security\"." >&2
+		echo "       Create it yourself (mkdir -m 700 ${parent})." >&2
+		echo "       See \"Config file security\" in" >&2
+		echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 		return 1
 	fi
 	for ((i = 0; i < ${#reach_src[@]}; i++)); do
@@ -284,7 +302,9 @@ config_protect_mounts() {
 			pinned["${dest}"]=1
 			if [[ ! -d "${dir}" ]]; then
 				echo "ERROR: ${dir}, on the path to the riotbox config (${cfg}), does not exist, so it cannot be protected under ${src}, and the agent could create it as a link." >&2
-				echo "       Create it yourself, or fix XDG_CONFIG_HOME. See docs/usage/mounts.md \"Config file security\"." >&2
+				echo "       Create it yourself, or fix XDG_CONFIG_HOME." >&2
+				echo "       See \"Config file security\" in" >&2
+				echo "       https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md" >&2
 				return 1
 			fi
 			flag="type=bind,\"source=${dir//\"/\"\"}\",\"destination=${dest//\"/\"\"}\""

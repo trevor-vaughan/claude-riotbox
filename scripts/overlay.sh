@@ -22,9 +22,9 @@
 # is documented here for completeness; subcommand dispatch covers the four
 # user-facing verbs (list, diff, accept, reject).
 #
-# Exit status of `list`: 0 when it listed pending overlays, 1 when there are
-# none, 2 when adopting overlay data an older RiotBox left in a session dir
-# failed (so the listing would be incomplete).
+# Exit status of `list`: 0 when it listed pending overlays or there are none
+# (as `trace list` and `egress list`), 2 when adopting overlay data an older
+# RiotBox left in a session dir failed (so the listing would be incomplete).
 #
 # The upper directory is container-controlled: it is the session container's
 # /mnt/overlay, so every name, file type and link in it is chosen by the
@@ -411,7 +411,7 @@ _overlay_check_dest() {
 
 # ─── overlay list ──────────────────────────────────────────────────────────
 # List sessions with pending overlay data.
-# Exit 0 if overlays exist, 1 if none, 2 if adopting legacy overlay data failed
+# Exit 0 whether or not overlays exist, 2 if adopting legacy overlay data failed
 # or riotbox-core is missing or does not match VERSION (checked even when
 # there is no session).
 overlay_list() {
@@ -430,7 +430,7 @@ overlay_list() {
 
 	if [[ ! -d "${RIOTBOX_STATE_ROOT}" ]]; then
 		echo "No pending overlays."
-		return 1
+		return 0
 	fi
 
 	local found=0
@@ -559,7 +559,7 @@ overlay_list() {
 
 	if [[ "${found}" -eq 0 ]]; then
 		echo "No pending overlays."
-		return 1
+		return 0
 	fi
 	return 0
 }
@@ -1360,7 +1360,7 @@ _overlay_reject_one() {
 
 	local confirm
 	if [[ "${FORCE}" != true ]]; then
-		read -rp "Discard all changes? This cannot be undone. [y/N] " confirm
+		read -rp "Discard all changes? This cannot be undone. [y/N] " confirm || confirm=""
 		if [[ ! "${confirm}" =~ ^[Yy]$ ]]; then
 			echo "Aborted."
 			return 0

@@ -16,43 +16,52 @@ Container-based isolation for running AI coding agents autonomously against your
 
 > **Security:** This project has an AI-generated [threat model](THREAT_MODEL.md) covering the container isolation boundary, auth handling, mount surface, and nested container mode. Read it before use.
 
+## Before your first run
+
+- The agent has full read-write access to your project and can delete it. RiotBox snapshots a git project before each read-write session, but not gitignored files, untracked secret-like files, dependency trees or untracked files over 10 MB; see [restoring a checkpoint](docs/usage/getting-started.md#throw-it-away).
+- The network is open by default. `RIOTBOX_EGRESS=1` restricts it to an allowlist ([egress](docs/usage/egress.md)).
+- Commits use the `LLM (riotbox)` identity until you run `riotbox reown`.
+
+[Getting started](docs/usage/getting-started.md) covers these in order; the [safety model](docs/usage/safety.md) has the full picture.
+
 ## Prerequisites
 
-- [Podman](https://podman.io/) or Docker (podman preferred, auto-detected)
+Required:
 
-- [fuse-overlayfs](https://github.com/containers/fuse-overlayfs) (required for podman — see [Podman setup](docs/usage/troubleshooting.md#podman-setup))
-
-- One of:
-
-  - `ANTHROPIC_API_KEY` environment variable, **or**
-  - `~/.claude.json` with OAuth tokens (created by running `claude` on the host and completing the OAuth flow)
-
+- [Podman](https://podman.io/) with [fuse-overlayfs](https://github.com/containers/fuse-overlayfs), or Docker (podman preferred, auto-detected)
+- Claude credentials: an `ANTHROPIC_API_KEY` environment variable, or `~/.claude.json` from running `claude` once on the host and completing the OAuth flow
 - `flock` (from util-linux; installed on most Linux systems, and a dependency of the rpm and deb packages) — serializes the host-side config sync of concurrent launches of one project
+- `jq` (installed on most Linux systems, and a dependency of the rpm and deb packages) — used by `session-list`, the overlay commands and the `doctor` checks
 
-- For a rootless install from a checkout: Go 1.26.4 or newer for `./install.sh --build`, or curl, tar, sha256sum and [cosign](https://github.com/sigstore/cosign) 2.6.2+ (or 3.0.4+) for `./install.sh --binary`. The rpm and deb packages need neither.
+Only if you need them:
 
-- [git-filter-repo](https://github.com/newren/git-filter-repo) (required for `reown` — `pip install git-filter-repo`)
-
-- (Optional) nvm, uv, Go, rustup, RVM installed locally — the build mirrors whatever it finds
+- Rootless install from a checkout: Go 1.26.4 or newer for `--build`, or curl, tar, sha256sum and [cosign](https://github.com/sigstore/cosign) 2.6.2+ (or 3.0.4+) for `--binary`. The rpm and deb packages need neither.
+- `riotbox reown`: [git-filter-repo](https://github.com/newren/git-filter-repo) (`pip install git-filter-repo`)
+- Your host toolchains inside the container: nvm, uv, Go, rustup or RVM installed locally — the image build mirrors whatever it finds
 
 ## Install
 
+Packages are on the [Releases page](https://github.com/trevor-vaughan/claude-riotbox/releases). For the rootless path, clone the repository first: `git clone https://github.com/trevor-vaughan/claude-riotbox.git && cd claude-riotbox`.
+
 ```sh
-# System package (rpm — Fedora/RHEL/CentOS)
-sudo dnf install ./riotbox-<ver>-1.<arch>.rpm      # arch: x86_64 or aarch64
+# 1. Install (pick one)
+sudo dnf install ./riotbox-<ver>-1.<arch>.rpm   # Fedora/RHEL/CentOS; arch: x86_64 or aarch64
+sudo apt install ./riotbox_<ver>_<arch>.deb     # Debian/Ubuntu; arch: amd64 or arm64
+./setup.sh [--build|--binary]                   # rootless, from a checkout, also does step 2; asks to build riotbox-core (Go) or download it
 
-# System package (deb — Debian/Ubuntu)
-sudo apt install ./riotbox_<ver>_<arch>.deb        # arch: amd64 or arm64
+# 2. Get the host ready: configure podman, check credentials, build the image
+riotbox setup
 
-# Rootless (no sudo), from a checkout; ./setup.sh is the guided variant
-./install.sh --build     # compile riotbox-core with your Go toolchain
-./install.sh --binary    # or download the signed release binary
-
-riotbox build            # introspect the host and build the container image
-riotbox doctor           # run host preflight checks
+# 3. Go
+cd /path/to/your/project
+riotbox run "add tests for the auth module"
 ```
 
-Layouts, upgrading, the guided `./setup.sh` and manual setup are in [Installing and setting up RiotBox](docs/usage/installation.md).
+- Rootless podman needs fuse-overlayfs and changes to `storage.conf` and `containers.conf`; `riotbox setup` offers each one and asks before making it. Ctrl-D at a prompt answers no.
+- The first image build takes a while: it installs toolchains and security tools. If you skip it, the first `riotbox run` on a terminal offers to build.
+- Your Claude credentials are synced into each session; see [mounts](docs/usage/mounts.md) for what is shared and the [safety model](docs/usage/safety.md).
+
+Layouts, upgrading, `riotbox setup` in detail and manual setup are in [Installing and setting up RiotBox](docs/usage/installation.md).
 
 ## Quick start
 
@@ -70,24 +79,16 @@ riotbox shell
 
 # After a run, rewrite the agent's commits to use your identity
 riotbox reown
+
+# Everyday commands; `help --all` lists every command
+riotbox help
 ```
 
-Start from the main checkout, not a linked `git worktree`. A worktree's `.git`
-file points at the main repository, which is not mounted into the container, so
-git does not work there. RiotBox warns and asks `Continue in the current
-directory? [y/N]` (default No); without a TTY it warns and continues.
-
-## How it works
-
-1. **`scripts/build.sh`** introspects your local environment (nvm, uv, Go, Rust/rustup, Ruby/RVM, UID, tool configs) and passes them as build args.
-1. The **Containerfile** uses a multi-stage build: a `tools` stage downloads standalone binaries (trivy, grype, syft, task, venom), and the `runtime` stage assembles the final CentOS Stream 10 image with all toolchains. The agent CLIs are installed last — OpenCode 2 via its [V2 installer](https://opencode.ai/v2/install), Pi from the lockfile pi.dev publishes for each release, then Claude Code via the [official installer](https://claude.ai/install.sh) — for
-   optimal layer caching.
-1. At runtime your project directory is bind-mounted into the container. Auth credentials are synced into an isolated session directory: `~/.claude/.credentials.json` is bind-mounted read-write (so token refreshes write back to the host), and `~/.claude.json` is copied so each container gets a writable snapshot without host contention.
-1. **A single generic wrapper** (`container/agent-wrapper.sh`) shadows the real agent binaries via per-agent symlinks under `~/.riotbox/bin/`. The wrapper detects which agent it's running as from its own filename, looks up that agent's manifest at `agents/<name>/manifest.sh`, and applies the manifest's flag-injection rules. The RiotBox autonomy prompt lives at `/etc/claude-code/CLAUDE.md`
-   (managed-policy path read by Claude) and at `~/.config/opencode/AGENTS.md` and `~/.pi/agent/AGENTS.md` (placed at runtime by each agent's setup hook). Selection happens via `--agent=claude|opencode|pi` (default `claude`); see `riotbox agents` to list the registered set.
+New to RiotBox? Read [Getting started](docs/usage/getting-started.md).
 
 ## Where to go next
 
+- **Your first session:** [Getting started](docs/usage/getting-started.md): what the agent can touch, how to review, keep or undo its work.
 - **Using it day to day:** [usage guide](docs/usage/README.md): commands, mounts, agents, egress control and every other feature.
 - **Looking up a setting:** [environment variables](docs/usage/environment-variables.md).
 - **Help or a question:** [SUPPORT.md](SUPPORT.md).
@@ -95,7 +96,7 @@ directory? [y/N]` (default No); without a TTY it warns and continues.
 - **Upgrading or what changed:** [CHANGELOG.md](CHANGELOG.md).
 - **Security:** [SECURITY.md](SECURITY.md) for reporting a vulnerability, [safety and security model](docs/usage/safety.md) for what the agent can break, [THREAT_MODEL.md](THREAT_MODEL.md) for the full analysis.
 - **Contributing or understanding the internals:** [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/README.md).
-- **How it is built and run:** [How it works](#how-it-works).
+- **How it is built and run:** [How it works](docs/dev/how-it-works.md).
 - **License:** [LICENSE](LICENSE).
 
 ## Why did I build this?

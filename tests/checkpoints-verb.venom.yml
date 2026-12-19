@@ -83,12 +83,18 @@ testcases:
           printf '%s\n' "${out}" | grep -Eq '20260103-030303 +clean +refs/riotbox/checkpoints/20260103-030303'
           printf '%s\n' "${out}" | grep -Eq '20260102-020202 +2 files +refs/riotbox/checkpoints/20260102-020202'
           printf '%s\n' "${out}" | grep -Eq '20260101-010101 +initial +refs/riotbox/checkpoints/20260101-010101'
+          # Each row names the commit HEAD was on before the session: the clean
+          # snapshot IS it, the dirty one has it as parent, the parentless one has none.
+          short="$(git -C "${REPO_DIR}" rev-parse --short "${head}")"
+          printf '%s\n' "${out}" | grep -Eq "20260103-030303 .*pre-session HEAD ${short}\$"
+          printf '%s\n' "${out}" | grep -Eq "20260102-020202 .*pre-session HEAD ${short}\$"
+          printf '%s\n' "${out}" | grep -Eq '20260101-010101 .*pre-session HEAD none$'
           # Newest first.
           seq="$(printf '%s\n' "${out}" | awk '/refs\/riotbox\/checkpoints\//{printf "%s ", $1}')"
           echo "seq=[${seq}]"
           [ "${seq}" = "20260103-030303 20260102-020202 20260101-010101 " ]
           # Restore hints, so a listing is actionable on its own.
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=<ref> -- ."
+          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=<ref> --staged --worktree -- ."
           printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} diff <ref>"
           echo "list_shapes_ok=true"
         assertions:
@@ -256,7 +262,7 @@ testcases:
           [ "$(git -C "${REPO_DIR}" rev-parse refs/tags/riotbox-snapshot/20260101-010101)" = "${head}" ]
           # Lightweight, not annotated: the tag ref IS the commit.
           [ "$(git -C "${REPO_DIR}" cat-file -t refs/tags/riotbox-snapshot/20260101-010101)" = "commit" ]
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 -- ."
+          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 --staged --worktree -- ."
           printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} tag -d riotbox-snapshot/20260101-010101"
           printf '%s\n' "${out}" | grep -q 'git describe --tags'
           # The snapshot ref is untouched — tagging copies, it does not move.
@@ -1242,7 +1248,7 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=<ref> -- \."
+          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=<ref> --staged --worktree -- \."
           if printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR}/sub restore"; then
             echo "the restore hint names the subdirectory — pasting it restores only that subtree" >&2
             exit 1
@@ -1256,7 +1262,7 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" tag 20260101-010101 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "tag rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 -- \."
+          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 --staged --worktree -- \."
           echo "restore_hint_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -1402,3 +1408,308 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "nonrepo_store_scan_ok=true"
           - result.systemerr ShouldNotContainSubstring "FIXTURE INVALID"
+
+  # The documented throw-away recipe (docs/usage/getting-started.md "Throw it
+  # away"), run against a snapshot the real checkpoint.sh took. The fixture is
+  # the awkward case: a modified tracked file, an untracked file the snapshot
+  # holds (u.txt), and an untracked file over the size cap that the snapshot
+  # SKIPPED (big.bin, no copy anywhere). The agent then edits, deletes, adds a
+  # file, stages a file and, in the second case, commits with `git add -A`.
+  # Order matters: `restore` (worktree AND index) first, so `git clean` lists
+  # only files the snapshot lacks; `reset -q` last to put the index back to HEAD.
+  - name: The throw-away recipe restores a session that only changed the working tree
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cd "${REPO_DIR}"
+          echo a > a.txt; echo b > b.txt
+          git add -A; git commit -qm initial
+          echo "a, edited by me" > a.txt
+          echo "mine, untracked" > u.txt
+          head -c 2097152 /dev/zero > big.bin
+          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" \
+            RIOTBOX_CHECKPOINT_QUIET=1 RIOTBOX_SNAPSHOT_MAX_MB=1 \
+            bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >/dev/null 2>&1
+          ref="$(git for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
+          [ -n "${ref}" ]
+          if git cat-file -e "${ref}:big.bin" 2>/dev/null; then
+            echo "FIXTURE INVALID: big.bin was snapshotted, the size cap did not apply" >&2
+            exit 1
+          fi
+
+          # The agent.
+          echo "a, agent" > a.txt
+          rm b.txt
+          echo "u, agent" > u.txt
+          echo new > new.txt
+          mkdir sub; echo staged > sub/staged.txt; git add sub/staged.txt
+
+          # `restore` lists what it will delete as `A` lines.
+          diffout="$(git diff --name-status "${ref}")"
+          echo "${diffout}"
+          printf '%s\n' "${diffout}" | grep -Eq '^A.sub/staged.txt$'
+
+          git restore --source="${ref}" --staged --worktree -- .
+          # After the restore the index is the snapshot, so `clean` lists only
+          # what the snapshot lacks: not u.txt (the snapshot holds it).
+          preview="$(git clean -n -d)"
+          echo "${preview}"
+          printf '%s\n' "${preview}" | grep -q 'new.txt'
+          printf '%s\n' "${preview}" | grep -q 'big.bin'
+          if printf '%s\n' "${preview}" | grep -q 'u.txt'; then
+            echo "clean preview lists a file the snapshot holds" >&2
+            exit 1
+          fi
+          git clean -f -d -e big.bin >/dev/null
+          git reset -q
+
+          [ "$(cat a.txt)" = "a, edited by me" ]
+          [ "$(cat b.txt)" = "b" ]
+          [ "$(cat u.txt)" = "mine, untracked" ]
+          [ -f big.bin ]
+          [ ! -e new.txt ]
+          [ ! -e sub/staged.txt ]
+          # The index is back to HEAD: no stale `AD` entry for the staged file.
+          if git status --short | grep -q 'staged.txt'; then
+            echo "stale index entry for the agent's staged file" >&2
+            exit 1
+          fi
+          echo "recipe_uncommitted_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "recipe_uncommitted_ok=true"
+          - result.systemerr ShouldNotContainSubstring "FIXTURE INVALID"
+
+  - name: The throw-away recipe restores a session where the agent committed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cd "${REPO_DIR}"
+          echo a > a.txt; echo b > b.txt
+          git add -A; git commit -qm initial
+          echo "a, edited by me" > a.txt
+          echo "mine, untracked" > u.txt
+          head -c 2097152 /dev/zero > big.bin
+          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" \
+            RIOTBOX_CHECKPOINT_QUIET=1 RIOTBOX_SNAPSHOT_MAX_MB=1 \
+            bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >/dev/null 2>&1
+          ref="$(git for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
+          [ -n "${ref}" ]
+
+          # The agent edits, deletes, adds, then commits everything with
+          # `git add -A` (which sweeps in big.bin, a file the snapshot lacks),
+          # and leaves one more untracked file behind.
+          echo "a, agent" > a.txt
+          rm b.txt
+          echo "u, agent" > u.txt
+          echo new > new.txt
+          git add -A; git commit -qm "agent work"
+          echo late > late.txt
+          agent_head="$(git rev-parse HEAD)"
+
+          # The preview of the restore flags big.bin as an `A` line: restore will
+          # delete it from the working tree, and the only copy is the agent's commit.
+          diffout="$(git diff --name-status "${ref}")"
+          echo "${diffout}"
+          printf '%s\n' "${diffout}" | grep -Eq '^A.big.bin$'
+          printf '%s\n' "${diffout}" | grep -Eq '^A.new.txt$'
+
+          git restore --source="${ref}" --staged --worktree -- .
+          git clean -f -d >/dev/null
+          git reset -q
+
+          [ "$(cat a.txt)" = "a, edited by me" ]
+          [ "$(cat b.txt)" = "b" ]
+          [ "$(cat u.txt)" = "mine, untracked" ]
+          [ ! -e new.txt ]
+          [ ! -e late.txt ]
+          # restore deleted big.bin, as the docs warn; the agent's commit has it.
+          [ ! -e big.bin ]
+          [ "$(git rev-parse HEAD)" = "${agent_head}" ]
+          [ "$(git show HEAD:big.bin | wc -c)" -eq 2097152 ]
+          # Rewinding the branch is a separate, destructive choice: nothing above moved it.
+          echo "recipe_committed_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "recipe_committed_ok=true"
+          - result.systemerr ShouldNotContainSubstring "FIXTURE INVALID"
+
+  # "Return exactly to the pre-session state" when the agent committed. `git
+  # reset --hard <ref>` is the trap: for a dirty tree <ref> is a synthetic
+  # commit, so HEAD would land on it and the user's untracked files would
+  # become tracked. The recipe resets to the pre-session HEAD that
+  # `riotbox checkpoints` prints, then runs the restore steps.
+  - name: The reset-to-pre-session recipe returns a dirty tree exactly after the agent committed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cd "${REPO_DIR}"
+          echo a > a.txt; echo b > b.txt
+          git add -A; git commit -qm initial
+          pre="$(git rev-parse HEAD)"
+          echo "a, edited by me" > a.txt
+          rm b.txt
+          echo "mine, untracked" > u.txt
+          before="$(git status --short)"
+          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" \
+            RIOTBOX_CHECKPOINT_QUIET=1 bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >/dev/null 2>&1
+          ref="$(git for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
+
+          echo "a, agent" > a.txt; echo new > new.txt
+          git add -A; git commit -qm "agent work"
+          echo late > late.txt
+
+          # The trap, shown once: reset --hard <ref> parks HEAD on the synthetic commit.
+          git branch -f trap-probe "${ref}"
+          [ "$(git rev-parse trap-probe^)" = "${pre}" ]
+          [ "$(git rev-parse trap-probe)" != "${pre}" ]
+          git branch -D -q trap-probe
+
+          # The recipe, with the sha the listing prints.
+          listing="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"
+          base="$(printf '%s\n' "${listing}" | sed -n 's/.*pre-session HEAD //p')"
+          [ "${base}" = "$(git rev-parse --short "${pre}")" ]
+          git reset -q --hard "${base}"
+          git restore --source="${ref}" --staged --worktree -- .
+          git clean -f -d >/dev/null
+          git reset -q
+
+          [ "$(git rev-parse HEAD)" = "${pre}" ]
+          [ "$(git status --short)" = "${before}" ]
+          [ "$(cat a.txt)" = "a, edited by me" ]
+          [ "$(cat u.txt)" = "mine, untracked" ]
+          [ ! -e b.txt ] && [ ! -e new.txt ] && [ ! -e late.txt ]
+          echo "recipe_reset_dirty_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "recipe_reset_dirty_ok=true"
+
+  - name: The reset-to-pre-session recipe returns a clean tree after the agent committed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cd "${REPO_DIR}"
+          echo a > a.txt
+          git add -A; git commit -qm initial
+          pre="$(git rev-parse HEAD)"
+          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" \
+            RIOTBOX_CHECKPOINT_QUIET=1 bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >/dev/null 2>&1
+          ref="$(git for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
+          [ "$(git rev-parse "${ref}")" = "${pre}" ]
+          echo new > new.txt; git add -A; git commit -qm "agent work"
+          echo late > late.txt
+
+          listing="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"
+          base="$(printf '%s\n' "${listing}" | sed -n 's/.*pre-session HEAD //p')"
+          git reset -q --hard "${base}"
+          git restore --source="${ref}" --staged --worktree -- .
+          git clean -f -d >/dev/null
+          git reset -q
+
+          [ "$(git rev-parse HEAD)" = "${pre}" ]
+          [ -z "$(git status --short)" ]
+          echo "recipe_reset_clean_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "recipe_reset_clean_ok=true"
+
+  # A snapshot of an unborn HEAD has no pre-session commit to reset to: the
+  # recipe deletes the branch the agent created, then restores.
+  - name: The recipe returns an unborn-HEAD repo exactly after the agent committed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cd "${REPO_DIR}"
+          echo mine > f.txt; echo untracked > u.txt
+          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" \
+            RIOTBOX_CHECKPOINT_QUIET=1 bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >/dev/null 2>&1
+          ref="$(git for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
+          echo agent >> f.txt; echo new > new.txt
+          git add -A; git commit -qm "agent work"
+          echo late > late.txt
+
+          listing="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"
+          printf '%s\n' "${listing}" | grep -q 'pre-session HEAD none$'
+          git update-ref -d "$(git symbolic-ref HEAD)"
+          git restore --source="${ref}" --staged --worktree -- .
+          git clean -f -d >/dev/null
+          git reset -q
+
+          ! git rev-parse --verify -q HEAD >/dev/null
+          [ "$(git status --short | sort | tr '\n' ' ')" = "?? f.txt ?? u.txt " ]
+          [ "$(cat f.txt)" = "mine" ]
+          [ ! -e new.txt ] && [ ! -e late.txt ]
+          echo "recipe_reset_unborn_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "recipe_reset_unborn_ok=true"
+
+  - name: The restore hint says what restore deletes and how to preview it
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          echo base > "${REPO_DIR}/f.txt"
+          git -C "${REPO_DIR}" add f.txt
+          git -C "${REPO_DIR}" commit -qm initial
+          git -C "${REPO_DIR}" update-ref --create-reflog refs/riotbox/checkpoints/20260101-010101 HEAD
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"
+          echo "${out}"
+          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} diff --name-status <ref>"
+          printf '%s\n' "${out}" | grep -qi 'deletes'
+          # A URL, not a repo-relative path: rpm/deb installs have no docs/ tree.
+          printf '%s\n' "${out}" | grep -q 'https://github.com/.*/docs/usage/getting-started.md#throw-it-away'
+          if printf '%s\n' "${out}" | grep -Eq '(^| )docs/usage/getting-started.md'; then
+            echo "hint cites a repo-relative doc path" >&2
+            exit 1
+          fi
+          if printf '%s\n' "${out}" | grep -qi 'non-destructive'; then
+            echo "the hint calls restore non-destructive" >&2
+            exit 1
+          fi
+          echo "hint_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "hint_ok=true"
+
+  - name: checkpoint-tag with no timestamp says the argument is missing
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          out="$(cd "${REPO_DIR}" && ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" tag 2>&1)" && rc=0 || rc=$?
+          echo "${out}"; echo "rc=${rc}"
+          [ "${rc}" -eq 2 ]
+          printf '%s\n' "${out}" | grep -qi 'needs a timestamp'
+          printf '%s\n' "${out}" | grep -q 'Usage: riotbox checkpoints'
+          if printf '%s\n' "${out}" | grep -q "^ERROR: ''"; then
+            echo "empty-quoted timestamp message" >&2
+            exit 1
+          fi
+          # A malformed (non-empty) argument keeps the old message.
+          out="$(cd "${REPO_DIR}" && ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" tag nonsense 2>&1)" && rc=0 || rc=$?
+          [ "${rc}" -eq 2 ]
+          printf '%s\n' "${out}" | grep -q "'nonsense' is not a checkpoint timestamp"
+          echo "tag_noarg_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "tag_noarg_ok=true"

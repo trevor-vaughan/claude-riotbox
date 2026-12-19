@@ -496,8 +496,23 @@ testcases:
               "{{.riotbox_dir}}/scripts/preflight.sh" 2>&1 || true)"
           echo "${out}"
           case "${out}" in
-              *"[fail]"*"riotbox image present"*"riotbox build"*"exit code 17"*) echo "OK" ;;
+              *"[fail]"*"riotbox image present"*"riotbox build"*) echo "OK" ;;
               *) echo "BAD: missing image fail line" >&2; exit 1 ;;
+          esac
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "OK"
+
+  - name: preflight.sh keeps exit codes off the hint lines (script invocation)
+    steps:
+      - type: exec
+        script: |
+          out="$(IMAGE_NAME="riotbox-doctor-test-$(date +%s%N)-no-such-tag" \
+              "{{.riotbox_dir}}/scripts/preflight.sh" 2>&1 || true)"
+          case "${out}" in
+              *"(exit code"*) echo "BAD: exit code on a hint line" >&2; exit 1 ;;
+              *$'\n'"exit code: "[0-9]*) echo "OK" ;;
+              *) echo "BAD: no trailing exit code line" >&2; exit 1 ;;
           esac
         assertions:
           - result.code ShouldEqual 0
@@ -514,7 +529,7 @@ testcases:
               "{{.riotbox_dir}}/scripts/preflight.sh" 2>&1 || true)"
           echo "${out}"
           case "${out}" in
-              *"[fail]"*"claude credentials readable"*"ANTHROPIC_API_KEY"*"exit code 18"*) echo "OK" ;;
+              *"[fail]"*"claude credentials readable"*"ANTHROPIC_API_KEY"*) echo "OK" ;;
               *) echo "BAD: missing creds fail line" >&2; exit 1 ;;
           esac
         assertions:
@@ -590,7 +605,7 @@ testcases:
           # route it to scripts/preflight.sh. The help check confirms the verb
           # is user-discoverable; the static grep confirms the dispatch target
           # without launching a real preflight (which probes the host).
-          "{{.riotbox_dir}}/bin/riotbox" help | grep -q '^  doctor ' \
+          "{{.riotbox_dir}}/bin/riotbox" help --all | grep -q '^  doctor ' \
               || { echo "BAD: help missing doctor" >&2; exit 1; }
           grep -Eq 'doctor\).*preflight\.sh' "{{.riotbox_dir}}/bin/riotbox" \
               || { echo "BAD: dispatch missing preflight.sh" >&2; exit 1; }

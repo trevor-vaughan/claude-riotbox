@@ -12,7 +12,7 @@ The agent runs autonomously with full write access to your project directory and
 - **The agent can rewrite git history.** Force-pushes, rebases, and `git reset --hard` are all available.
 - **The agent can install arbitrary packages** via dnf, npm, pip, cargo, etc. These run inside the container and can't affect the host, but they can affect the project.
 - **The agent can make sweeping refactors** that look correct but subtly break things. Always review changes before merging.
-- **Multiple riotbox runs on the same project can conflict** if run concurrently without separate branches.
+- **Multiple riotbox runs on the same project can conflict** if run concurrently: they share one bind-mounted checkout, so separate branches do not isolate them. Run one session per project at a time, use a separate clone, or use [overlay mode](overlay.md).
 
 ### Built-in protections
 
@@ -25,15 +25,16 @@ RiotBox includes several layers of protection, but none are foolproof:
   - It is cloned with `--no-hardlinks --dissociate`, so it shares no objects with the project.
   - It lives outside the container's mount tree, so the agent cannot access or modify it.
   - Even if the agent deletes every file and rewrites all history, the backup is intact.
+  - **If the backup fails, the session still starts.** A backup that cannot be written (an unwritable data directory, an unreadable or non-repository store, a failed push) prints `WARNING: <project>: backup to <store> FAILED:` with git's error, then `This session has NO protection outside the container mount tree`, and the launch continues with `checkpoint: <project> → <ref> (local only — backup failed)`. Attended and unattended (`run`) launches behave the same: nothing waits for an answer, so a scripted run proceeds. What is still protected is the snapshot ref in the project's own `.git`; it sits inside the read-write mount, so the agent can delete it. Fix the cause and relaunch to get the off-host copy. A snapshot that failed outright (`no checkpoint protection!`) is the same: the launch continues without it.
 - **Checkpoint snapshots**: Before each session RiotBox writes a snapshot of the project — tracked, staged, unstaged and untracked files alike — to `refs/riotbox/checkpoints/<timestamp>`.
   - It is built in a throwaway index and sealed with `git commit-tree`.
   - **Nothing is committed to your branch, no tag is created, and your working tree, index and HEAD are left exactly as they were.**
   - Because the ref lives outside `refs/heads` and `refs/tags`, it never appears in `git tag`, never affects `git describe`, and is never published by `git push --tags` (or `git push --all`).
   - One place git does surface it: `--all` means every ref under `refs/`, so `git log --all`, `gitk --all` and any GUI defaulting to all refs show the snapshot *commits*. They are undecorated, with no ref name attached, because no branch or tag points at them.
   - Nothing in git names the snapshots, which is what `riotbox checkpoints` is for. See [Recovery](#recovery).
-- **Session branches**: On `shell` sessions, the container offers to create a `riotbox/<id>` branch. The agent works there; on exit the branch is fast-forward merged back so the full commit history lands seamlessly on your branch. See [Session branches](#session-branches).
+- **Session branches**: On `shell`, `resume` and `anywhere` sessions, the container offers to create a `riotbox/<id>` branch. The agent works there; on exit the branch is fast-forward merged back so the full commit history lands seamlessly on your branch. See [Session branches](#session-branches).
 - **Git repo bootstrapping**: If a project directory isn't a git repo, RiotBox offers to create one so the checkpoint mechanism has something to protect. Empty repos (no commits yet) are handled gracefully — see [Initializing a git repo](#initializing-a-git-repo).
-- **Managed `.git/info/exclude` block**: Before each snapshot, RiotBox injects a managed block into the project's `.git/info/exclude` file so three classes of file are never swept into a snapshot or pushed to the backup:
+- **Managed `.git/info/exclude` block**: Before each snapshot, RiotBox injects a managed block into the project's `.git/info/exclude` file so three classes of file are never swept into a snapshot or pushed to the backup. It is a git ignore list, so it applies to everything that reads ignores, not only snapshots: untracked files that match it are also hidden from `git status`, `git add -A` and `git clean`, for you and for the agent. That includes a new `.env` the agent wrote, and it keeps the agent's own `git add -A` from committing a secret or a dependency tree. See them with `git status --ignored`; commit one on purpose with `git add -f <path>`; list the ignored files `git clean` skips with `git clean -n -d -X`:
   - **Runtime artifacts** — `.headroom/`, `.codegraph/`, `.lola/`, `.claude/settings.local.json`, `CLAUDE.local.md`, `venom.log`, `venom.*.log`.
   - **Dependency and build trees** — `node_modules/`, `.venv/`, `venv/`, `__pycache__/`, `target/`, `.next/`, `.nuxt/`, `vendor/`, `.gradle/`, `.m2/`, `Pods/`, `.terraform/`, `*.egg-info/`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`. These are reproducible from a lockfile and cost real time and disk: one unignored `node_modules` measured 3.4 s and an 83 MB backup on *every* launch, against 70 ms and 8 KB with it excluded. `dist/` and `build/` are deliberately **not** excluded — they are real source directories often enough that guessing would be worse.
   - **Secrets** — `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `*.p12`, `*.pfx`. A snapshot is copied to the off-host backup, so a credential the project forgot to gitignore would otherwise be copied out of the project on every launch.
@@ -85,11 +86,17 @@ Project: /path/to/my-project
   Snapshots (in refs/riotbox/checkpoints — no branch, no tag, so git tag, git describe
   and git push never show them; git log --all shows the commits, unnamed):
     20260804-144825  2 files    refs/riotbox/checkpoints/20260804-144825
-  Restore one into the working tree (HEAD and your branches do not move):
-    git -C /path/to/my-project restore --source=<ref> -- .
+  Restore one into the working tree (HEAD and your branches do not move).
+  It overwrites files and recreates deleted ones, and DELETES every tracked file
+  the snapshot lacks (staged or committed by the agent). It leaves untracked
+  files alone. Before you run it, read the throw-away steps in
+  docs/usage/getting-started.md:
+    git -C /path/to/my-project restore --source=<ref> --staged --worktree -- .
   See what it would change first (git diff never looks at untracked files,
-  so a file the snapshot captured that is untracked today shows as a deletion):
+  so a file the snapshot captured that is untracked today shows as a deletion).
+  In the name-status list, A = restore deletes it, M = overwritten, D = recreated:
     git -C /path/to/my-project diff <ref>
+    git -C /path/to/my-project diff --name-status <ref>
 ```
 
 The middle column says how much each snapshot holds, and it is decided from the
@@ -119,28 +126,44 @@ This diffs the snapshot against your current working tree. One thing to know:
 and that is untracked in your tree today shows up as a deletion even when it is
 sitting on disk.
 
-**3. Put the files back** — the non-destructive option:
+**3. Put the files back** — this overwrites and deletes files:
 
 ```sh
-git restore --source=refs/riotbox/checkpoints/20260804-144825 -- .
+git restore --source=refs/riotbox/checkpoints/20260804-144825 --staged --worktree -- .
 ```
 
-This overwrites your working-tree files with the snapshot's and recreates the
-ones that are missing, including files that were only ever untracked. It does
-**not** move HEAD or any branch, does not touch the index, and does not delete
-files created after the snapshot — so anything the agent added is still there
-for you to review and remove.
+This overwrites your working-tree files and the index with the snapshot's and
+recreates the ones that are missing, including files that were only ever
+untracked. It does **not** move HEAD or any branch. It **does delete every
+tracked file the snapshot lacks**: files the agent staged with `git add` and
+files the agent committed. That includes a file of yours over the size cap that
+the snapshot skipped, if the agent's `git add -A` committed it; the copy then
+survives only in the agent's commit. It never deletes untracked files, so what
+the agent left untracked is still there; removing it, and the `git reset -q`
+that unstages the result, are in
+[Throw it away](getting-started.md#throw-it-away). `git diff --name-status <ref>`
+lists what the restore will do first (`A` = deleted, `M` = overwritten,
+`D` = recreated). `--overlay` makes restore delete nothing, which also means
+it removes none of the agent's additions.
 
-**4. Or reset the branch to the snapshot** — the destructive option:
+**4. Or drop the agent's commits too** — the destructive option. Before step 3's
+restore, move the branch back to the commit HEAD was on at launch. The listing
+prints it as `pre-session HEAD <sha>` on each snapshot's row:
 
 ```sh
-git reset --hard refs/riotbox/checkpoints/20260804-144825
+git reset --hard <pre-session HEAD>
+git restore --source=refs/riotbox/checkpoints/20260804-144825 --staged --worktree -- .
 ```
 
-This throws away everything since and makes the snapshot commit your branch
-tip, so its whole tree becomes committed history — including files that were
-merely untracked when the snapshot was taken. Prefer step 3 unless you want the
-branch moved.
+The second command puts your uncommitted work back, and the rest of
+[Throw it away](getting-started.md#throw-it-away) then applies. Do **not** run
+`git reset --hard refs/riotbox/checkpoints/<timestamp>`: for a snapshot of a
+dirty tree that ref is a synthetic commit holding your uncommitted work, so the
+reset makes it your branch tip and turns files that were merely untracked into
+committed history. A snapshot labelled `clean` is the pre-session commit
+itself, so there both forms agree. `pre-session HEAD none` means the project had
+no commits at launch; delete the agent's branch instead
+(`git update-ref -d "$(git symbolic-ref HEAD)"`).
 
 **If the repository itself is gone**, restore from the bare backup. Snapshot
 refs live outside `refs/heads` and `refs/tags`, so they need an explicit
@@ -227,7 +250,7 @@ tagged it `riotbox-checkpoint/<timestamp>`. If you used one of those versions:
 
 ### Session branches
 
-When you start an interactive session (`riotbox shell`) against a single-repo workspace, the container prompts you to create a session branch:
+When you start an interactive session (`riotbox shell`, `resume` or `anywhere`) against a single-repo workspace, the container prompts you to create a session branch:
 
 ```
   Git repo detected on branch 'main'.
@@ -259,7 +282,7 @@ git merge --ff-only riotbox/<id>
 
 | Value              | Behavior                                      |
 |--------------------|-----------------------------------------------|
-| *(unset)*          | Prompt at session start (default for `shell`) |
+| *(unset)*          | Prompt at session start (default for `shell`, `resume`, `anywhere`) |
 | `SESSION_BRANCH=1` | Auto-create, no prompt                        |
 | `SESSION_BRANCH=0` | Skip silently (default for `run`)             |
 

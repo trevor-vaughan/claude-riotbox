@@ -97,7 +97,7 @@ testcases:
           export HOME="${TEST_DIR}/home"
           mkdir -p "${HOME}"
 
-          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global >/dev/null
+          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global --force >/dev/null
 
           got="$(git config --global --get-all notes.rewriteRef | paste -sd, -)"
           [ "${got}" = "refs/notes/*" ] \
@@ -113,3 +113,636 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "global_scope_ok=true"
+
+  - name: pre-push block hint names a reown command that exists
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+
+          git commit -q --allow-empty -m base
+          git -c user.email=llm@riotbox -c user.name=container \
+            commit -q --allow-empty -m from-container
+          oid="$(git rev-parse HEAD)"
+          zero=0000000000000000000000000000000000000000
+
+          rc=0
+          out="$(printf 'refs/heads/main %s refs/heads/main %s\n' "${oid}" "${zero}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}" 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected push blocked (1), got ${rc}"; exit 1; }
+
+          # The hinted line, exactly: `riotbox reown` takes no --all flag.
+          echo "${out}" | grep -qx '  riotbox reown' \
+            || { echo "FAIL: hint is not exactly 'riotbox reown': ${out}"; exit 1; }
+          if echo "${out}" | grep -q -- '--all'; then
+            echo "FAIL: hint mentions the unsupported --all"; exit 1
+          fi
+
+          echo "prepush_hint_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "prepush_hint_ok=true"
+
+  - name: Names the missing hook and the likely cause when hooks/pre-push is absent
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          root="$(mktemp -d)"
+          trap 'rm -rf "${TEST_DIR}" "${root}"' EXIT
+
+          # An install tree that lost hooks/ — what a partial install leaves.
+          rc=0
+          out="$(ROOT_DIR="${root}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1)" || rc=$?
+          [ "${rc}" -ne 0 ] || { echo "FAIL: expected non-zero exit"; exit 1; }
+          echo "${out}" | grep -q "${root}/hooks/pre-push" \
+            || { echo "FAIL: error does not name the missing file: ${out}"; exit 1; }
+          echo "${out}" | grep -qi 'incomplete' \
+            || { echo "FAIL: error does not name the likely cause: ${out}"; exit 1; }
+          if echo "${out}" | grep -q 'cannot stat'; then
+            echo "FAIL: raw cp failure leaked: ${out}"; exit 1
+          fi
+          [ ! -e "${TEST_DIR}/.git/hooks/pre-push" ] \
+            || { echo "FAIL: a hook was installed anyway"; exit 1; }
+
+          echo "missing_src_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "missing_src_ok=true"
+
+  - name: .goreleaser.yaml ships hooks/pre-push in the packages
+    steps:
+      - type: exec
+        script: |
+          # nfpms contents: a `src: ./hooks` entry (directory keeps the mode)
+          # landing in /opt/riotbox/hooks, where install-hooks reads it.
+          m="{{.riotbox_dir}}/.goreleaser.yaml"
+          grep -qE '^[[:space:]]*-[[:space:]]+src:[[:space:]]+\./hooks[[:space:]]*$' "${m}" \
+            || { echo "FAIL: no src: ./hooks entry in ${m}"; exit 1; }
+          grep -qE '^[[:space:]]+dst:[[:space:]]+/opt/riotbox/hooks[[:space:]]*$' "${m}" \
+            || { echo "FAIL: no dst: /opt/riotbox/hooks in ${m}"; exit 1; }
+          test -x "{{.riotbox_dir}}/hooks/pre-push" \
+            || { echo "FAIL: hooks/pre-push is not executable in the source tree"; exit 1; }
+          echo "goreleaser_hooks_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "goreleaser_hooks_ok=true"
+
+  # -- Where git actually looks for hooks --
+
+  - name: Refuses a repo whose core.hooksPath points at a tracked manager dir
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          mkdir .husky
+          git config core.hooksPath .husky
+
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected exit 1, got ${rc}: ${out}"; exit 1; }
+          if echo "${out}" | grep -q 'Installed'; then
+            echo "FAIL: printed Installed for a hook git will not run: ${out}"; exit 1
+          fi
+          [ ! -e .git/hooks/pre-push ] || { echo "FAIL: wrote a hook git never runs"; exit 1; }
+          [ ! -e .husky/pre-push ] || { echo "FAIL: wrote into the manager dir"; exit 1; }
+          # It names the dir git uses and how to chain, without a bare append.
+          echo "${out}" | grep -q 'core.hooksPath' || { echo "FAIL: no mention of core.hooksPath: ${out}"; exit 1; }
+          echo "${out}" | grep -qF "{{.riotbox_dir}}/hooks/pre-push" || { echo "FAIL: no chain command: ${out}"; exit 1; }
+          if echo "${out}" | grep -q 'cat .* >>'; then
+            echo "FAIL: still suggests appending the hook file: ${out}"; exit 1
+          fi
+          echo "hookspath_refused_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "hookspath_refused_ok=true"
+
+  - name: Refuses a repo under a global core.hooksPath that is not RiotBox's
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          mkdir "${TEST_DIR}/shared-hooks"
+          git config --global core.hooksPath "${TEST_DIR}/shared-hooks"
+
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected exit 1, got ${rc}: ${out}"; exit 1; }
+          [ ! -e .git/hooks/pre-push ] || { echo "FAIL: wrote a hook git never runs"; exit 1; }
+          [ ! -e "${TEST_DIR}/shared-hooks/pre-push" ] || { echo "FAIL: wrote into a shared dir"; exit 1; }
+          echo "global_path_refused_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "global_path_refused_ok=true"
+
+  - name: Installs into the dir git resolves when core.hooksPath is the repo's own hooks dir
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git config core.hooksPath .git/hooks
+
+          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" >/dev/null
+          [ -x .git/hooks/pre-push ] || { echo "FAIL: hook not installed"; exit 1; }
+          echo "own_dir_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "own_dir_ok=true"
+
+  - name: A repo install says so when the global RiotBox hook already guards it
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home"
+          mkdir -p "${HOME}"
+          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global --force >/dev/null
+
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1)" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: expected exit 0, got ${rc}: ${out}"; exit 1; }
+          echo "${out}" | grep -qi 'already' || { echo "FAIL: not told the global hook covers this repo: ${out}"; exit 1; }
+          [ ! -e .git/hooks/pre-push ] || { echo "FAIL: wrote a redundant repo hook"; exit 1; }
+          echo "global_covers_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "global_covers_ok=true"
+
+  # -- install-hooks global --
+
+  - name: global refuses without a terminal unless --force, and sets nothing
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home"
+          mkdir -p "${HOME}"
+
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global </dev/null 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected exit 1, got ${rc}: ${out}"; exit 1; }
+          echo "${out}" | grep -q -- '--force' || { echo "FAIL: does not mention --force: ${out}"; exit 1; }
+          echo "${out}" | grep -q 'other than pre-push' || { echo "FAIL: does not warn per-repo hooks stop running: ${out}"; exit 1; }
+          [ -z "$(git config --global core.hooksPath || true)" ] || { echo "FAIL: core.hooksPath was set"; exit 1; }
+          [ ! -e "${HOME}/.config/git/hooks/pre-push" ] || { echo "FAIL: hook was written"; exit 1; }
+          echo "global_needs_force_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "global_needs_force_ok=true"
+
+  - name: global on a terminal defaults to No and installs on y
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home" ROOT_DIR="{{.riotbox_dir}}"
+          mkdir -p "${HOME}"
+
+          rc=0
+          run_under_pty "" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global >/dev/null || rc=$?
+          [ "${rc}" -ne 0 ] || { echo "FAIL: bare Enter should decline"; exit 1; }
+          [ -z "$(git config --global core.hooksPath || true)" ] || { echo "FAIL: declined but core.hooksPath set"; exit 1; }
+
+          run_under_pty "y" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global >/dev/null
+          [ -x "${HOME}/.config/git/hooks/pre-push" ] || { echo "FAIL: y did not install"; exit 1; }
+          echo "global_prompt_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "global_prompt_ok=true"
+
+  - name: global refuses to overwrite a core.hooksPath that is not RiotBox's
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home"
+          mkdir -p "${HOME}" "${TEST_DIR}/shared-hooks"
+          git config --global core.hooksPath "${TEST_DIR}/shared-hooks"
+
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global --force 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected exit 1, got ${rc}: ${out}"; exit 1; }
+          [ "$(git config --global core.hooksPath)" = "${TEST_DIR}/shared-hooks" ] || { echo "FAIL: core.hooksPath changed"; exit 1; }
+          [ ! -e "${TEST_DIR}/shared-hooks/pre-push" ] || { echo "FAIL: wrote into the existing dir"; exit 1; }
+          echo "${out}" | grep -q "${TEST_DIR}/shared-hooks" || { echo "FAIL: does not name the existing path: ${out}"; exit 1; }
+          echo "global_foreign_refused_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "global_foreign_refused_ok=true"
+
+  - name: The global hook chains to the repo's own pre-push with args and stdin
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home"
+          mkdir -p "${HOME}"
+          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global --force >/dev/null
+
+          # The repo's own hook records what it was given, then exits per
+          # the file next to it.
+          cat >.git/hooks/pre-push <<HOOK
+          #!/usr/bin/env bash
+          printf '%s\n' "\$@" >"${TEST_DIR}/chained.args"
+          cat >"${TEST_DIR}/chained.stdin"
+          exit "\$(cat "${TEST_DIR}/chained.rc")"
+          HOOK
+          chmod +x .git/hooks/pre-push
+          echo 0 >"${TEST_DIR}/chained.rc"
+
+          human_commit base
+          git push -q origin main 2>/dev/null
+          [ -s "${TEST_DIR}/chained.stdin" ] || { echo "FAIL: repo hook did not run or got no stdin"; exit 1; }
+          grep -q 'refs/heads/main' "${TEST_DIR}/chained.stdin" || { echo "FAIL: stdin lacks the ref line"; exit 1; }
+          [ "$(sed -n 1p "${TEST_DIR}/chained.args")" = "origin" ] || { echo "FAIL: args not passed"; exit 1; }
+
+          # The repo hook's veto still stops the push.
+          echo 1 >"${TEST_DIR}/chained.rc"
+          human_commit second
+          if git push -q origin main 2>/dev/null; then
+            echo "FAIL: repo hook exited 1 but the push went through"; exit 1
+          fi
+
+          # And the RiotBox check still runs first.
+          echo 0 >"${TEST_DIR}/chained.rc"
+          llm_commit agent
+          if git push -q origin main 2>/dev/null; then
+            echo "FAIL: container commit was pushed"; exit 1
+          fi
+          echo "chain_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "chain_ok=true"
+
+  - name: The chain survives a repo hook that exits without reading many refs
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home"
+          mkdir -p "${HOME}"
+          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global --force >/dev/null
+          printf '#!/usr/bin/env bash\nexit 0\n' >.git/hooks/pre-push
+          chmod +x .git/hooks/pre-push
+
+          # Delete-push lines are skipped by the check; 1500 of them are well
+          # over a pipe buffer (64 KiB), so a pipe into the unread hook breaks.
+          zero=0000000000000000000000000000000000000000
+          for i in $(seq 1 1500); do
+            printf 'refs/heads/b%s %s refs/heads/b%s %s\n' "${i}" "${zero}" "${i}" "${zero}"
+          done >"${TEST_DIR}/refs"
+          [ "$(wc -c <"${TEST_DIR}/refs")" -gt 65536 ] || { echo "FAIL: input too small to fill a pipe"; exit 1; }
+          rc=0
+          bash "${HOME}/.config/git/hooks/pre-push" origin "${BARE_DIR}" <"${TEST_DIR}/refs" || rc=$?
+          echo "rc=${rc}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=0"
+
+  - name: The hook does not run itself twice in a per-repo install
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" >/dev/null
+          human_commit base
+          # A recursion would hang or fail; a clean push proves the
+          # same-file guard.
+          timeout 20 git push -q origin main 2>&1
+          echo "no_recursion_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "no_recursion_ok=true"
+
+  # -- What the hook matches --
+
+  - name: pre-push does not block on a subject that mentions an agent address
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          human_commit "docs: stop using llm@riotbox in examples"
+          oid="$(git rev-parse HEAD)"
+          zero=0000000000000000000000000000000000000000
+          printf 'refs/heads/main %s refs/heads/main %s\n' "${oid}" "${zero}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}"
+          echo "subject_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "subject_ok=true"
+
+  - name: pre-push blocks a commit only the agent committed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          echo more >>history.txt
+          git add -A
+          GIT_AUTHOR_NAME="${HUMAN_NAME}" GIT_AUTHOR_EMAIL="${HUMAN_EMAIL}" \
+            GIT_COMMITTER_NAME="${LLM_NAME}" GIT_COMMITTER_EMAIL="${LLM_EMAIL}" \
+            git commit -qm "rebased by the agent"
+          oid="$(git rev-parse HEAD)"
+          zero=0000000000000000000000000000000000000000
+          rc=0
+          printf 'refs/heads/main %s refs/heads/main %s\n' "${oid}" "${zero}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}" >/dev/null 2>&1 || rc=$?
+          echo "rc=${rc}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+
+  - name: pre-push does not block a look-alike address
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          identity_commit "Other" "notllm@riotbox.example" "look-alike"
+          oid="$(git rev-parse HEAD)"
+          zero=0000000000000000000000000000000000000000
+          printf 'refs/heads/main %s refs/heads/main %s\n' "${oid}" "${zero}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}"
+          echo "lookalike_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lookalike_ok=true"
+
+  # -- What the hook scans --
+
+  - name: pre-push blocks when the remote's old oid is not known locally
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          llm_commit agent
+          oid="$(git rev-parse HEAD)"
+          unknown=1111111111111111111111111111111111111111
+          rc=0
+          printf 'refs/heads/main %s refs/heads/main %s\n' "${oid}" "${unknown}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}" >/dev/null 2>&1 || rc=$?
+          echo "rc=${rc}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+
+  - name: pre-push allows a new branch whose agent commits are already on the remote
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          llm_commit agent
+          git push -q origin main
+          git checkout -q -b topic
+          human_commit mine
+          oid="$(git rev-parse HEAD)"
+          zero=0000000000000000000000000000000000000000
+          printf 'refs/heads/topic %s refs/heads/topic %s\n' "${oid}" "${zero}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}"
+          echo "published_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "published_ok=true"
+
+  - name: pre-push blocks a new branch with unpublished agent commits
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          git push -q origin main
+          llm_commit agent
+          oid="$(git rev-parse HEAD)"
+          zero=0000000000000000000000000000000000000000
+          rc=0
+          printf 'refs/heads/main %s refs/heads/main %s\n' "${oid}" "${zero}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}" >/dev/null 2>&1 || rc=$?
+          echo "rc=${rc}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+
+  - name: pre-push blocks when git log fails
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          missing=2222222222222222222222222222222222222222
+          zero=0000000000000000000000000000000000000000
+          rc=0
+          err="$(printf 'refs/heads/main %s refs/heads/main %s\n' "${missing}" "${zero}" \
+            | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}" 2>&1 >/dev/null)" || rc=$?
+          echo "rc=${rc}"
+          echo "${err}" | grep -q 'could not inspect' || { echo "FAIL: no error message: ${err}"; exit 1; }
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+
+  # -- Hook managers --
+
+  - name: The lefthook stanza passes stdin and arguments through
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          printf 'pre-push:\n  commands: {}\n' >lefthook.yml
+          printf '#!/bin/sh\nexit 0\n' >.git/hooks/pre-push
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected exit 1, got ${rc}: ${out}"; exit 1; }
+          echo "${out}" | grep -q 'use_stdin: true' || { echo "FAIL: stanza lacks use_stdin: ${out}"; exit 1; }
+          echo "${out}" | grep -qF "run: {{.riotbox_dir}}/hooks/pre-push {1} {2}" || { echo "FAIL: stanza lacks run line: ${out}"; exit 1; }
+          if echo "${out}" | grep -q '{push_ref}'; then
+            echo "FAIL: stanza uses a template lefthook does not define: ${out}"; exit 1
+          fi
+          echo "lefthook_stanza_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lefthook_stanza_ok=true"
+
+  - name: pre-push warns when git gives it no refs
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          rc=0
+          err="$(bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}" </dev/null 2>&1)" || rc=$?
+          echo "rc=${rc}"
+          echo "${err}" | grep -qF 'riotbox pre-push: no refs on stdin; nothing checked' || { echo "FAIL: no warning: ${err}"; exit 1; }
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=0"
+
+  - name: global refuses when a system-level core.hooksPath exists
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home"
+          mkdir -p "${HOME}"
+          printf '[core]\n\thooksPath = %s/sys-hooks\n' "${TEST_DIR}" >"${TEST_DIR}/system.gitconfig"
+          export GIT_CONFIG_SYSTEM="${TEST_DIR}/system.gitconfig"
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" global --force 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected exit 1, got ${rc}: ${out}"; exit 1; }
+          echo "${out}" | grep -q 'system' || { echo "FAIL: no mention of system config: ${out}"; exit 1; }
+          [ -z "$(git config --global --get core.hooksPath || true)" ] || { echo "FAIL: overrode the system hooksPath"; exit 1; }
+          [ ! -e "${HOME}/.config/git/hooks/pre-push" ] || { echo "FAIL: wrote a hook"; exit 1; }
+          echo "system_refused_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "system_refused_ok=true"
+
+  # -- Annotated tags --
+
+  - name: pre-push blocks an annotated tag whose tagger is a container identity
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          GIT_COMMITTER_NAME="${LLM_NAME}" GIT_COMMITTER_EMAIL="${LLM_EMAIL}" git tag -a -m release v1
+          oid="$(git rev-parse refs/tags/v1)"
+          [ "$(git cat-file -t "${oid}")" = tag ] || { echo "FAIL: setup made no tag object"; exit 1; }
+          # A tag of that tag: the inner tagger must be found too.
+          GIT_COMMITTER_NAME="${HUMAN_NAME}" GIT_COMMITTER_EMAIL="${HUMAN_EMAIL}" git tag -a -m outer v2 "${oid}"
+          zero=0000000000000000000000000000000000000000
+          for t in v1 v2; do
+            rc=0
+            err="$(printf 'refs/tags/%s %s refs/tags/%s %s\n' "${t}" "$(git rev-parse "refs/tags/${t}")" "${t}" "${zero}" \
+              | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}" 2>&1 >/dev/null)" || rc=$?
+            echo "${t}_rc=${rc}"
+            echo "${err}" | grep -q 'llm@riotbox' || { echo "FAIL: ${t}: no tagger named: ${err}"; exit 1; }
+          done
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "v1_rc=1"
+          - result.systemout ShouldContainSubstring "v2_rc=1"
+
+  - name: pre-push allows an annotated tag by a human, and a look-alike tagger
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit base
+          zero=0000000000000000000000000000000000000000
+          GIT_COMMITTER_NAME="${HUMAN_NAME}" GIT_COMMITTER_EMAIL="${HUMAN_EMAIL}" git tag -a -m mine v1
+          GIT_COMMITTER_NAME="Other" GIT_COMMITTER_EMAIL="xllm@riotbox.example" git tag -a -m other v2
+          for t in v1 v2; do
+            printf 'refs/tags/%s %s refs/tags/%s %s\n' "${t}" "$(git rev-parse "refs/tags/${t}")" "${t}" "${zero}" \
+              | bash "{{.riotbox_dir}}/hooks/pre-push" origin "${BARE_DIR}"
+          done
+          echo "tags_allowed_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "tags_allowed_ok=true"
+
+  # -- Chain snippet and manager hints --
+
+  - name: The chain snippet runs under a POSIX shell and keeps the hook's verdict
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          mkdir .husky
+          git config core.hooksPath .husky
+          rc=0
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: expected exit 1, got ${rc}: ${out}"; exit 1; }
+          snippet="$(printf '%s\n' "${out}" | sed -n '/^  push_refs=/,/|| exit 1$/p')"
+          [ -n "${snippet}" ] || { echo "FAIL: no snippet in: ${out}"; exit 1; }
+          if printf '%s\n' "${snippet}" | grep -qF '<<<'; then
+            echo "FAIL: snippet uses a bash-only here-string: ${snippet}"; exit 1
+          fi
+          # dash when the machine has it; otherwise bash in POSIX mode.
+          if command -v dash >/dev/null; then posix_sh="dash"; else posix_sh="bash --posix"; fi
+          printf '#!/bin/sh\n%s\necho chain-continued\n' "${snippet}" >"${TEST_DIR}/hook.sh"
+
+          human_commit base
+          zero=0000000000000000000000000000000000000000
+          printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "${zero}" >"${TEST_DIR}/ok.refs"
+          rc=0
+          # shellcheck disable=SC2086  # posix_sh is a command plus optional flag
+          res="$(${posix_sh} "${TEST_DIR}/hook.sh" origin "${BARE_DIR}" <"${TEST_DIR}/ok.refs" 2>&1)" || rc=$?
+          [ "${rc}" -eq 0 ] && echo "${res}" | grep -q chain-continued || { echo "FAIL: clean push rc=${rc}: ${res}"; exit 1; }
+
+          llm_commit agent
+          printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "${zero}" >"${TEST_DIR}/bad.refs"
+          rc=0
+          res="$(${posix_sh} "${TEST_DIR}/hook.sh" origin "${BARE_DIR}" <"${TEST_DIR}/bad.refs" 2>&1)" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: container commit not blocked, rc=${rc}: ${res}"; exit 1; }
+          if echo "${res}" | grep -q chain-continued; then echo "FAIL: ran on past a veto"; exit 1; fi
+          echo "posix_snippet_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "posix_snippet_ok=true"
+
+  - name: A successful install with lefthook present prints the stanza
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          printf 'pre-push:\n  commands: {}\n' >lefthook.yml
+          out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1)"
+          [ -x .git/hooks/pre-push ] || { echo "FAIL: hook not installed"; exit 1; }
+          echo "${out}" | grep -q 'use_stdin: true' || { echo "FAIL: no stanza: ${out}"; exit 1; }
+          echo "lefthook_install_stanza_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lefthook_install_stanza_ok=true"

@@ -31,9 +31,13 @@ check in front of it. `riotbox` verifies the tag exists before `launch.sh`
 sources the config, so the check always runs against `riotbox` while the
 container runs on the flavor. That splits two ways, both bad:
 
-- The base image is missing but the flavor is built: `riotbox shell` stops with
-  `ERROR: Image 'riotbox' not found. Run 'riotbox build' first.` — a tag you
-  never asked for, blocking a launch that did not need it.
+- The base image is missing but the flavor is built: `riotbox shell` stops
+  with `ERROR: Image 'riotbox' not found. Run 'riotbox setup' (or 'riotbox
+  build').` — a tag you never asked for, blocking a launch that did not need
+  it. On a terminal, RiotBox first offers to build the missing image. That
+  build uses the launch's image name, so with `RIOTBOX_GH_GLAB=1` set it builds
+  the gh/glab tools into `riotbox`; set `IMAGE_NAME=riotbox-gh-glab` to keep
+  the flavors apart.
 - The flavor is missing but the base is built: the check passes, and the
   failure comes from podman or docker complaining about `riotbox-gh-glab`,
   without riotbox's build hint.

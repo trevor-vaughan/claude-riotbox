@@ -8,10 +8,23 @@
 #   ./install.sh --build             # compile riotbox-core here (needs Go)
 #   ./install.sh --binary            # download the signed release binary (needs curl, cosign)
 #   ./install.sh --build ~/bin       # custom bin dir (default ~/.local/bin)
+#   ./install.sh --print-stamp       # print this checkout's content stamp (setup.sh compares it)
 #
 # Exactly one of --build or --binary is required: the installer never picks
 # between compiling locally and fetching from the network on your behalf.
 set -euo pipefail
+
+PRINT_STAMP=""
+for arg in "$@"; do
+	case "${arg}" in
+	--help | -h)
+		sed -n '2,/^set -/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
+		exit 0
+		;;
+	--print-stamp) PRINT_STAMP=1 ;;
+	*) ;;
+	esac
+done
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # riotbox-core is stamped with VERSION and the launcher refuses a binary
@@ -43,6 +56,7 @@ for arg in "$@"; do
 		fi
 		CORE_SOURCE="${arg#--}"
 		;;
+	--print-stamp) ;;
 	-*)
 		echo "ERROR: unknown option: ${arg}" >&2
 		usage
@@ -58,7 +72,7 @@ for arg in "$@"; do
 		;;
 	esac
 done
-if [[ -z "${CORE_SOURCE}" ]]; then
+if [[ -z "${CORE_SOURCE}" ]] && [[ -z "${PRINT_STAMP}" ]]; then
 	echo "ERROR: give exactly one of --build or --binary." >&2
 	usage
 	exit 1
@@ -74,8 +88,34 @@ BIN_DIR="${BIN_DIR:-${HOME}/.local/bin}"
 # that is NOT in this list (notably session dirs, backups/, and any user
 # additions) is preserved across upgrades — wiping DATA_DIR wholesale would
 # destroy the safety backups described in docs/usage/session-state.md and silently lose work.
-APP_PATHS=(bin libexec scripts agents os container Containerfile .dockerignore VERSION)
+APP_PATHS=(bin libexec scripts agents os container hooks Containerfile .dockerignore VERSION)
 APP_MARKER=".riotbox-app"
+# Content stamp of the installed app tree, written on every install so that
+# `setup.sh` can tell when a checkout has moved on without a VERSION bump.
+APP_STAMP=".riotbox-stamp"
+
+# sha256 over the mode, path and content of every file install.sh would copy from
+# this checkout, so it works without git (tarballs). libexec/riotbox-core is
+# left out: it is placed from the --build/--binary result, not copied from the
+# checkout, and `riotbox_core_problem` already vets it.
+app_stamp() {
+	local p
+	(
+		cd "${SRC_DIR}"
+		# shellcheck disable=SC2016 # the xargs script is for the inner sh, not this shell
+		for p in "${APP_PATHS[@]}"; do
+			[[ -e "${p}" ]] || continue
+			find "${p}" -type f ! -path libexec/riotbox-core -print0
+		done | LC_ALL=C sort -z |
+			xargs -0 -r sh -c 'for f; do stat -c "%a %n" "$f"; sha256sum "$f"; done' sh |
+			sha256sum | awk '{print $1}'
+	)
+}
+
+if [[ -n "${PRINT_STAMP}" ]]; then
+	app_stamp
+	exit 0
+fi
 
 echo "Installing RiotBox ${VERSION} → ${DATA_DIR}"
 
@@ -94,10 +134,34 @@ if [[ -e "${DATA_DIR}" ]] && [[ ! -f "${DATA_DIR}/${APP_MARKER}" ]]; then
 			break
 		}
 	done
-	if [[ "${is_legacy_app_tree}" != true ]]; then
+	# A tree left by the documented uninstall holds only RiotBox's own data:
+	# backups/, configs/ (written by `riotbox build`) and session dirs (they
+	# carry a .projects marker). Reinstalling over that must work, and must
+	# not ask the user to delete backups/ to do it.
+	holds_only_riotbox_data=false
+	[[ -d "${DATA_DIR}" ]] && holds_only_riotbox_data=true
+	shopt -s nullglob dotglob
+	for entry in "${DATA_DIR}"/*; do
+		name="${entry##*/}"
+		case "${name}" in
+		backups | configs | "${APP_MARKER}" | "${APP_STAMP}") continue ;;
+		*) ;;
+		esac
+		[[ -d "${entry}" ]] && [[ ! -L "${entry}" ]] && [[ -e "${entry}/.projects" ]] && continue
+		for p in "${APP_PATHS[@]}"; do
+			[[ "${name}" == "${p}" ]] && continue 2
+		done
+		holds_only_riotbox_data=false
+		break
+	done
+	shopt -u nullglob dotglob
+	if [[ "${is_legacy_app_tree}" != true ]] && [[ "${holds_only_riotbox_data}" != true ]]; then
 		echo "ERROR: ${DATA_DIR} exists but is not a RiotBox install tree." >&2
-		echo "       (no ${APP_MARKER} marker and missing expected app paths)" >&2
-		echo "       Remove or move it manually if you really want to install here." >&2
+		echo "       (no ${APP_MARKER} marker, missing expected app paths, and it holds" >&2
+		echo "       entries that are not RiotBox data)" >&2
+		echo "       Do NOT delete it if it holds backups/ or session directories: those are" >&2
+		echo "       your checkpoint backups and session state. Move the foreign entries out," >&2
+		echo "       or set XDG_DATA_HOME elsewhere." >&2
 		exit 1
 	fi
 fi
@@ -258,6 +322,7 @@ chmod +x "${DATA_DIR}/bin/riotbox"
 
 # Marker file makes the next upgrade unambiguous about which tree it owns.
 : >"${DATA_DIR}/${APP_MARKER}"
+app_stamp >"${DATA_DIR}/${APP_STAMP}"
 
 ln -sfn "${DATA_DIR}/bin/riotbox" "${BIN_DIR}/riotbox"
 echo "  Entrypoint: ${BIN_DIR}/riotbox -> ${DATA_DIR}/bin/riotbox"

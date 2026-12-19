@@ -94,6 +94,6 @@ testcases:
           cd "{{.root}}"
           bash -n bin/riotbox
           grep -Eq '^update\)' bin/riotbox
-          bin/riotbox help | grep -q 'update'
+          bin/riotbox help --all | grep -q 'update'
         assertions:
           - result.code ShouldEqual 0

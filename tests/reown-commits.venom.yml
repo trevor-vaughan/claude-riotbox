@@ -171,6 +171,99 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
 
+  # -- Uncommitted work (filter-repo resets the worktree; edits would be lost) --
+
+  - name: Refuses when a tracked file has unstaged edits, even with --force
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          echo "precious edit" >> history.txt
+          rc=0
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1 || rc=$?
+          echo "rc=${rc}"
+          grep -qx "precious edit" history.txt
+          echo "edit_preserved=true"
+          echo "llm=$(count_by_author "${LLM_EMAIL}")"
+          echo "backup_tags=$(git tag -l 'backup/*' | wc -l | tr -d ' ')"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "uncommitted changes"
+          - result.systemout ShouldContainSubstring "edit_preserved=true"
+          - result.systemout ShouldContainSubstring "llm=1"
+          - result.systemout ShouldContainSubstring "backup_tags=0"
+
+  - name: Refuses when a tracked file has only staged changes
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          echo "staged edit" >> history.txt
+          git add history.txt
+          rc=0
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1 || rc=$?
+          echo "rc=${rc}"
+          grep -qx "staged edit" history.txt
+          git diff --cached --quiet && { echo "index_lost"; exit 1; }
+          echo "llm=$(count_by_author "${LLM_EMAIL}")"
+          echo "backup_tags=$(git tag -l 'backup/*' | wc -l | tr -d ' ')"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "uncommitted changes"
+          - result.systemout ShouldContainSubstring "llm=1"
+          - result.systemout ShouldContainSubstring "backup_tags=0"
+
+  - name: Untracked files do not block the rewrite
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          echo "scratch" > untracked.txt
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1
+          [ -f untracked.txt ]
+          echo "llm=$(count_by_author "${LLM_EMAIL}")"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "llm=0"
+
+  - name: Dirty submodule work tree does not block the rewrite
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git init --initial-branch=main "${TEST_DIR}/sub" >/dev/null 2>&1
+          git -C "${TEST_DIR}/sub" commit --allow-empty -m "sub init" >/dev/null
+          human_commit "initial"
+          git -c protocol.file.allow=always submodule add "${TEST_DIR}/sub" sub >/dev/null 2>&1
+          git commit -m "add submodule" >/dev/null
+          llm_commit "work"
+          echo "wip" > sub/scratch.txt
+          git -C sub add scratch.txt
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1
+          grep -qx "wip" sub/scratch.txt
+          echo "sub_edit_preserved=true"
+          echo "llm=$(count_by_author "${LLM_EMAIL}")"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "sub_edit_preserved=true"
+          - result.systemout ShouldContainSubstring "llm=0"
+
   # -- Backup tags --
 
   - name: Creates a backup tag before rewriting
@@ -402,7 +495,7 @@ testcases:
           trap 'rm -rf "${TEST_DIR}"' EXIT
           human_commit "initial"
           llm_commit "work"
-          echo "n" | "{{.riotbox_dir}}/scripts/reown-commits.sh" 2>&1
+          run_under_pty "n" "{{.riotbox_dir}}/scripts/reown-commits.sh" 2>&1
           llm_count=$(count_by_author "${LLM_EMAIL}")
           echo "llm_after_abort=${llm_count}"
           [ "${llm_count}" -eq 1 ]
@@ -831,6 +924,116 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "llm=0 total=21"
 
+  # -- Push advice and help --
+
+  - name: Advises force-push when a rewritten commit was already pushed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "pushed work"
+          git push -u origin main >/dev/null 2>&1
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "git push --force-with-lease"
+          - result.systemout ShouldNotContainSubstring "plain 'git push' is fine"
+
+  - name: Says plain push is fine when no rewritten commit was pushed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          git push -u origin main >/dev/null 2>&1
+          llm_commit "local work"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "plain 'git push' is fine"
+          - result.systemout ShouldNotContainSubstring "force-with-lease"
+
+  - name: Says plain push is fine in a repo with no remote branches at all
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "local work"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "plain 'git push' is fine"
+
+  - name: --help prints usage and exits 0 outside a git repo
+    steps:
+      - type: exec
+        script: |
+          d="$(mktemp -d)"
+          trap 'rm -rf "${d}"' EXIT
+          cd "${d}"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --help 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "riotbox reown [<since-ref>] [--force]"
+          - result.systemout ShouldContainSubstring "--force"
+          - result.systemout ShouldContainSubstring "uncommitted changes"
+          - result.systemout ShouldContainSubstring "backup tag"
+          - result.systemout ShouldNotContainSubstring "Unknown option"
+
+  - name: -h behaves like --help and creates no tags
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" -h 2>&1
+          echo "tags=$(git tag | wc -l) llm=$(count_by_author "${LLM_EMAIL}")"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "riotbox reown [<since-ref>] [--force]"
+          - result.systemout ShouldContainSubstring "tags=0 llm=1"
+
+  - name: Reminds about stashed changes after a successful rewrite
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          echo dirty >> history.txt
+          git stash >/dev/null
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "You have stashed changes; restore them with 'git stash pop' if you stashed them for reown."
+
+  - name: No stash reminder when nothing is stashed
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring "stashed changes"
+
   # -- Preflight checks --
 
   - name: reown-commits exits 1 with install hint when git-filter-repo is missing
@@ -1054,3 +1257,113 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "no_spurious_warning_ok=true"
+
+  # -- Committer-only identity, no-terminal prompt, user-facing help --
+
+  - name: Rewrites a commit the agent only committed (human author, container committer)
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          # What an agent rebase, amend or cherry-pick of a human commit leaves.
+          echo more >>history.txt
+          git add -A
+          GIT_AUTHOR_NAME="${HUMAN_NAME}" GIT_AUTHOR_EMAIL="${HUMAN_EMAIL}" \
+            GIT_COMMITTER_NAME="${LLM_NAME}" GIT_COMMITTER_EMAIL="${LLM_EMAIL}" \
+            git commit -qm "committer only"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force >/dev/null
+          echo "committers_llm=$(git log --format=%ce | grep -c "^${LLM_EMAIL}\$" || true)"
+          echo "committer_now=$(git log -1 --format=%ce)"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "committers_llm=0"
+          - result.systemout ShouldContainSubstring "committer_now=human@example.com"
+
+  - name: A look-alike address is not a container identity
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          identity_commit "Other" "not-llm@riotbox.example" "look-alike"
+          out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1)"
+          echo "${out}"
+          echo "lookalike_author=$(git log -1 --format=%ae)"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "Nothing to do"
+          - result.systemout ShouldContainSubstring "lookalike_author=not-llm@riotbox.example"
+
+  - name: Without a terminal or --force it says how to proceed and exits 1
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          rc=0
+          err="$("{{.riotbox_dir}}/scripts/reown-commits.sh" </dev/null 2>&1 >/dev/null)" || rc=$?
+          echo "rc=${rc}"
+          echo "err=${err}"
+          echo "llm_after=$(count_by_author "${LLM_EMAIL}")"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "No terminal to confirm; re-run with --force to rewrite without asking."
+          - result.systemout ShouldContainSubstring "llm_after=1"
+
+  - name: A silent open pipe on stdin is refused, not waited on
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          rc=0
+          err="$(sleep 5 | timeout 3 "{{.riotbox_dir}}/scripts/reown-commits.sh" 2>&1 >/dev/null)" || rc=$?
+          echo "rc=${rc}"
+          echo "err=${err}"
+          echo "llm_after=$(count_by_author "${LLM_EMAIL}")"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "No terminal to confirm; re-run with --force to rewrite without asking."
+          - result.systemout ShouldContainSubstring "llm_after=1"
+
+  - name: A piped answer is not accepted without a terminal
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          llm_commit "work"
+          rc=0
+          echo y | "{{.riotbox_dir}}/scripts/reown-commits.sh" >/dev/null 2>&1 || rc=$?
+          echo "rc=${rc}"
+          echo "llm_after=$(count_by_author "${LLM_EMAIL}")"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "llm_after=1"
+
+  - name: --help is user-facing (no internal script name or Containerfile)
+    steps:
+      - type: exec
+        script: |
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --help 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "riotbox reown"
+          - result.systemout ShouldNotContainSubstring "reown-commits.sh"
+          - result.systemout ShouldNotContainSubstring "Containerfile"

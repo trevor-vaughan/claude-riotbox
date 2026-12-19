@@ -42,6 +42,74 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "INSTALL_OK"
 
+  - name: install writes a content stamp that matches --print-stamp and tracks file content
+    steps:
+      - type: exec
+        script: |
+          set -e
+          root="$(mktemp -d)"
+          trap 'rm -rf "${root}"' EXIT
+          export HOME="${root}/home"
+          export XDG_DATA_HOME="${HOME}/.local/share"
+          export XDG_CONFIG_HOME="${HOME}/.config"
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${root}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${HOME}"
+          "{{.riotbox_dir}}/install.sh" --build >/dev/null
+          stamp="$("{{.riotbox_dir}}/install.sh" --print-stamp)"
+          test -n "${stamp}"
+          test "$(cat "${XDG_DATA_HOME}/riotbox/.riotbox-stamp")" = "${stamp}" && echo STAMP_MATCHES
+          # A changed libexec file in a copy of the checkout changes the stamp;
+          # the copy has no git metadata (tarball case).
+          cp -a "{{.riotbox_dir}}" "${root}/copy"
+          rm -rf "${root}/copy/.git"
+          test "$("${root}/copy/install.sh" --print-stamp)" = "${stamp}" && echo COPY_SAME_STAMP
+          echo "# changed" >>"${root}/copy/libexec/setup.sh"
+          test "$("${root}/copy/install.sh" --print-stamp)" != "${stamp}" && echo CHANGE_NEW_STAMP
+          # A mode-only change (cp -a copies modes) also changes the stamp.
+          rm -rf "${root}/copy" && cp -a "{{.riotbox_dir}}" "${root}/copy" && rm -rf "${root}/copy/.git"
+          chmod -x "${root}/copy/libexec/setup.sh"
+          test "$("${root}/copy/install.sh" --print-stamp)" != "${stamp}" && echo MODE_NEW_STAMP
+          # --print-stamp installs nothing and needs no --build/--binary.
+          rm -rf "${XDG_DATA_HOME}"
+          "{{.riotbox_dir}}/install.sh" --print-stamp >/dev/null
+          test ! -e "${XDG_DATA_HOME}" && echo PRINT_INSTALLS_NOTHING
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring STAMP_MATCHES
+          - result.systemout ShouldContainSubstring COPY_SAME_STAMP
+          - result.systemout ShouldContainSubstring CHANGE_NEW_STAMP
+          - result.systemout ShouldContainSubstring MODE_NEW_STAMP
+          - result.systemout ShouldContainSubstring PRINT_INSTALLS_NOTHING
+
+  - name: the installed riotbox install-hooks installs the pre-push hook
+    steps:
+      - type: exec
+        script: |
+          set -e
+          root="$(mktemp -d)"
+          trap 'rm -rf "${root}"' EXIT
+          export HOME="${root}/home"
+          export XDG_DATA_HOME="${HOME}/.local/share"
+          export XDG_CONFIG_HOME="${HOME}/.config"
+          export GIT_CONFIG_GLOBAL="${HOME}/.gitconfig"
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${root}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${HOME}"
+          "{{.riotbox_dir}}/install.sh" --build >/dev/null
+          # The installed tree, not the source tree: ROOT_DIR is derived from
+          # the entrypoint's own location.
+          repo="${root}/repo"
+          git init -q "${repo}"
+          cd "${repo}"
+          "${HOME}/.local/bin/riotbox" install-hooks >/dev/null
+          test -x "${repo}/.git/hooks/pre-push"
+          grep -q RIOTBOX-HOOK "${repo}/.git/hooks/pre-push"
+          echo "INSTALLED_HOOKS_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "INSTALLED_HOOKS_OK"
+
   - name: Creates stub config files on fresh install
     steps:
       - type: exec
@@ -459,6 +527,100 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "refusal=pass"
 
+  - name: Reinstalls after the documented uninstall, keeping backups and sessions
+    steps:
+      - type: exec
+        script: |
+          set -e
+          root="$(mktemp -d)"
+          trap 'rm -rf "${root}"' EXIT
+          export HOME="${root}/home"
+          export XDG_DATA_HOME="${HOME}/.local/share"
+          export XDG_CONFIG_HOME="${HOME}/.config"
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${root}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${HOME}"
+          "{{.riotbox_dir}}/install.sh" --build >/dev/null
+          D="${XDG_DATA_HOME}/riotbox"
+          mkdir -p "${D}/backups/p.git" "${D}/configs" "${D}/work-session"
+          echo keep >"${D}/backups/p.git/HEAD"
+          : >"${D}/work-session/.projects"
+          # The "Rootless install: the app" block of docs/usage/installation.md,
+          # extracted verbatim so the test follows the doc.
+          awk '/^\*\*Rootless install: the app\*\*/ {f=1} f && /^```sh/ {g=1; next} g && /^```/ {exit} g' \
+            "{{.riotbox_dir}}/docs/usage/installation.md" >"${root}/uninstall.sh"
+          test -s "${root}/uninstall.sh"
+          bash -e "${root}/uninstall.sh"
+          test ! -e "${D}/.riotbox-app"
+          "{{.riotbox_dir}}/install.sh" --build >/dev/null
+          test -f "${D}/.riotbox-app"
+          test "$(cat "${D}/backups/p.git/HEAD")" = keep
+          test -e "${D}/work-session/.projects"
+          echo "REINSTALL_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "REINSTALL_OK"
+
+  - name: The uninstall section names every non-app thing RiotBox leaves behind
+    steps:
+      - type: exec
+        script: |
+          doc="{{.riotbox_dir}}/docs/usage/installation.md"
+          section="$(sed -n '/^## Uninstalling/,$p' "${doc}")"
+          for needle in 'riotbox/configs/' 'riotbox/backups/' 'riotbox-cache-' 'envoyproxy/envoy' 'notes.rewriteRef' 'storage.conf' 'containers.conf'; do
+            grep -qF -- "${needle}" <<<"${section}" || echo "MISSING ${needle}"
+          done
+          echo "DOC_CHECKED"
+        assertions:
+          - result.systemout ShouldContainSubstring DOC_CHECKED
+          - result.systemout ShouldNotContainSubstring MISSING
+
+  - name: The --build docs do not claim it works without network
+    steps:
+      - type: exec
+        script: |
+          grep -q 'No network access is needed' "{{.riotbox_dir}}/docs/usage/installation.md" && echo STALE_CLAIM
+          grep -q 'cold Go module cache downloads' "{{.riotbox_dir}}/docs/usage/installation.md" && echo HONEST_CLAIM
+          true
+        assertions:
+          - result.systemout ShouldNotContainSubstring STALE_CLAIM
+          - result.systemout ShouldContainSubstring HONEST_CLAIM
+
+  - name: README install block says ./setup.sh asks build-or-download and takes --build/--binary
+    steps:
+      - type: exec
+        script: |
+          line="$(grep -F './setup.sh' "{{.riotbox_dir}}/README.md" | head -1)"
+          case "${line}" in
+              *--build*--binary*download*) echo README_SETUP_OK ;;
+              *) echo "BAD: ${line}" ;;
+          esac
+        assertions:
+          - result.systemout ShouldContainSubstring README_SETUP_OK
+
+  - name: Refuses a data dir with backups beside foreign data and says not to delete backups
+    steps:
+      - type: exec
+        script: |
+          root="$(mktemp -d)"
+          trap 'rm -rf "${root}"' EXIT
+          export HOME="${root}/home"
+          export XDG_DATA_HOME="${HOME}/.local/share"
+          export XDG_CONFIG_HOME="${HOME}/.config"
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${root}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${XDG_DATA_HOME}/riotbox/backups" "${XDG_DATA_HOME}/riotbox/their-data"
+          rc=0
+          out="$("{{.riotbox_dir}}/install.sh" --build 2>&1)" || rc=$?
+          echo "rc=${rc}"
+          echo "${out}"
+          test -d "${XDG_DATA_HOME}/riotbox/their-data" && echo FOREIGN_KEPT
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "is not a RiotBox install tree"
+          - result.systemout ShouldContainSubstring "Do NOT delete it if it holds backups/"
+          - result.systemout ShouldContainSubstring FOREIGN_KEPT
+
   - name: Accepts a positional BIN_DIR argument
     steps:
       - type: exec
@@ -585,6 +747,29 @@ testcases:
         assertions:
           - result.code ShouldEqual 1
           - result.systemerr ShouldContainSubstring "exactly one of --build or --binary"
+
+  - name: --help and -h print usage on stdout, exit 0, and install nothing
+    steps:
+      - type: exec
+        script: |
+          root="$(mktemp -d)"
+          trap 'rm -rf "${root}"' EXIT
+          export HOME="${root}/home"
+          export XDG_DATA_HOME="${HOME}/.local/share"
+          export XDG_CONFIG_HOME="${HOME}/.config"
+          mkdir -p "${HOME}"
+          for opt in --help -h; do
+            "{{.riotbox_dir}}/install.sh" "${opt}" 2>&1 || echo "HELP_RC_FAIL ${opt}"
+          done
+          test ! -e "${XDG_DATA_HOME}/riotbox" && echo NOTHING_INSTALLED
+        assertions:
+          - result.code ShouldEqual 0
+          - 'result.systemout ShouldContainSubstring "Usage:"'
+          - result.systemout ShouldContainSubstring "--build"
+          - result.systemout ShouldContainSubstring "--binary"
+          - result.systemout ShouldNotContainSubstring "unknown option"
+          - result.systemout ShouldNotContainSubstring HELP_RC_FAIL
+          - result.systemout ShouldContainSubstring NOTHING_INSTALLED
 
   - name: refuses an unknown flag
     steps:
@@ -1261,7 +1446,7 @@ testcases:
           git -C "${root}/src" commit -q --allow-empty -m "past the tag"
           # Every tool --binary uses except git; the fake release first.
           mkdir -p "${root}/nogit"
-          for t in bash cat sed mktemp dirname rm mkdir cp install ln chmod grep awk tr stat uname tar gzip sha256sum sort head; do
+          for t in bash sh cat sed mktemp dirname rm mkdir cp install ln chmod grep awk tr stat uname tar gzip sha256sum sort head find xargs; do
             p="$(command -v "${t}")" && ln -s "${p}" "${root}/nogit/${t}"
           done
           PATH="${root}/rel/bin:${root}/nogit" "${root}/src/install.sh" --binary >/dev/null

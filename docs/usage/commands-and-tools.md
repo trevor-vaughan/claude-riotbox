@@ -6,46 +6,51 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 ## Commands
 
+`riotbox help` shows the everyday commands; `riotbox help --all` lists every command, and `riotbox help <command>` (or `riotbox <command> --help`) shows one.
+
 | Command                               | Description                                                                                                                                 |
 |---------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| `riotbox setup [--yes] [--no-image]`  | Check and configure this host (podman, credentials), build the image, run doctor. Every change asks first; see [installation.md](installation.md#setup)|
 | `riotbox build`                       | Introspect host environment and build the container image                                                                                   |
 | `riotbox rebuild`                     | Force a clean rebuild with no layer cache                                                                                                   |
 | `riotbox update`                      | Re-pull LLM CLI tools — opencode, Pi core, Claude Code, plugins to latest; Pi's extensions, headroom, CodeGraph, Context Mode at pinned versions (large re-download) |
-| `riotbox run "<task>" [dir]`          | Run the agent autonomously (defaults to current directory)                                                                                  |
-| `riotbox shell [dir]`                 | Interactive shell (defaults to current directory)                                                                                           |
-| `riotbox resume [dir]`                | Continue the last agent session                                                                                                             |
-| `riotbox reown`                       | Rewrite all container-authored commits to your git identity                                                                                 |
-| `riotbox reown <ref>`                 | Rewrite only commits since a specific ref                                                                                                   |
-| `riotbox mounts`                      | Show auto-detected mounts (useful for debugging)                                                                                            |
-| `riotbox nested-run "<task>" [dir]`   | Run with podman-in-podman support (disables SELinux)                                                                                        |
-| `riotbox nested-shell [dir]`          | Shell with podman-in-podman support (disables SELinux)                                                                                      |
-| `riotbox socket-run "<task>" [dir]`   | Run with shared host podman socket (WARNING: grants host root)                                                                              |
-| `riotbox socket-shell [dir]`          | Shell with shared host podman socket (WARNING: grants host root)                                                                            |
+| `riotbox . \| <dir>...`               | Open a shell in the current directory, or in the given directories (same as `shell`)                                                        |
+| `riotbox run "<task>" [project ...]`  | Run the agent autonomously (projects default to the current directory). A task starting with `-` goes after `--`: `riotbox run -- "-x …"` |
+| `riotbox shell [project ...]`         | Interactive shell (projects default to the current directory)                                                                               |
+| `riotbox resume [project ...]`        | Continue the last agent session                                                                                                             |
+| `riotbox reown [<since-ref>] [--force]` | Rewrite container-authored commits to your git identity: all of them, or only those since `<since-ref>`; `--force` skips the prompt (required without a terminal) |
+| `riotbox mounts [project ...]`        | Show auto-detected mounts (useful for debugging)                                                                                            |
+| `riotbox nested-run "<task>" [project ...]` | Run with podman-in-podman support (disables SELinux)                                                                                  |
+| `riotbox nested-shell [project ...]`  | Shell with podman-in-podman support (disables SELinux)                                                                                      |
+| `riotbox socket-run "<task>" [project ...]` | Run with shared host podman socket (WARNING: grants host root)                                                                        |
+| `riotbox socket-shell [project ...]`  | Shell with shared host podman socket (WARNING: grants host root)                                                                            |
 | `riotbox session-list`                | List all RiotBox sessions                                                                                                                   |
-| `riotbox session-remove [key/path]`   | Remove a session — its session and state dirs — by key or project path, or `--all` with the same options as `session-reset all` (see below)  |
+| `riotbox session-remove <key\|path>... \| --all [filters]` | Remove sessions — their session and state dirs — by key or project path (at least one is required), or `--all` with the same filters as `session-reset all` (see below) |
 | `riotbox session-prune [force]`       | List the sessions whose projects no longer exist, then remove them after a prompt (`session-reset all --project-missing`)                  |
 | `riotbox session-reset [all] [force] [--older-than Nd] [--larger-than SIZE] [--project-missing] [--pending-overlays]` | Delete the current dir's session and state dirs, pending overlays too ([see](session-state.md#session-state-directory)); `all`: every one, narrowed by the options (ANDed; refused without `all`); `force`: no prompt. `all` skips sessions with pending overlay changes unless `--pending-overlays`, and always skips sessions with a running container |
 | `riotbox session-migrate [project...]` | Retry moving the current dir's old session data where an upgrade's move failed ([see](session-state.md#upgrading-from-a-release-that-kept-state-in-the-session-directory)) |
-| `riotbox overlays`                    | List sessions with pending overlay data (podman-only)                                                                                       |
+| `riotbox overlays`                    | List sessions with pending overlay data (podman-only); exits 0 when there are none                                                          |
 | `riotbox overlay-diff [project...]`   | Show overlay changes vs host project(s); name every project of a multi-project session ([see](overlay.md#overlay-mode-podman-only))                   |
 | `riotbox overlay-accept [project...]` | Apply overlay changes to host project(s)                                                                                                    |
 | `riotbox overlay-reject [project...]` | Discard overlay changes                                                                                                                     |
 | `riotbox checkpoints [dir...]`        | List the pre-session snapshots RiotBox holds for a project (read-only; defaults to the current directory) — see [Recovery](safety.md#recovery)       |
 | `riotbox checkpoint-tag <ts> [dir]`   | Promote snapshot `<ts>` to a real tag `riotbox-snapshot/<ts>` that ordinary git commands can see                                            |
-| `riotbox checkpoint-prune [dir...]`   | Delete snapshot refs; needs one selector: `--keep <N>`, `--older-than <N>d`, or `--legacy` (old `riotbox-checkpoint/*` tags)                |
+| `riotbox checkpoint-prune [dir...] <selector> [--force]` | Delete snapshot refs; needs one selector: `--keep <N>`, `--older-than <N>d`, or `--legacy` (old `riotbox-checkpoint/*` tags); `--force` (`-f`) skips the confirmation |
 | `riotbox backups`                     | List checkpoint backup stores, largest first, with snapshot counts and whether each project still exists                                    |
-| `riotbox backup-prune [dir...]`       | Free backup space; one selector: `--keep <N>`, `--older-than <N>d` (then `git gc`), or `--orphans` (whole stores); `--all` for every store  |
-| `riotbox audit "<task>" [dir]`        | Read-only session for inspecting untrusted code (workspace mounted RO)                                                                      |
-| `riotbox anywhere [dir...]`           | Serve [Yep Anywhere](anywhere.md#using-riotbox-from-your-phone-riotbox-anywhere), a phone-friendly web UI that drives Claude Code and opencode in the session |
-| `riotbox hub`                         | Serve one page, on `RIOTBOX_HUB_BIND`, that lists every running `riotbox anywhere` session and proxies the one you open, on a port per session ([see](anywhere.md#several-sessions-riotbox-hub)) |
-| `riotbox install-hooks [global]`      | Install the pre-push hook that blocks container-identity commits ([details](authorship.md#reclaiming-authorship))                                        |
+| `riotbox backup-prune [dir...] <selector> [--all] [--force]` | Free backup space; one selector: `--keep <N>`, `--older-than <N>d` (then `git gc`), or `--orphans` (whole stores); `--all` for every store; `--force` (`-f`) skips the confirmation |
+| `riotbox audit "<task>" [project ...]` | Read-only session for inspecting untrusted code (workspace mounted RO)                                                                      |
+| `riotbox anywhere [project ...]`      | Serve [Yep Anywhere](anywhere.md#using-riotbox-from-your-phone-riotbox-anywhere), a phone-friendly web UI that drives Claude Code and opencode in the session |
+| `riotbox hub [install\|status\|logs\|link\|new-token\|uninstall]` | Serve one page, on `RIOTBOX_HUB_BIND`, that lists every running `riotbox anywhere` session and proxies the one you open, on a port per session ([see](anywhere.md#several-sessions-riotbox-hub)). `install` runs it as a systemd user service, `uninstall` removes that, `status` and `link` print the link, `logs` shows the journal, `new-token` replaces the token |
+| `riotbox install-hooks [global] [--force]` | Install the pre-push hook that blocks container-identity commits ([details](authorship.md#reclaiming-authorship))                                        |
 | `riotbox agents`                      | List registered agents (riotbox name + binary)                                                                                              |
 | `riotbox tokscale [args...]`          | Unified [tokscale](https://github.com/IvGolovach/tokscale) usage across your native agent home + every riotbox session, offline (no telemetry); args pass through to tokscale                     |
 | `riotbox ctx-stats [args...]`         | Context Mode savings recorded across sessions, read on the host from the run ledger — see [Context Mode](context-compression.md#context-mode-opt-in)               |
 | `riotbox git-ai [args...]`            | Unified [git-ai](https://usegitai.com/) usage merged across every session store plus your own `~/.git-ai` — see [AI-authorship attribution](authorship.md#ai-authorship-attribution-git-ai)                     |
-| `riotbox repair-notes [--all]`        | Reattach orphaned git-ai attribution notes to the commits that replaced them after a history rewrite — see [AI-authorship attribution](authorship.md#ai-authorship-attribution-git-ai) |
+| `riotbox repair-notes [--all] [--force]` | Reattach orphaned git-ai attribution notes to the commits that replaced them after a history rewrite; `--force` skips the confirmation — see [AI-authorship attribution](authorship.md#ai-authorship-attribution-git-ai) |
 | `riotbox egress <list\|groups\|allow\|deny\|strict\|permissive\|log\|reload>` | Show or change a running `RIOTBOX_EGRESS=1` session's allowlist without restarting it, or see what its proxy allowed and refused — see [Egress proxy](egress.md#egress-proxy) |
 | `riotbox trace <list\|log>`        | List or read the exec traces a `RIOTBOX_EXEC_TRACE=fast\|full` launch records — see [Exec trace](safety.md#exec-trace) |
+| `riotbox version`                     | Show the current version                                                                                                                    |
+| `riotbox help [--all \| <command>]`   | Show the short help, every command, or one command's help (same as `riotbox <command> --help`)                                              |
 | `riotbox doctor`                      | Walks every preflight check; prints each result with a fix hint. Exits with the first failure's code (0 on full pass).                      |
 
 ## Pre-installed tools
@@ -72,10 +77,9 @@ The image comes with a broad set of tools pre-installed so the agent can start w
 - [`bun`](https://github.com/oven-sh/bun) — JS and TS runtime, pinned and SHA256-verified. It is here for Context Mode's `ctx_execute` sandbox, which needs it to run TypeScript snippets; it is on `PATH` and usable directly. Context Mode's Claude hooks do **not** use it — they run the image's pinned Node.
 - [`jsonschema`](https://github.com/sourcemeta/jsonschema) — JSON Schema validator, linter and formatter CLI, pinned and SHA256-verified. It replaces the `python3-jsonschema` library the image used to carry.
 
-**Diagram validation:**
+**Diagram rendering (opt-in):**
 
-- `plantuml` — UML diagram generation and validation
-- `mmdc` ([mermaid-cli](https://github.com/mermaid-js/mermaid-cli)) — Mermaid diagram rendering
+- `mmdc` ([mermaid-cli](https://github.com/mermaid-js/mermaid-cli)) and Chromium — Mermaid diagram rendering. Only in an image built with `RIOTBOX_DIAGRAMS=1` (see [environment variables](environment-variables.md)); the default image has neither.
 
 **Containers:**
 

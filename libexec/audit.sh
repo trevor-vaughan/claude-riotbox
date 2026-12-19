@@ -23,6 +23,8 @@ Examples:
   riotbox audit "review this code for security issues"
   riotbox audit "find SQL injection vulnerabilities" . ../shared-lib
   riotbox audit "check authentication logic" .
+
+A prompt that starts with '-' goes after '--': riotbox audit -- "-x is a flag"
 EOF
 	exit 0
 fi
@@ -36,7 +38,23 @@ EOF
 	exit 1
 fi
 
-task_prompt="$1"
+# `riotbox audit -- "-x is a flag"` ends option parsing, so a prompt may start
+# with '-'. A bare `--` has no prompt after it and is refused below.
+if [[ "$1" == -- && $# -ge 2 ]]; then
+	shift
+	task_prompt="$1"
+else
+	task_prompt="$1"
+	# Same refusal as run.sh: an option here would reach the agent as its task.
+	if [[ "${task_prompt}" == --agent* ]]; then
+		echo "Error: --agent goes before the command: riotbox --agent=pi audit \"...\"" >&2
+		exit 2
+	fi
+	if [[ "${task_prompt}" == -* ]]; then
+		echo "Error: a prompt can't start with '-'; options go before the command (or use: riotbox audit -- \"-...\")." >&2
+		exit 2
+	fi
+fi
 shift
 projects="${*:-}"
 

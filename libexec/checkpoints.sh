@@ -49,6 +49,8 @@ source "${ROOT_DIR}/scripts/mount-projects.sh"
 SNAPSHOT_NS="refs/riotbox/checkpoints"
 TAG_NS="riotbox-snapshot"
 LEGACY_NS="riotbox-checkpoint"
+# Where `riotbox help` points users; rpm/deb installs carry no docs/ tree.
+DOCS_URL="https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage"
 
 # A session timestamp as `date +%Y%m%d-%H%M%S` writes it. Nothing outside this
 # shape is ever deleted: a ref in the snapshot namespace that does not match
@@ -155,6 +157,29 @@ _snapshot_size() {
 	fi
 }
 
+# Print the short sha of the commit HEAD was on when the snapshot was taken, the
+# state "return exactly to the pre-session state" resets to:
+#   <sha>   a clean snapshot IS that commit; a dirty one has it as its parent
+#   none    the snapshot has no parent — it was taken on an unborn HEAD
+#   ?       the ref could not be read as a commit
+# Decided from the commit subject, for the reasons given on _snapshot_size.
+# Like _snapshot_size, this NEVER fails.
+_snapshot_base() {
+	local dir="$1" ref="$2"
+
+	local sha subject
+	if ! sha="$(git -C "${dir}" rev-parse --verify --quiet "${ref}^{commit}" 2>/dev/null)" ||
+		! subject="$(git -C "${dir}" log -1 --format=%s "${sha}" 2>/dev/null)"; then
+		printf '?\n'
+		return 0
+	fi
+	if [[ "${subject}" != "checkpoint: pre-riotbox-"* ]]; then
+		git -C "${dir}" rev-parse --short "${sha}" 2>/dev/null || printf '?\n'
+		return 0
+	fi
+	git -C "${dir}" rev-parse --verify --quiet --short "${sha}^" 2>/dev/null || printf 'none\n'
+}
+
 _list_project() {
 	local dir="$1"
 
@@ -187,13 +212,20 @@ _list_project() {
 		echo "  and git push never show them; git log --all shows the commits, unnamed):"
 		local ref
 		for ref in "${refs[@]}"; do
-			printf '    %-15s  %-9s  %s\n' "${ref##*/}" "$(_snapshot_size "${dir}" "${ref}")" "${ref}"
+			printf '    %-15s  %-9s  %s  pre-session HEAD %s\n' "${ref##*/}" "$(_snapshot_size "${dir}" "${ref}")" "${ref}" "$(_snapshot_base "${dir}" "${ref}")"
 		done
-		echo "  Restore one into the working tree (HEAD and your branches do not move):"
-		echo "    git -C $(_shq "${top}") restore --source=<ref> -- ."
+		echo "  Restore one into the working tree (HEAD and your branches do not move)."
+		echo "  It overwrites files and recreates deleted ones, and DELETES every tracked file"
+		echo "  the snapshot lacks (staged or committed by the agent). It leaves untracked"
+		echo "  files alone. To drop the agent's commits as well, reset to the pre-session HEAD"
+		echo "  shown above first (NOT to <ref>: a dirty snapshot is a synthetic commit). Read the"
+		echo "  throw-away steps in ${DOCS_URL}/getting-started.md#throw-it-away:"
+		echo "    git -C $(_shq "${top}") restore --source=<ref> --staged --worktree -- ."
 		echo "  See what it would change first (git diff never looks at untracked files,"
-		echo "  so a file the snapshot captured that is untracked today shows as a deletion):"
+		echo "  so a file the snapshot captured that is untracked today shows as a deletion)."
+		echo "  In the name-status list, A = restore deletes it, M = overwritten, D = recreated:"
 		echo "    git -C $(_shq "${top}") diff <ref>"
+		echo "    git -C $(_shq "${top}") diff --name-status <ref>"
 	fi
 
 	_list_legacy "${dir}"
@@ -242,6 +274,12 @@ cmd_list() {
 
 cmd_tag() {
 	local ts="${1:-}"
+	if [[ -z "${ts}" ]]; then
+		echo "ERROR: tag needs a timestamp argument (YYYYMMDD-HHMMSS)." >&2
+		echo "Run 'riotbox checkpoints' to see the snapshots you can tag." >&2
+		_usage >&2
+		return 2
+	fi
 	if [[ ! "${ts}" =~ ${TS_RE} ]]; then
 		echo "ERROR: '${ts}' is not a checkpoint timestamp (expected YYYYMMDD-HHMMSS)." >&2
 		echo "Run 'riotbox checkpoints' to see the snapshots you can tag." >&2
@@ -296,7 +334,8 @@ cmd_tag() {
 
 	echo "Tagged refs/tags/${tag} → ${sha}"
 	# shellcheck disable=SC2312  # _shq is printf %q — it cannot fail for a set argument
-	echo "  Restore it:  git -C $(_shq "${top}") restore --source=${tag} -- ."
+	echo "  Restore it:  git -C $(_shq "${top}") restore --source=${tag} --staged --worktree -- ."
+	echo "               (deletes tracked files the snapshot lacks; see ${DOCS_URL}/getting-started.md#throw-it-away)"
 	# shellcheck disable=SC2312  # _shq is printf %q — it cannot fail for a set argument
 	echo "  Remove it:   git -C $(_shq "${top}") tag -d ${tag}"
 	echo "  Note: this is a real tag. Until you remove it, it appears in git tag,"

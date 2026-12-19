@@ -40,7 +40,8 @@ ERROR: RIOTBOX_NESTED=1 and RIOTBOX_SOCKET=1 are mutually exclusive.
                      cache and auth across sessions; container has
                      effective root on the host.
 
-Pick one. See docs/usage/runtime-modes.md "Container runtime modes" for trade-offs.
+Pick one. See "Container runtime modes" in
+https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/runtime-modes.md for trade-offs.
 EOF
 	exit 1
 fi
@@ -64,7 +65,8 @@ ERROR: RIOTBOX_CONTEXT_MODE=1 and RIOTBOX_HEADROOM=1 are mutually exclusive.
                           entirely, searchable on demand from a local
                           FTS5 store.
 
-Pick one. See docs/usage/context-compression.md "Context Mode" for trade-offs.
+Pick one. See "Context Mode" in
+https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/context-compression.md for trade-offs.
 EOF
 	exit 1
 fi
@@ -262,6 +264,17 @@ if [[ "${RIOTBOX_NETWORK:-}" = "none" ]]; then
 	NET_FLAG="--network=none"
 fi
 
+# Say what the session can reach, for `shell` as well as `run`. RIOTBOX_EGRESS
+# is final here: RIOTBOX_EGRESS_CONF has already turned it on.
+if [[ -n "${NET_FLAG}" ]]; then
+	echo "   Network : none (outbound network disabled)"
+elif [[ "${RIOTBOX_EGRESS:-}" = "1" ]]; then
+	echo "   Network : enabled, through the egress proxy"
+else
+	echo "   Network : enabled"
+fi
+echo "   Mounts  : see 'riotbox mounts' (includes any credential files)"
+
 # RIOTBOX_NESTED=1 enables podman-in-podman. This is intentionally a much
 # broader trust model than the default — turning it on requires loosening
 # every protection that prevents an inner OCI runtime from initializing.
@@ -439,9 +452,16 @@ if [[ -d "${config_copy_src}" && "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
 	CONFIG_COPY_FLAGS=(-v "${CONFIG_COPY_DIR}:/home/llm/.config/riotbox:ro,z")
 fi
 
+# -t only on a terminal: podman warns "input device is not a TTY" otherwise,
+# on every piped or scheduled run.
+TTY_FLAG=()
+if [[ -t 0 ]]; then
+	TTY_FLAG=(-t)
+fi
+
 # shellcheck disable=SC2086,SC2248  # intentional word splitting for multi-flag vars
 # shellcheck disable=SC2154  # IMAGE_NAME is required env — set by the caller (riotbox CLI)
-${CONTAINER_CMD} run --rm -it --log-driver=none ${USERNS_FLAG} ${USER_FLAG} ${INIT_FLAG} \
+${CONTAINER_CMD} run --rm -i "${TTY_FLAG[@]}" --log-driver=none ${USERNS_FLAG} ${USER_FLAG} ${INIT_FLAG} \
 	--name "${CONTAINER_NAME}" \
 	--label "riotbox.session=${SESSION_KEY}" \
 	${NET_FLAG} \

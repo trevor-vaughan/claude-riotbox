@@ -8,44 +8,104 @@
 #   llm@localhost   — legacy: pre-domain-rename
 #   riotbox@local   — legacy: oldest squash-merge identity
 #
+# A commit counts when its author OR committer is one of these identities
+# (a rebase, amend or cherry-pick by the agent leaves it as committer only).
+# A pushed annotated tag counts too when its tagger is one of them.
+# Emails are matched as whole fields; the subject is never searched.
+#
+# After the check passes, a hook installed globally (core.hooksPath) hands
+# over to the repository's own .git/hooks/pre-push, which git would otherwise
+# no longer run.
+#
 # Install: riotbox install-hooks
 # Or manually: cp hooks/pre-push .git/hooks/pre-push
 set -euo pipefail
 
 # Keep this list in sync with scripts/reown-commits.sh CONTAINER_EMAILS.
-CONTAINER_EMAIL_REGEX='llm@riotbox|claude@riotbox|llm@localhost|riotbox@local'
+CONTAINER_EMAIL_REGEX='^(llm@riotbox|claude@riotbox|llm@localhost|riotbox@local)$'
 
-_remote="$1"
-_url="$2"
+# git sends the pushed refs on stdin; read it once so the chained hook can
+# be given the same lines.
+push_refs="$(cat)"
+if [[ -z "${push_refs}" ]]; then
+	# git always sends at least one line; empty means a hook manager is not
+	# forwarding stdin and the check below has nothing to look at.
+	echo "riotbox pre-push: no refs on stdin; nothing checked" >&2
+fi
 
 while read -r _local_ref local_oid _remote_ref _remote_oid; do
-	# Skip delete pushes
-	if [[ "${local_oid}" = "0000000000000000000000000000000000000000" ]]; then
+	# Skip blank lines and delete pushes
+	if [[ -z "${local_oid}" || "${local_oid}" = "0000000000000000000000000000000000000000" ]]; then
 		continue
 	fi
 
-	# Determine the range to check
-	if [[ "${_remote_oid}" = "0000000000000000000000000000000000000000" ]]; then
-		# New branch — check all commits
-		range="${local_oid}"
+	# An annotated tag carries its own identity (the tagger), which the commit
+	# range below never sees. Check every tag object in the chain.
+	tag_oid="${local_oid}"
+	while [[ "$(git cat-file -t "${tag_oid}" 2>/dev/null)" = "tag" ]]; do
+		if ! tag_header="$(git cat-file tag "${tag_oid}" 2>/dev/null)"; then
+			echo "ERROR: Push blocked — could not inspect the tag ${tag_oid}." >&2
+			exit 1
+		fi
+		tagger_email="$(awk '/^$/ { exit } /^tagger / { if (match($0, /<[^>]*>/)) print substr($0, RSTART + 1, RLENGTH - 2) }' <<<"${tag_header}")"
+		if [[ "${tagger_email}" =~ ${CONTAINER_EMAIL_REGEX} ]]; then
+			echo "ERROR: Push blocked — the tag ${tag_oid} was created by a riotbox container identity (${tagger_email})." >&2
+			echo "" >&2
+			echo "Delete it and re-create it under your own identity before pushing." >&2
+			echo "" >&2
+			exit 1
+		fi
+		tag_oid="$(awk '/^$/ { exit } /^object / { print $2; exit }' <<<"${tag_header}")"
+	done
+
+	# Determine what to scan. A remote tip we do not have (a peer pushed since
+	# our last fetch, or reown pruned the old objects) cannot bound a range, and
+	# an empty scan would let the push through; fall back to everything not
+	# already on this remote's tracking refs. A URL remote matches no refs, so
+	# it scans the full history, the strict choice.
+	zero_oid="0000000000000000000000000000000000000000"
+	if [[ "${_remote_oid}" = "${zero_oid}" ]] || ! git cat-file -e "${_remote_oid}^{commit}" 2>/dev/null; then
+		range=("${local_oid}" --not "--remotes=${1:-}")
 	else
-		range="${_remote_oid}..${local_oid}"
+		range=("${_remote_oid}..${local_oid}")
 	fi
 
-	# Look for commits authored by any riotbox container identity.
-	bad_commits="$(git log --format='%h %ae %s' "${range}" -- 2>/dev/null |
-		grep -E "${CONTAINER_EMAIL_REGEX}" || true)"
+	# Look for commits authored or committed by any riotbox container identity.
+	# A failing git log blocks the push: an unchecked push is not a passing one.
+	if ! log_out="$(git log --format='%h%x09%ae%x09%ce%x09%s' "${range[@]}" -- 2>/dev/null)"; then
+		echo "ERROR: Push blocked — could not inspect the commits being pushed (${range[*]})." >&2
+		exit 1
+	fi
+	bad_commits="$(awk -F'\t' -v re="${CONTAINER_EMAIL_REGEX}" '$2 ~ re || $3 ~ re { print $1 " " $2 " " $3 " " $4 }' <<<"${log_out}")"
 	if [[ -n "${bad_commits}" ]]; then
-		echo "ERROR: Push blocked — found commits authored by a riotbox container identity:" >&2
+		echo "ERROR: Push blocked — found commits authored or committed by a riotbox container identity:" >&2
 		echo "" >&2
 		# shellcheck disable=SC2001  # sed prepends indent to multi-line output; not replaceable with ${//}
 		echo "${bad_commits}" | sed 's/^/  /' >&2
 		echo "" >&2
-		echo "Rewrite these commits to use your identity before pushing:" >&2
-		echo "  riotbox reown --all" >&2
+		echo "Rewrite these commits to use your identity before pushing. With the pushed branch checked out, run:" >&2
+		echo "  riotbox reown" >&2
 		echo "" >&2
 		exit 1
 	fi
-done
+done <<<"${push_refs}"
+
+# Chain to the repository's own pre-push, but only when this copy is the one git
+# found through core.hooksPath. A copy run from elsewhere (a manager such as
+# lefthook calling the install tree's hook) must not chain: the repo hook may
+# be that manager, which would call straight back here. A per-repo install
+# is the repo hook, which the -ef test also skips.
+repo_hook="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-push"
+active_hooks_dir="$(git rev-parse --path-format=absolute --git-path hooks)"
+if [[ "$(dirname "${BASH_SOURCE[0]}")" -ef "${active_hooks_dir}" &&
+	-x "${repo_hook}" && ! "${repo_hook}" -ef "${BASH_SOURCE[0]}" ]]; then
+	chain_rc=0
+	if [[ -n "${push_refs}" ]]; then
+		"${repo_hook}" "$@" <<<"${push_refs}" || chain_rc=$?
+	else
+		"${repo_hook}" "$@" </dev/null || chain_rc=$?
+	fi
+	exit "${chain_rc}"
+fi
 
 exit 0
