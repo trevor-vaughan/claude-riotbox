@@ -1,0 +1,21 @@
+cmd/riotbox-core/egress.go
+  s_8a475a4f6fd892::t_acd6d76111d6f0 433,458,461,464,473,475-488,491,566-568,571,577,583,586,593,605,608,610,705,717-719,724-726,729,734,737,739,778,791,794,797,801,804,814,855,864,867,870,874,877,887
+cmd/riotbox-core/egress_test.go
+  s_8a475a4f6fd892::t_4aafdcfe09c723 372-388,1466-1479,1581-1595,1990-1997
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9c5ecfa3d32ec82be54636912e926db946d7babf",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
