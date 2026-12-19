@@ -1,0 +1,19 @@
+tests/cache-scope.venom.yml
+  s_c41c3aad7d6d87::t_1198e623315a91 122-123,130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9016b9fad4c328b72a5d72c7f80bf875be29768f",
+  "prompts": {},
+  "sessions": {
+    "s_c41c3aad7d6d87": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4603663-b4d2-4078-82ae-7b3798d964c7",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
