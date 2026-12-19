@@ -1,0 +1,31 @@
+cmd/riotbox-core/egress.go
+  s_8a475a4f6fd892::t_5409f5c6789932 428,505-510,512-526,575,580,594,715,719-722
+cmd/riotbox-core/egress_test.go
+  s_8a475a4f6fd892::t_29856330990e2e 1416-1448
+docs/usage/egress.md
+  s_8a475a4f6fd892::t_d1b3176d07a086 452-455,465
+internal/egress/pod/inject_e2e_test.go
+  s_8a475a4f6fd892::t_c049a8ac8933f9 194
+internal/egress/state/injection_test.go
+  s_8a475a4f6fd892::t_c4e2a836e2c935 137
+internal/egress/state/state.go
+  s_8a475a4f6fd892::t_22191ebb9b6021 183-184,221-227,269,273-285,287-290,292,294,296-297,300,302,304,310,313,316,318-319,633-640,642,647,650-653,656-659,662,666,668,670,672,674,676-678,681-684,686,695,736-741,744,746-747,859-863,865,869,876,884,888,891,894,897,899
+internal/egress/state/state_test.go
+  s_8a475a4f6fd892::t_1724d8c441bc82 258,266,271,422,428,461,482,501,515,525,534,546,577,586,1340-1378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "20b5508507e226d25e3b26827dba4f1ffbb1ee85",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
