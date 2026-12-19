@@ -174,6 +174,151 @@ func (d Dir) OwnConf() (string, error) {
 	return path, nil
 }
 
+// userConfFile records the user egress.conf the session was started with
+// (--user-conf at egress-up), so a later verb run with another
+// RIOTBOX_CONFIG_DIR still resolves the session from its own config dir.
+func (d Dir) userConfFile() string { return filepath.Join(d.Path(), "user-conf") }
+
+// userConfExistedFile, beside userConfFile, marks that the recorded user
+// egress.conf existed when it was recorded, a --save-to created it
+// (NoteSaved) or a verb applied it as found (MarkUserConfExisted). Once it did, the file holds settings, such as denials and
+// strict, that reading it as missing would quietly drop, so UserLayer
+// requires it. Only its presence counts.
+func (d Dir) userConfExistedFile() string { return filepath.Join(d.Path(), "user-conf-existed") }
+
+// WriteUserConf records path as the session's user egress.conf, and
+// whether it exists now (userConfExistedFile); "" removes the record.
+// path must be absolute and on one line.
+func (d Dir) WriteUserConf(path string) error {
+	if path != "" && (!filepath.IsAbs(path) || strings.ContainsAny(path, "\n\x00")) {
+		return fmt.Errorf("the session's user egress conf %s must be an absolute path on one line", display.Quote(path))
+	}
+	// The marker goes first and comes back last, so a failure part way
+	// leaves at worst a record without it: the file read as optional.
+	if err := os.Remove(d.userConfExistedFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if path == "" {
+		if err := os.Remove(d.userConfFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := WriteAtomic(d.userConfFile(), []byte(path+"\n")); err != nil {
+		return err
+	}
+	return d.markUserConfExisting(path)
+}
+
+// markUserConfExisting creates userConfExistedFile when the file at path
+// exists.
+func (d Dir) markUserConfExisting(path string) error {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return d.MarkUserConfExisted()
+}
+
+// MarkUserConfExisted records that the session's recorded user egress.conf
+// exists (userConfExistedFile), after a verb applied it as found (Reload).
+// Only WriteUserConf, at launch, clears that.
+func (d Dir) MarkUserConfExisted() error {
+	return WriteAtomic(d.userConfExistedFile(), nil)
+}
+
+// NoteSaved records that a --save-to wrote path: when path is the
+// session's recorded user egress.conf (and it has no own conf, which the
+// save would have gone to instead), the file now exists and must keep
+// existing (userConfExistedFile).
+func (d Dir) NoteSaved(path string) error {
+	own, err := d.OwnConf()
+	if err != nil || own != "" {
+		return err
+	}
+	recorded, err := d.UserConf()
+	if err != nil || recorded == "" || filepath.Clean(recorded) != filepath.Clean(path) {
+		return err
+	}
+	return d.markUserConfExisting(recorded)
+}
+
+// UserConf is the user egress.conf the session was started with, or ""
+// for a session an earlier release started, which has no record. As with
+// OwnConf, anything but an absolute path is refused.
+func (d Dir) UserConf() (string, error) {
+	data, err := readOptional(d.userConfFile())
+	if err != nil || data == nil {
+		return "", err
+	}
+	path := strings.TrimSuffix(string(data), "\n")
+	if !filepath.IsAbs(path) || strings.ContainsAny(path, "\n\x00") {
+		return "", fmt.Errorf("%s does not hold an absolute path", display.Quote(d.userConfFile()))
+	}
+	return path, nil
+}
+
+// UserLayer is the conf file that is the session's user layer, and how to
+// read it: its own conf (OwnConf), which must exist (ReadOwnConf); else the
+// user conf it was started with (UserConf), which must exist once it has
+// (userConfExistedFile), else userConf, the caller's; either of these
+// otherwise optional (ReadConf). A corrupt user-conf record fails it only
+// when there is no own conf, which would replace that file anyway.
+func (d Dir) UserLayer(userConf string) (path string, read func(string) (policy.Conf, error), err error) {
+	path, readFound, _, err := d.userLayer(userConf)
+	if err != nil {
+		return "", nil, err
+	}
+	return path, func(p string) (policy.Conf, error) {
+		c, _, err := readFound(p)
+		return c, err
+	}, nil
+}
+
+// userLayer is UserLayer, with a read that also says whether it found the
+// file, and whether path is the session's recorded user conf.
+func (d Dir) userLayer(userConf string) (path string, read func(string) (policy.Conf, bool, error), recorded bool, err error) {
+	own, err := d.OwnConf()
+	if err != nil {
+		return "", nil, false, err
+	}
+	if own != "" {
+		return own, func(p string) (policy.Conf, bool, error) {
+			c, err := ReadOwnConf(p)
+			return c, err == nil, err
+		}, false, nil
+	}
+	path, err = d.UserConf()
+	if err != nil {
+		return "", nil, false, err
+	}
+	if path == "" {
+		return userConf, readConf, false, nil
+	}
+	if _, err := os.Lstat(d.userConfExistedFile()); errors.Is(err, fs.ErrNotExist) {
+		return path, readConf, true, nil
+	} else if err != nil {
+		return "", nil, false, err
+	}
+	return path, readExistingUserConf, true, nil
+}
+
+// readExistingUserConf parses a session's recorded user egress.conf that
+// existed (userConfExistedFile). Reading it as missing would quietly drop
+// its strict setting and its denials, so a missing one fails.
+func readExistingUserConf(path string) (policy.Conf, bool, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return policy.Conf{}, false, fmt.Errorf("the session's user egress conf %s was removed; restore it (an empty file allows nothing extra) or relaunch the session", display.Quote(path))
+	}
+	if err != nil {
+		return policy.Conf{}, false, err
+	}
+	c, err := policy.ParseFile(path, data)
+	return c, err == nil, err
+}
+
 func (d Dir) appliedConf() string { return filepath.Join(d.Path(), "applied.conf") }
 
 func (d Dir) projectsFile() string { return filepath.Join(d.Path(), "projects.json") }
@@ -478,54 +623,67 @@ func (d Dir) Lock(w io.Writer) (release func() error, err error) {
 }
 
 // Policy resolves the session's allowlist as the files now say
-// (policy.Resolve): agent.conf as @agent, os.conf as the OS groups, the system conf and the user conf
-// (each optional) or, when one is recorded (OwnConf), the session's own conf,
-// which must exist, and, on top, session.conf. A session.conf line naming a
+// (policy.Resolve): agent.conf as @agent, os.conf as the OS groups, the system conf and the
+// session's user layer (UserLayer: its own conf, which must exist, else the
+// user conf it was started with or, without that record, userConf; either
+// optional) and, on top, session.conf. A session.conf line naming a
 // group no file defines any more fails it, as it fails every reload, with
 // the command that drops the line (Dangles).
 func (d Dir) Policy(systemConf, userConf string) (policy.Resolved, error) {
-	s, err := d.sources(systemConf, userConf)
+	r, _, err := d.resolve(systemConf, userConf)
+	return r, err
+}
+
+// resolve is Policy, also returning the recorded user conf its read found
+// (sources).
+func (d Dir) resolve(systemConf, userConf string) (policy.Resolved, string, error) {
+	s, foundRecorded, err := d.sources(systemConf, userConf)
 	if err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
 	r, err := policy.Resolve(s)
 	var unknown *policy.UnknownGroupError
 	if errors.As(err, &unknown) && unknown.File == d.SessionConf() {
-		return policy.Resolved{}, fmt.Errorf("%s:%d: no group named @%s; run riotbox egress deny --session %s @%s to drop it from the session",
+		return policy.Resolved{}, "", fmt.Errorf("%s:%d: no group named @%s; run riotbox egress deny --session %s @%s to drop it from the session",
 			unknown.File, unknown.Line, unknown.Group, d.name, unknown.Group)
 	}
-	return r, err
+	if err != nil {
+		return policy.Resolved{}, "", err
+	}
+	return r, foundRecorded, nil
 }
 
-// sources reads the files Policy resolves.
-func (d Dir) sources(systemConf, userConf string) (policy.Sources, error) {
+// sources reads the files Policy resolves, and returns the session's
+// recorded user conf when it is the user layer and the read found it
+// (else "").
+func (d Dir) sources(systemConf, userConf string) (s policy.Sources, foundRecorded string, err error) {
 	agent, err := d.AgentHosts()
 	if err != nil {
-		return policy.Sources{}, err
+		return policy.Sources{}, "", err
 	}
 	osGroups, err := d.OSGroups()
 	if err != nil {
-		return policy.Sources{}, err
+		return policy.Sources{}, "", err
 	}
-	own, err := d.OwnConf()
+	userConf, readUser, recorded, err := d.userLayer(userConf)
 	if err != nil {
-		return policy.Sources{}, err
+		return policy.Sources{}, "", err
 	}
-	readUser := ReadConf
-	if own != "" {
-		userConf, readUser = own, ReadOwnConf
-	}
-	s := policy.Sources{Agent: agent, OS: osGroups}
+	s = policy.Sources{Agent: agent, OS: osGroups}
 	if s.System, err = ReadConf(systemConf); err != nil {
-		return policy.Sources{}, err
+		return policy.Sources{}, "", err
 	}
-	if s.User, err = readUser(userConf); err != nil {
-		return policy.Sources{}, err
+	var found bool
+	if s.User, found, err = readUser(userConf); err != nil {
+		return policy.Sources{}, "", err
 	}
 	if s.Overlay, err = ReadConf(d.SessionConf()); err != nil {
-		return policy.Sources{}, err
+		return policy.Sources{}, "", err
 	}
-	return s, nil
+	if recorded && found {
+		foundRecorded = userConf
+	}
+	return s, foundRecorded, nil
 }
 
 // Dangles reports whether session.conf names @group, with either sign,
@@ -534,7 +692,7 @@ func (d Dir) sources(systemConf, userConf string) (policy.Sources, error) {
 // DropOverlayGroup removes it; it is never skipped, as skipping a -@group
 // would widen the allowlist unasked.
 func (d Dir) Dangles(systemConf, userConf, group string) (bool, error) {
-	s, err := d.sources(systemConf, userConf)
+	s, _, err := d.sources(systemConf, userConf)
 	if err != nil {
 		return false, err
 	}
@@ -575,11 +733,18 @@ func (d Dir) AgentHosts() ([]policy.Entry, error) {
 // ReadConf parses the egress.conf at path (policy.ParseFile); a missing
 // file is an empty Conf named path.
 func ReadConf(path string) (policy.Conf, error) {
+	c, _, err := readConf(path)
+	return c, err
+}
+
+// readConf is ReadConf, also saying whether it found the file.
+func readConf(path string) (policy.Conf, bool, error) {
 	data, err := readOptional(path)
 	if err != nil {
-		return policy.Conf{}, err
+		return policy.Conf{}, false, err
 	}
-	return policy.ParseFile(path, data)
+	c, err := policy.ParseFile(path, data)
+	return c, err == nil && data != nil, err
 }
 
 // ReadOwnConf parses a session's own egress.conf (RIOTBOX_EGRESS_CONF).
@@ -691,22 +856,24 @@ func (d Dir) WriteConfig(r policy.Resolved) error {
 // Reload resolves the policy again (Policy) and replaces the host-loopback
 // ports file and rds.json, which a running proxy applies without touching
 // open tunnels. It returns
-// the new policy.
-func (d Dir) Reload(systemConf, userConf string) (policy.Resolved, error) {
-	r, err := d.Policy(systemConf, userConf)
+// the new policy, and the session's recorded user conf when it was read and
+// found (else ""): once the caller has applied it, MarkUserConfExisted makes
+// it required.
+func (d Dir) Reload(systemConf, userConf string) (policy.Resolved, string, error) {
+	r, foundRecorded, err := d.resolve(systemConf, userConf)
 	if err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
 	intercepts, err := d.intercepts()
 	if err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
 	p := envoyconfig.Permissiveness{On: r.Permissive}
 	if r.PermissiveDeny {
 		p.Denied = r.Denied
 	}
 	if err := envoyconfig.Check(r.Entries, intercepts, p); err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
 	// The ports file goes first: an allow then opens the relay before
 	// Envoy, a deny closes it first, so neither is ever looser than the
@@ -714,22 +881,22 @@ func (d Dir) Reload(systemConf, userConf string) (policy.Resolved, error) {
 	// no relay to tell; a share path that is not a real directory is
 	// refused, as Create refuses it.
 	if err := realDirOrAbsent(d.ShareDir()); err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
 	if _, err := os.Lstat(d.ShareDir()); err == nil {
 		if err := WriteAtomic(d.HostlinkPorts(), hostlink.RenderPorts(r.Entries)); err != nil {
-			return policy.Resolved{}, err
+			return policy.Resolved{}, "", err
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
 	if err := WriteAtomic(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile), envoyconfig.RenderRDS(r.Entries, intercepts, p)); err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
 	if err := d.recordApplied(r); err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, "", err
 	}
-	return r, nil
+	return r, foundRecorded, nil
 }
 
 // Applied is the allowlist last written to rds.json: what the proxy

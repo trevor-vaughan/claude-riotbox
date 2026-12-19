@@ -79,11 +79,13 @@ verbs:
                          private tmpfs when there are any; record the
                          project dirs for egress-list; print the agent's
                          engine flags, one per line; exit 1 on
-                         failure; --own-conf (absolute, must exist)
-                         replaces --user-conf for this session, now and
-                         in every later verb; --permissive sets the
-                         session's permissive setting (the session
-                         overlay); without it the conf files decide
+                         failure; --user-conf (absolute) is recorded and
+                         replaces the --user-conf of every later verb for
+                         this session; --own-conf (absolute, must exist)
+                         replaces both, now and in every later verb;
+                         --permissive sets the session's permissive
+                         setting (the session overlay); without it the
+                         conf files decide
   egress-down --engine <engine> --state-root <dir> <name>
                          remove the session's egress proxy, networks and
                          secrets and report denied requests; exit 1 if a
@@ -94,7 +96,8 @@ verbs:
                          unused for 7 days
   egress-list --engine <engine> --state-root <dir> [--all]
                          print each running egress session's start, owner
-                         PID, projects, log, own conf, strict setting,
+                         PID, projects, log, own conf (else the user
+                         conf it was launched with), strict setting,
                          permissive setting, injected keys
                          and allowlist; --all adds the stopped sessions
                          whose state dir is not yet swept, with when each
@@ -107,14 +110,15 @@ verbs:
                          session, live; --save-to (the --system-conf or
                          --user-conf file) also records it there,
                          replacing any line for it; --user-conf means the
-                         session's own conf when it has one (--own-conf)
+                         session's own conf (--own-conf) when it has one,
+                         else the --user-conf it was started with
   egress-strict --engine <engine> --state-root <dir> --system-conf <file>
                 --user-conf <file> [--session <name>] [--save-to <file>]
                 <on | off | clear>
                          set or clear a running session's strict setting,
                          live; --save-to (the --system-conf or --user-conf
                          file) also sets or removes it there; --user-conf
-                         means the session's own conf when it has one
+                         means the session's user conf, as for egress-allow
   egress-permissive --engine <engine> --state-root <dir> --system-conf <file>
                     --user-conf <file> [--session <name>] [--save-to <file>]
                     <on | off | deny | clear>

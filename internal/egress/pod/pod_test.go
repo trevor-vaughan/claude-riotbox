@@ -95,6 +95,55 @@ var _ = Describe("Manager", func() {
 			Expect(dir.OwnConf()).To(BeEmpty())
 		})
 
+		It("records the launch's user egress.conf, replacing an earlier launch's, even with an own conf", func() {
+			Expect(dir.Create()).To(Succeed())
+			Expect(dir.WriteUserConf("/earlier/egress.conf")).To(Succeed())
+			own := filepath.Join(GinkgoT().TempDir(), "own.conf")
+			Expect(os.WriteFile(own, nil, 0o600)).To(Succeed())
+			req.OwnConf = own
+			engine.respond = healthy(dir)
+			_, err := m.Up(req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(dir.UserConf()).To(Equal(req.UserConf))
+		})
+
+		It("records that the launch's user egress.conf existed, so its later removal fails the policy", func() {
+			Expect(dir.Create()).To(Succeed())
+			Expect(os.WriteFile(req.UserConf, []byte("launched.example\n"), 0o600)).To(Succeed())
+			engine.respond = healthy(dir)
+			_, err := m.Up(req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.Remove(req.UserConf)).To(Succeed())
+			_, err = dir.Policy(req.SystemConf, req.UserConf)
+			Expect(err).To(MatchError(ContainSubstring("was removed")))
+		})
+
+		It("clears an earlier launch's record that the user egress.conf existed from a reused state dir", func() {
+			Expect(dir.Create()).To(Succeed())
+			Expect(os.WriteFile(req.UserConf, nil, 0o600)).To(Succeed())
+			Expect(dir.WriteUserConf(req.UserConf)).To(Succeed())
+			Expect(os.Remove(req.UserConf)).To(Succeed())
+			engine.respond = healthy(dir)
+			_, err := m.Up(req)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = dir.Policy(req.SystemConf, req.UserConf)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("resolves the first allowlist from the launch's user egress.conf, not a reused dir's earlier record", func() {
+			Expect(dir.Create()).To(Succeed())
+			earlier := filepath.Join(GinkgoT().TempDir(), "earlier.conf")
+			Expect(os.WriteFile(earlier, []byte("earlier.example\n"), 0o600)).To(Succeed())
+			Expect(dir.WriteUserConf(earlier)).To(Succeed())
+			Expect(os.WriteFile(req.UserConf, []byte("launched.example\n"), 0o600)).To(Succeed())
+			engine.respond = healthy(dir)
+			_, err := m.Up(req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(dir.UserConf()).To(Equal(req.UserConf))
+			Expect(dir.Applied()).To(ContainElement(policy.Entry{Host: "launched.example", Port: 443}))
+			Expect(dir.Applied()).NotTo(ContainElement(policy.Entry{Host: "earlier.example", Port: 443}))
+		})
+
 		It("writes the launch's permissive choice to the overlay before rendering, and warns", func() {
 			req.Permissive = policy.PermissiveOn
 			engine.respond = healthy(dir)

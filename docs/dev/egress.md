@@ -309,7 +309,9 @@ mode 0700 (`state.Dir.Create` refuses a link in place of the session,
 | `os.conf` | The OS plugins' groups, loaded from `egress-up --os-dir` at start and saved as `[group]` sections; later commands read them from here. Absent for a session an older release started: it has no OS groups |
 | `projects.json` | The launch's project dirs (`egress-up --project`), a JSON list so any path reads back whole; `riotbox egress list` shows them. Absent for a session an older release started, which `list` shows as `unknown` |
 | `session.conf` | The overlay `riotbox egress allow\|deny\|strict\|permissive` writes, in the `egress.conf` grammar: an optional `strict = on\|off` line, an optional `permissive = on\|off` line, then one entry or `@group` line per change, the latest last. No sections. `Up` always sets or removes the permissive line from `egress-up --permissive` before the first render, so a reused state dir's stale line never carries into a new launch |
-| `own-conf` | The absolute path of the session's own egress.conf (`egress-up --own-conf`, from `RIOTBOX_EGRESS_CONF`), one line. `Dir.sources` reads that file, which must exist, in place of `--user-conf`, so every verb uses it. Absent for a session without one; `Up` removes it from a reused state dir |
+| `own-conf` | The absolute path of the session's own egress.conf (`egress-up --own-conf`, from `RIOTBOX_EGRESS_CONF`), one line. `Dir.sources` reads that file, which must exist, in place of the user conf, so every verb uses it. Absent for a session without one; `Up` removes it from a reused state dir |
+| `user-conf` | The absolute path of the user egress.conf the session was started with (`egress-up --user-conf`, from its `RIOTBOX_CONFIG_DIR`), one line, written by every `Up` so a reused state dir never keeps an earlier launch's. Without an `own-conf`, `Dir.sources` reads that file in place of the caller's `--user-conf`, so a verb run with another `RIOTBOX_CONFIG_DIR` still resolves the session from its own (`Dir.UserLayer`). Absent for a session an older release started, which uses the caller's `--user-conf`. A record that is not an absolute path fails that session's verbs, not the others' |
+| `user-conf-existed` | An empty marker beside `user-conf`: the recorded file existed. `Up` (`WriteUserConf`) clears it, then sets it again when the file exists at launch; a verb that applied the file as found (`MarkUserConfExisted`) or a `--save-to` that created it (`NoteSaved`) sets it too. While it is absent the recorded file is optional, like any user conf; once present the file is required, and a missing one fails the session's verbs (`was removed`) instead of quietly dropping its strict setting and denials. Ignored without a `user-conf` record or with an `own-conf`, which replaces the file |
 | `applied.conf` | The allowlist last written to `rds.json`; `riotbox egress list` shows this |
 | `applied-strict` | The strict setting last applied, as `list` shows it (`on (user conf)`); absent for a session an older release started, which `list` shows as `unknown`, as it does any value it does not recognise |
 | `applied-permissive` | The permissive setting last applied, likewise (`PermissiveLabel`, checked by `knownLabel`) |
@@ -560,8 +562,8 @@ keeps what it last applied. With `--save` it refuses and changes nothing.
 `--save-to` must equal, after `filepath.Clean`, `--system-conf` or
 `--user-conf`, the only files checked before anything changes, or the verb
 exits 2; the bash CLI always passes the user file. When it names
-`--user-conf` and the session has an `own-conf`, the save goes to that file
-(`saveTarget`).
+`--user-conf`, the save goes to the session's user layer instead: its
+`own-conf` file, else its `user-conf` file (`saveTarget`, `Dir.UserLayer`).
 
 - `state.SaveItem` drops every line in the preamble or an `[allow]` section
   that names the same entry or group, with either sign, and writes one new

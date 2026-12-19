@@ -193,6 +193,7 @@ The launch refuses instead:
 
 - Set it in the environment, as an absolute path; unset or empty means the default. A trailing slash is dropped; a relative path is refused, and a `~` with a hint to let your shell expand it. A directory that does not exist means no user config. `/etc/riotbox` is unaffected.
 - A config file that changes `RIOTBOX_CONFIG_DIR`, or changes `XDG_CONFIG_HOME` or `HOME` so that the default `${XDG_CONFIG_HOME:-~/.config}` moves, makes the launch refuse, since it would redirect which config is read.
+- A running session keeps the `egress.conf` of the `RIOTBOX_CONFIG_DIR` it was launched with (or its own `RIOTBOX_EGRESS_CONF` file, when it has one): `riotbox egress reload`, `allow`, `deny`, `strict`, `permissive` and their `--save` use that file whichever `RIOTBOX_CONFIG_DIR` is set in the shell that runs them, so `reload` without `--session` re-reads each session's own. A session an older release started has no record and uses the shell's. `riotbox egress groups` lists the shell's.
 - `riotbox hub` refuses it (see [Several sessions](anywhere.md#several-sessions-riotbox-hub)).
 - The default `~/.config/riotbox` stays protected as well, because the next launch without the override sources it. With an override you may therefore see:
   - a read-write mount reaching `~/.config/riotbox` (`riotbox ~`) creates it (mode 0700) if it is missing, and mounts it read-only;

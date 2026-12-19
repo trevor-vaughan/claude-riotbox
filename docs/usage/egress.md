@@ -426,9 +426,13 @@ riotbox-proj-1a2b3c4d
 `session`, `user conf`, `system conf` or `default` (`unknown` for a session
 an older release started). `permissive:` says the same of
 [permissive mode](#permissive-mode). `inject:` names each key the proxy injects and
-its host, never its value (see [API keys](#api-keys)). A project or
-injection record that cannot be read shows as `project:    unreadable` or
-`inject:     unreadable`, with the reason on stderr.
+its host, never its value (see [API keys](#api-keys)). `conf:` names the
+session's own `RIOTBOX_EGRESS_CONF` file; a session without one shows
+`user conf:`, the `egress.conf` it was launched with (none for a session
+an older release started). A project, conf or injection record that cannot
+be read shows as `project:    unreadable`, `conf:       unreadable`,
+`user conf:  unreadable` or `inject:     unreadable`, with the reason on
+stderr.
 
 `riotbox egress list --all` also lists the sessions that have stopped, after
 the running ones, until a sweep removes their state, 7 days after last use.
@@ -437,6 +441,28 @@ Each shows `stopped:    last active <time>` in place of `started:` and
 log.
 
 `reload` without `--session` reloads every running session.
+`reload`, `allow`, `deny`, `strict`, `permissive` and their `--save` use
+the `egress.conf` of the `RIOTBOX_CONFIG_DIR` each session was launched
+with (or its own `RIOTBOX_EGRESS_CONF` file, when it has one), whichever
+one is set where you run them (see [Another config
+directory](mounts.md#config-file-security)); a session an older release
+started uses the one set where you run them. `riotbox egress groups` lists
+the groups of the `egress.conf` set where you run it.
+
+If that `egress.conf` existed when the session was launched, or has since
+been applied to it (by `reload`, `allow`, `deny`, `strict`, `permissive`,
+or a `--save` that created it), it is required for that session until it is
+relaunched. Once deleted, `reload`, `allow`, `deny`,
+`strict` and `permissive` fail for that session, as reading it as empty
+would silently drop its denials and `strict = on`:
+
+```text
+riotbox-core: egress: the session's user egress conf <path> was removed; restore it (an empty file allows nothing extra) or relaunch the session
+```
+
+`reload` puts the session's name before the message, and without
+`--session` still reloads the other sessions. An
+`egress.conf` the session has never found stays optional.
 `riotbox egress --help` has the details; a command with wrong arguments
 prints an `ERROR:` line saying what is wrong, usually followed by the
 usage, and exits 2.

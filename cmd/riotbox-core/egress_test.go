@@ -287,6 +287,28 @@ var _ = Describe("egress verbs", func() {
 			Expect(dir.OwnConf()).To(Equal(own))
 		})
 
+		It("records --user-conf in the session's state, with or without --own-conf", func() {
+			noRuntime()
+			runEgressIn("\x00", upArgs("1", "s1")...)
+			dir, err := state.Open(root, "s1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(dir.UserConf()).To(Equal(user))
+			own := filepath.Join(tmp, "own.conf")
+			Expect(os.WriteFile(own, nil, 0o600)).To(Succeed())
+			Expect(dir.WriteUserConf("/earlier/egress.conf")).To(Succeed())
+			runEgressIn("\x00", ownArgs(own)...)
+			Expect(dir.UserConf()).To(Equal(user))
+		})
+
+		It("is a usage error when --user-conf is not absolute", func() {
+			args := confArgs("egress-up")
+			args[len(args)-1] = "egress.conf"
+			s := runEgressIn("\x00", append(args, "--image", "img", "--session-key", "k", "--owner-pid", "1", "--", "s1")...)
+			Expect(s.ExitCode()).To(Equal(2))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("--user-conf must be an absolute path"))
+			Expect(log).NotTo(BeAnExistingFile())
+		})
+
 		It("removes the runtime secrets at egress-down, and an idle orphan's at egress-sweep", func() {
 			run := privateRuntime()
 			env = append(env, "XDG_RUNTIME_DIR="+run)
@@ -347,6 +369,23 @@ var _ = Describe("egress verbs", func() {
 	})
 
 	Describe("egress-allow and egress-deny", func() {
+		It("still saves and warns when marking the applied user egress.conf fails, then reports it and exits non-zero", func() {
+			d := seed("s1")
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, []byte("*.example.org\n"), 0o600)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			blockMarker(d)
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-deny"), "--save-to", user, "--", "a.example.org")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: denied a.example.org\negress: saved -a.example.org to " + launched + "\n"))
+			Expect(os.ReadFile(launched)).To(ContainSubstring("-a.example.org"))
+			Expect(d.Applied()).NotTo(ContainElement(policy.Entry{Host: "a.example.org", Port: 443}))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("egress: note: a.example.org is still allowed by *.example.org"))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress: a.example.org was applied, but recording that " + launched + " exists failed: "))
+		})
+
 		It("saves to the session's own egress.conf when --save-to names the user conf", func() {
 			d := seed("s1")
 			own := filepath.Join(tmp, "own.conf")
@@ -357,6 +396,44 @@ var _ = Describe("egress verbs", func() {
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
 			Expect(string(s.Out.Contents())).To(Equal("egress: s1: allowed example.org\negress: saved example.org to " + own + "\n"))
 			Expect(os.ReadFile(own)).To(Equal([]byte("example.org\n")))
+			Expect(user).NotTo(BeAnExistingFile())
+		})
+
+		It("saves to the user egress.conf the session was launched with when --save-to names the caller's", func() {
+			d := seed("s1")
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-allow"), "--save-to", user, "--", "example.org")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(Equal("egress: s1: allowed example.org\negress: saved example.org to " + launched + "\n"))
+			Expect(os.ReadFile(launched)).To(Equal([]byte("example.org\n")))
+			Expect(user).NotTo(BeAnExistingFile())
+		})
+
+		It("saves to the session's own egress.conf over its recorded user conf", func() {
+			d := seed("s1")
+			own := filepath.Join(tmp, "own.conf")
+			Expect(os.WriteFile(own, nil, 0o600)).To(Succeed())
+			Expect(d.WriteOwnConf(own)).To(Succeed())
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-allow"), "--save-to", user, "--", "example.org")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(os.ReadFile(own)).To(Equal([]byte("example.org\n")))
+			Expect(launched).NotTo(BeAnExistingFile())
+			Expect(user).NotTo(BeAnExistingFile())
+		})
+
+		It("changes nothing when --save-to names the user conf and the session's user-conf record is corrupt", func() {
+			d := seed("s1")
+			Expect(os.WriteFile(filepath.Join(d.Path(), "user-conf"), []byte("relative.conf\n"), 0o600)).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(append(confArgs("egress-allow"), "--save-to", user, "--", "example.org")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("does not hold an absolute path"))
+			Expect(d.SessionConf()).NotTo(BeAnExistingFile())
 			Expect(user).NotTo(BeAnExistingFile())
 		})
 
@@ -880,6 +957,17 @@ var _ = Describe("egress verbs", func() {
 				env = append(env, gatewaysJSON("s1"))
 			})
 
+			It("marks the session's recorded user egress.conf as existing once the drop applied it", func() {
+				launched := filepath.Join(tmp, "other", "egress.conf")
+				Expect(d.WriteUserConf(launched)).To(Succeed())
+				Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+				Expect(os.WriteFile(launched, nil, 0o600)).To(Succeed())
+				Expect(os.WriteFile(d.SessionConf(), []byte("@corp\n"), 0o600)).To(Succeed())
+				s := runEgress(append(confArgs("egress-allow"), "--", "@corp")...)
+				Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+				Expect(filepath.Join(d.Path(), "user-conf-existed")).To(BeAnExistingFile())
+			})
+
 			DescribeTable("drops the line on allow or deny of that group, and applies the rest",
 				func(verb, line string) {
 					Expect(os.WriteFile(d.SessionConf(), []byte("extra.example\n"+line+"\n"), 0o600)).To(Succeed())
@@ -1032,6 +1120,39 @@ var _ = Describe("egress verbs", func() {
 			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
 			Expect(string(s.Out.Contents())).To(ContainSubstring("  log:        " + d.AccessLog() + "\n  conf:       " + own + "\n  strict:     "))
+		})
+
+		It("shows the user egress.conf a session without its own was launched with", func() {
+			d := seed("s1")
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  log:        " + d.AccessLog() + "\n  user conf:  " + launched + "\n  strict:     "))
+		})
+
+		It("shows only the own egress.conf of a session that has both", func() {
+			d := seed("s1")
+			own := filepath.Join(tmp, "own.conf")
+			Expect(d.WriteOwnConf(own)).To(Succeed())
+			Expect(d.WriteUserConf(filepath.Join(tmp, "other", "egress.conf"))).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  conf:       " + own + "\n  strict:     "))
+			Expect(string(s.Out.Contents())).NotTo(ContainSubstring("user conf:"))
+		})
+
+		It("shows user conf unreadable, says why, and lists the session, when the user-conf record is corrupt", func() {
+			d := seed("s1")
+			Expect(os.WriteFile(filepath.Join(d.Path(), "user-conf"), []byte("relative.conf\n"), 0o600)).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress("egress-list", "--engine", engine, "--state-root", root)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("  log:        " + d.AccessLog() + "\n  user conf:  unreadable\n  strict:     "))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress: s1: "))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("does not hold an absolute path"))
 		})
 
 		It("says when no session runs", func() {
@@ -1261,6 +1382,37 @@ var _ = Describe("egress verbs", func() {
 			Expect(d2.Applied()).To(ContainElement(policy.Entry{Host: "user.example", Port: 443}))
 		})
 
+		It("re-reads each session's recorded user egress.conf in place of --user-conf, and --user-conf for a session without one", func() {
+			d1 := seed("s1")
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, []byte("launched.example\n"), 0o600)).To(Succeed())
+			Expect(d1.WriteUserConf(launched)).To(Succeed())
+			d2 := seed("s2")
+			Expect(os.MkdirAll(filepath.Dir(user), 0o700)).To(Succeed())
+			Expect(os.WriteFile(user, []byte("user.example\n"), 0o600)).To(Succeed())
+			env = append(env, gatewaysJSON("s1", "s2"))
+			s := runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(d1.Applied()).To(ContainElement(policy.Entry{Host: "launched.example", Port: 443}))
+			Expect(d1.Applied()).NotTo(ContainElement(policy.Entry{Host: "user.example", Port: 443}))
+			Expect(d2.Applied()).To(ContainElement(policy.Entry{Host: "user.example", Port: 443}))
+			Expect(d2.Applied()).NotTo(ContainElement(policy.Entry{Host: "launched.example", Port: 443}))
+		})
+
+		It("fails only the session whose user-conf record is corrupt, naming it", func() {
+			d1 := seed("s1")
+			Expect(os.WriteFile(filepath.Join(d1.Path(), "user-conf"), []byte("relative.conf\n"), 0o600)).To(Succeed())
+			d2 := seed("s2")
+			env = append(env, gatewaysJSON("s1", "s2"))
+			s := runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("s1: " + filepath.Join(d1.Path(), "user-conf") + " does not hold an absolute path"))
+			Expect(string(s.Out.Contents())).NotTo(ContainSubstring("egress: s1: reloaded"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("egress: s2: reloaded"))
+			Expect(filepath.Join(d2.ConfigDir(), "rds.json")).To(BeAnExistingFile())
+		})
+
 		It("fails only the session whose own egress.conf is gone", func() {
 			d1 := seed("s1")
 			Expect(d1.WriteOwnConf(filepath.Join(tmp, "gone.conf"))).To(Succeed())
@@ -1270,6 +1422,79 @@ var _ = Describe("egress verbs", func() {
 			Expect(s.ExitCode()).To(Equal(1))
 			Expect(string(s.Err.Contents())).To(ContainSubstring("s1: the session's egress conf: open " + filepath.Join(tmp, "gone.conf")))
 			Expect(string(s.Out.Contents())).To(ContainSubstring("egress: s2: reloaded"))
+		})
+
+		It("fails only the session whose recorded user egress.conf existed and was removed", func() {
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, []byte("strict = on\n"), 0o600)).To(Succeed())
+			d1 := seed("s1")
+			Expect(d1.WriteUserConf(launched)).To(Succeed())
+			Expect(os.Remove(launched)).To(Succeed())
+			d2 := seed("s2")
+			env = append(env, gatewaysJSON("s1", "s2"))
+			s := runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("s1: the session's user egress conf " + launched + " was removed; restore it (an empty file allows nothing extra) or relaunch the session\n"))
+			Expect(string(s.Out.Contents())).NotTo(ContainSubstring("egress: s1: reloaded"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("egress: s2: reloaded"))
+			Expect(filepath.Join(d2.ConfigDir(), "rds.json")).To(BeAnExistingFile())
+		})
+
+		It("requires a recorded user egress.conf created after launch once a reload has applied it", func() {
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			d1 := seed("s1")
+			Expect(d1.WriteUserConf(launched)).To(Succeed())
+			seed("s2")
+			env = append(env, gatewaysJSON("s1", "s2"))
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, []byte("strict = on\n"), 0o600)).To(Succeed())
+			s := runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(d1.AppliedStrict()).To(Equal("on (user conf)"))
+			Expect(os.Remove(launched)).To(Succeed())
+			s = runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("s1: the session's user egress conf " + launched + " was removed; restore it (an empty file allows nothing extra) or relaunch the session\n"))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("egress: s2: reloaded"))
+		})
+
+		It("requires a recorded user egress.conf created after launch once an allow has applied it", func() {
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			d1 := seed("s1")
+			Expect(d1.WriteUserConf(launched)).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, []byte("-denied.example\n"), 0o600)).To(Succeed())
+			s := runEgress(append(confArgs("egress-allow"), "--", "a.example")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(os.Remove(launched)).To(Succeed())
+			s = runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("s1: the session's user egress conf " + launched + " was removed"))
+		})
+
+		It("still says it reloaded a session whose only failure was marking its applied user egress.conf", func() {
+			d1 := seed("s1")
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, nil, 0o600)).To(Succeed())
+			Expect(d1.WriteUserConf(launched)).To(Succeed())
+			blockMarker(d1)
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("egress: s1: reloaded"))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress: s1: reloaded, but recording that " + launched + " exists failed: "))
+		})
+
+		It("reads a recorded user egress.conf that never existed as empty", func() {
+			d1 := seed("s1")
+			Expect(d1.WriteUserConf(filepath.Join(tmp, "other", "egress.conf"))).To(Succeed())
+			env = append(env, gatewaysJSON("s1"))
+			s := runEgress(confArgs("egress-reload")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(ContainSubstring("egress: s1: reloaded"))
 		})
 
 		It("re-reads the conf files into every running session when none is named", func() {
@@ -1333,6 +1558,50 @@ var _ = Describe("egress verbs", func() {
 		BeforeEach(func() {
 			Expect(os.WriteFile(filepath.Join(seed("s1").Path(), "agent.conf"), []byte("api.agent.example\n"), 0o600)).To(Succeed())
 			env = append(env, gatewaysJSON("s1"))
+		})
+
+		It("applies and saves the setting in the user egress.conf the session was launched with", func() {
+			d, err := state.Open(root, "s1")
+			Expect(err).NotTo(HaveOccurred())
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, []byte("launched.example\n"), 0o600)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			s := runEgress(append(confArgs("egress-strict"), "--save-to", user, "--", "off")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(os.ReadFile(launched)).To(ContainSubstring("strict = off"))
+			Expect(user).NotTo(BeAnExistingFile())
+			Expect(d.Applied()).To(ContainElement(policy.Entry{Host: "launched.example", Port: 443}))
+		})
+
+		It("fails a later reload once the recorded user egress.conf a save created is removed", func() {
+			d, err := state.Open(root, "s1")
+			Expect(err).NotTo(HaveOccurred())
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			s := runEgress(append(confArgs("egress-strict"), "--save-to", user, "--", "on")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(os.ReadFile(launched)).To(ContainSubstring("strict = on"))
+			Expect(os.Remove(launched)).To(Succeed())
+			s = runEgress(append(confArgs("egress-reload"), "--session", "s1")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("s1: the session's user egress conf " + launched + " was removed"))
+		})
+
+		It("still saves the setting when marking the applied user egress.conf fails, then reports it and exits non-zero", func() {
+			d, err := state.Open(root, "s1")
+			Expect(err).NotTo(HaveOccurred())
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, nil, 0o600)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			blockMarker(d)
+			s := runEgress(append(confArgs("egress-strict"), "--save-to", user, "--", "off")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Out.Contents())).To(HaveSuffix("egress: saved strict = off to " + launched + "\n"))
+			Expect(os.ReadFile(launched)).To(ContainSubstring("strict = off"))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("riotbox-core: egress: strict off was applied, but recording that " + launched + " exists failed: "))
 		})
 
 		It("saves the setting to the session's own egress.conf when --save-to names the user conf", func() {
@@ -1519,6 +1788,31 @@ var _ = Describe("egress verbs", func() {
 			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
 			Expect(string(s.Out.Contents())).To(HaveSuffix("egress: saved permissive = deny to " + user + "\n"))
 			Expect(os.ReadFile(user)).To(Equal([]byte("permissive = deny\n")))
+		})
+
+		It("saves the setting in the user egress.conf the session was launched with", func() {
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, []byte("launched.example\n"), 0o600)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			s := runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "deny")...)
+			Expect(s.ExitCode()).To(Equal(0), string(s.Err.Contents()))
+			Expect(string(s.Out.Contents())).To(HaveSuffix("egress: saved permissive = deny to " + launched + "\n"))
+			Expect(os.ReadFile(launched)).To(ContainSubstring("permissive = deny"))
+			Expect(user).NotTo(BeAnExistingFile())
+		})
+
+		It("still saves the setting when marking the applied user egress.conf fails, then reports it and exits non-zero", func() {
+			launched := filepath.Join(tmp, "other", "egress.conf")
+			Expect(os.MkdirAll(filepath.Dir(launched), 0o700)).To(Succeed())
+			Expect(os.WriteFile(launched, nil, 0o600)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			blockMarker(d)
+			s := runEgress(append(confArgs("egress-permissive"), "--save-to", user, "--", "deny")...)
+			Expect(s.ExitCode()).To(Equal(1))
+			Expect(string(s.Out.Contents())).To(HaveSuffix("egress: saved permissive = deny to " + launched + "\n"))
+			Expect(os.ReadFile(launched)).To(ContainSubstring("permissive = deny"))
+			Expect(string(s.Err.Contents())).To(ContainSubstring("was applied, but recording that " + launched + " exists failed: "))
 		})
 
 		It("turns it off again without a warning", func() {
@@ -1729,3 +2023,11 @@ var _ = Describe("egress verbs", func() {
 		})
 	})
 })
+
+// blockMarker puts a non-empty directory where d's user-conf-existed
+// marker goes, so writing the marker fails while it still reads as set.
+func blockMarker(d state.Dir) {
+	marker := filepath.Join(d.Path(), "user-conf-existed")
+	Expect(os.RemoveAll(marker)).To(Succeed())
+	Expect(os.MkdirAll(filepath.Join(marker, "block"), 0o700)).To(Succeed())
+}
