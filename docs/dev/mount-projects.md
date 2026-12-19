@@ -228,6 +228,27 @@ running container mounts the old dirs. Backup stores
 records its project in `remote.origin.url`, and a push into a store whose origin
 differs is refused.
 
+## Package-cache volumes follow `RIOTBOX_CACHE_SCOPE`
+
+`scripts/lib/cache-volumes.sh` is the one list of cache tools (`CACHE_VOLUMES`)
+and the one place that hashes a session key into a volume name
+(`cache_project_hash`). `scripts/detect-mounts.sh` mounts from it
+(`resolve_cache_scope` sets `CACHE_VOLUME_PREFIX`), and `remove_cache_volumes`,
+called by `remove-session.sh` and `reset-session.sh` after a session's
+directories are gone, deletes only `riotbox-cache-project-<h>-<tool>` for the
+tools in that list. Launch and removal share the list and the hash, so removal
+cannot name a volume the launch did not create. Removal failures warn and
+return 0: the session is already gone.
+
+`libexec/launch.sh` and `riotbox mounts` pass `--session-key=<basename of
+RIOTBOX_SESSION_DIR>`; with `project` and no key, `detect-mounts.sh` exits 1.
+Because `<h>` hashes the session key, **any change to the session-key algorithm
+orphans every existing `project` volume**: the next launch computes a new `<h>`
+and starts cold, and nothing removes the old volumes. A change that does this
+needs a migration (rename or remove the old volumes) or a release note. User
+view: [Cache scope](../usage/mounts.md#cache-scope); risk: CT-025 in
+[THREAT_MODEL](../../THREAT_MODEL.md).
+
 ## Symlink canonicalization invariant
 
 `_mount_path_is_unowned` calls `[ -O "$p" ]`, which follows symlinks.

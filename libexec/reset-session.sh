@@ -8,6 +8,7 @@ set -euo pipefail
 
 source "${ROOT_DIR}/scripts/mount-projects.sh"
 source "${ROOT_DIR}/libexec/session-summary.sh"
+source "${ROOT_DIR}/scripts/lib/cache-volumes.sh"
 resolve_data_roots
 session_root="${RIOTBOX_DATA_DIR}"
 state_root="${RIOTBOX_STATE_ROOT}"
@@ -410,6 +411,7 @@ if [[ "${all}" = true ]]; then
 			quoted_target="$(quote_words "${link_target}")"
 			link_notes+=("${quoted_key} was a symlink to ${quoted_target}; only the link was removed, its target was left in place.")
 		fi
+		remove_cache_volumes "${key}"
 		removed=$((removed + 1))
 	done
 	report_removal_outcome
@@ -448,5 +450,6 @@ else
 		exit 1
 	fi
 	rm -rf -- "${RIOTBOX_SESSION_DIR}" "${RIOTBOX_STATE_DIR}"
+	remove_cache_volumes "${key}"
 	echo "Removed. Next run will create a fresh copy."
 fi

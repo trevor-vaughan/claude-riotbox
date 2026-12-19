@@ -1,0 +1,199 @@
+name: RIOTBOX_CACHE_SCOPE selects the package-cache volume names
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+# Container-free: detect-mounts.sh --format=triple prints the volume names, so
+# no engine is involved. Every case runs in a temp HOME / XDG / sysconf dir.
+# The value is interpolated into a `-v <volume>:<path>` flag, so the refusal
+# cases are the security property: nothing but a plain name may reach it.
+
+testcases:
+  - name: shared is identical for unset, empty and the literal "shared"
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/home/bin" "${TMP}/xdg" "${TMP}/etc"
+          run() { env -u RIOTBOX_CACHE_SCOPE HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" \
+                RIOTBOX_SYSCONF_DIR="${TMP}/etc" "$@" \
+                "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple; }
+          base="$(run env)"
+          [ "$(run env RIOTBOX_CACHE_SCOPE=)" = "${base}" ] || { echo "BAD: empty differs" >&2; exit 1; }
+          [ "$(run env RIOTBOX_CACHE_SCOPE=shared)" = "${base}" ] || { echo "BAD: shared differs" >&2; exit 1; }
+          want="riotbox-cache-npm:/home/llm/.npm:rw
+          riotbox-cache-cargo:/home/llm/.cargo/registry:rw
+          riotbox-cache-go:/home/llm/go/pkg:rw
+          riotbox-cache-pip:/home/llm/.cache/pip:rw
+          riotbox-cache-uv:/home/llm/.cache/uv:rw
+          riotbox-cache-bundler:/home/llm/.bundle/cache:rw
+          riotbox-cache-m2:/home/llm/.m2/repository:rw
+          riotbox-cache-gradle:/home/llm/.gradle/caches:rw
+          riotbox-cache-bun:/home/llm/.bun/install:rw
+          riotbox-cache-opencode:/home/llm/.cache/opencode:rw"
+          want="$(echo "${want}" | sed 's/^ *//')"
+          [ "$(echo "${base}" | grep '^riotbox-cache-')" = "${want}" ] || { echo "BAD: shared names changed" >&2; echo "${base}" >&2; exit 1; }
+          echo SHARED_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "SHARED_OK"
+
+  - name: a named scope renames every cache volume and nothing else
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/home/bin" "${TMP}/xdg" "${TMP}/etc"
+          run() { env -u RIOTBOX_CACHE_SCOPE HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" \
+                RIOTBOX_SYSCONF_DIR="${TMP}/etc" "$@" \
+                "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple; }
+          base="$(run env)"; named="$(run env RIOTBOX_CACHE_SCOPE=comfybox)"
+          # Rewriting the shared names by hand must reproduce the named output.
+          [ "$(echo "${base}" | sed 's/^riotbox-cache-/riotbox-cache-comfybox-/')" = "${named}" ] || { echo "BAD" >&2; echo "${named}" >&2; exit 1; }
+          [ "$(echo "${named}" | grep -c '^riotbox-cache-comfybox-')" = 10 ] || { echo "BAD: count" >&2; exit 1; }
+          [ "$(echo "${named}" | grep -v '^riotbox-cache-')" = "$(echo "${base}" | grep -v '^riotbox-cache-')" ] || { echo "BAD: non-cache lines changed" >&2; exit 1; }
+          echo "${named}" | grep -q '^riotbox-cache-comfybox-opencode:/home/llm/.cache/opencode:rw$' || { echo "BAD: opencode" >&2; exit 1; }
+          # a..b is a legal name; "shared" and "project" literal are modes, not names.
+          grep -q '^riotbox-cache-a\.\.b-npm:' <<<"$(run env RIOTBOX_CACHE_SCOPE=a..b)" || { echo "BAD: a..b" >&2; exit 1; }
+          grep -q '^riotbox-cache-0_a-b\.c-npm:' <<<"$(run env RIOTBOX_CACHE_SCOPE=0_a-b.c)" || { echo "BAD: charset" >&2; exit 1; }
+          grep -q '^riotbox-cache-abcdefghijklmnopqrstuvwxyz012345-npm:' <<<"$(run env RIOTBOX_CACHE_SCOPE=abcdefghijklmnopqrstuvwxyz012345)" || { echo "BAD: 32 chars" >&2; exit 1; }
+          echo NAMED_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "NAMED_OK"
+
+  - name: project scope hashes the session key and needs one
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/home/bin" "${TMP}/xdg" "${TMP}/etc"
+          run() { env -u RIOTBOX_CACHE_SCOPE HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" \
+                RIOTBOX_SYSCONF_DIR="${TMP}/etc" "$@" \
+                "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple; }
+          h="$(printf '%s' "my-key-abc" | sha256sum | cut -c1-16)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE RIOTBOX_CACHE_SCOPE=project HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" \
+                RIOTBOX_SYSCONF_DIR="${TMP}/etc" "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple --session-key=my-key-abc)"
+          [ "$(echo "${out}" | grep -c "^riotbox-cache-project-${h}-")" = 10 ] || { echo "BAD: project names" >&2; echo "${out}" >&2; exit 1; }
+          echo "${out}" | grep -q "^riotbox-cache-project-${h}-uv:/home/llm/.cache/uv:rw$" || { echo "BAD: uv" >&2; exit 1; }
+          # No key: refuse, never fall back to shared.
+          if RIOTBOX_CACHE_SCOPE=project HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+               "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple >"${TMP}/out" 2>"${TMP}/err"; then
+            echo "BAD: project without key succeeded" >&2; exit 1
+          fi
+          grep -q RIOTBOX_CACHE_SCOPE "${TMP}/err" || { echo "BAD: message" >&2; exit 1; }
+          [ ! -s "${TMP}/out" ] || { echo "BAD: emitted mounts on refusal" >&2; exit 1; }
+          echo PROJECT_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "PROJECT_OK"
+
+  - name: invalid values are refused with exit 1 and name the variable
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/home/bin" "${TMP}/xdg" "${TMP}/etc"
+          bad=("a:b" "/x" "../x" "UPPER" "abcdefghijklmnopqrstuvwxyz0123456" "project-x" "-x" ".x" "a b" "a,b" $'abc\n' $'a\nb')
+          for v in "${bad[@]}"; do
+            RIOTBOX_CACHE_SCOPE="${v}" HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple --session-key=k >"${TMP}/out" 2>"${TMP}/err"
+            rc=$?
+            [ "${rc}" = 1 ] || { echo "BAD: ${v@Q} rc=${rc}" >&2; exit 1; }
+            grep -q RIOTBOX_CACHE_SCOPE "${TMP}/err" || { echo "BAD: ${v@Q} message" >&2; exit 1; }
+            [ ! -s "${TMP}/out" ] || { echo "BAD: ${v@Q} emitted mounts" >&2; exit 1; }
+          done
+          echo REFUSED_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "REFUSED_OK"
+
+  # Venom resolves a skip variable as <sanitised testcase name>.<var>, and a
+  # hyphen in that name breaks the lookup, so this name is one word.
+  - name: non_ascii_refused
+    steps:
+      # bash [a-z] follows the locale, so only some locales (en_US.utf8, not
+      # C.UTF-8) would let an accented letter through an unfixed match. Probe
+      # for one; the next step is skipped (logged as a WARN in venom.log) when
+      # the host has none. Under CI (CI is set) a host with none fails here
+      # instead, so the guard can never pass vacuously where it is enforced.
+      - type: exec
+        script: |
+          for loc in $(locale -a); do
+            if LC_ALL="${loc}" bash -c '[[ é =~ ^[a-z]$ ]]' 2>/dev/null; then echo "${loc}"; exit 0; fi
+          done
+          echo "WARN: no locale widens [a-z] on this host; non-ASCII refusal check skipped" >&2
+          [ -z "${CI:-}" ] || { echo "BAD: CI needs a locale that widens [a-z] to run the non-ASCII refusal check" >&2; exit 1; }
+        vars:
+          widening_locale:
+            from: result.systemout
+        assertions:
+          - result.code ShouldEqual 0
+      - type: exec
+        skip:
+          - "non_ascii_refused.widening_locale ShouldNotBeEmpty"
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/home/bin" "${TMP}/xdg" "${TMP}/etc"
+          loc="{{.widening_locale}}"
+          for v in "é" "ŝ" "ｆ"; do
+            LC_ALL="${loc}" RIOTBOX_CACHE_SCOPE="${v}" HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
+              "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple --session-key=k >"${TMP}/out" 2>"${TMP}/err"
+            rc=$?
+            [ "${rc}" = 1 ] || { echo "BAD: ${v@Q} under ${loc} rc=${rc}" >&2; exit 1; }
+            grep -q RIOTBOX_CACHE_SCOPE "${TMP}/err" || { echo "BAD: ${v@Q} message" >&2; exit 1; }
+            [ ! -s "${TMP}/out" ] || { echo "BAD: ${v@Q} emitted mounts" >&2; exit 1; }
+          done
+          echo NONASCII_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "NONASCII_OK"
+
+  - name: config value is validated and env overrides config
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/home/bin" "${TMP}/xdg/riotbox" "${TMP}/etc"
+          run() { env -u RIOTBOX_CACHE_SCOPE HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" \
+                RIOTBOX_SYSCONF_DIR="${TMP}/etc" "$@" \
+                "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple; }
+          cfg="${TMP}/xdg/riotbox/config"
+          printf ': "${RIOTBOX_CACHE_SCOPE:=fromcfg}"\n' >"${cfg}"; chmod 600 "${cfg}"
+          grep -q '^riotbox-cache-fromcfg-npm:' <<<"$(run env 2>/dev/null)" || { echo "BAD: config ignored" >&2; exit 1; }
+          grep -q '^riotbox-cache-fromenv-npm:' <<<"$(run env RIOTBOX_CACHE_SCOPE=fromenv 2>/dev/null)" || { echo "BAD: env did not win" >&2; exit 1; }
+          printf ': "${RIOTBOX_CACHE_SCOPE:=a:b}"\n' >"${cfg}"
+          run env >"${TMP}/out" 2>"${TMP}/err"; rc=$?
+          [ "${rc}" = 1 ] && grep -q RIOTBOX_CACHE_SCOPE "${TMP}/err" && [ ! -s "${TMP}/out" ] || { echo "BAD: config value not refused rc=${rc}" >&2; exit 1; }
+          echo CONFIG_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "CONFIG_OK"
+
+  - name: riotbox mounts shows project names and creates nothing
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          mkdir -p "${TMP}/home" "${TMP}/xdg" "${TMP}/etc" "${TMP}/proj"
+          cd "${TMP}/proj"
+          before="$(find "${TMP}" | sort)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE -u RIOTBOX_PROJECTS RIOTBOX_CACHE_SCOPE=project HOME="${TMP}/home" XDG_CONFIG_HOME="${TMP}/xdg" \
+                XDG_DATA_HOME="${TMP}/data" RIOTBOX_SYSCONF_DIR="${TMP}/etc" "{{.riotbox_dir}}/bin/riotbox" mounts)"
+          key="$(echo "${out}" | sed -n 's|.*/data/riotbox/\([^:]*\):/home/llm/.claude:rw|\1|p')"
+          [ -n "${key}" ] || { echo "BAD: no session key in listing" >&2; echo "${out}" >&2; exit 1; }
+          h="$(printf '%s' "${key}" | sha256sum | cut -c1-16)"
+          [ "$(echo "${out}" | grep -c "riotbox-cache-project-${h}-")" = 10 ] || { echo "BAD: names" >&2; echo "${out}" >&2; exit 1; }
+          [ "$(find "${TMP}" | sort)" = "${before}" ] || { echo "BAD: listing created files" >&2; exit 1; }
+          [ ! -e "${TMP}/data" ] || { echo "BAD: data dir created" >&2; exit 1; }
+          echo LISTING_OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "LISTING_OK"

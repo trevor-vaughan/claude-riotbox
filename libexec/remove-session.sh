@@ -8,7 +8,8 @@ set -euo pipefail
 #
 # A session is a directory under the data dir that passes is_session
 # (scripts/lib/session-state.sh), plus its state dir under RIOTBOX_STATE_ROOT;
-# removing a session removes both. Nothing else is ever removed: on a rootless
+# removing a session removes both, then its RIOTBOX_CACHE_SCOPE=project cache
+# volumes (remove_cache_volumes). Nothing else is ever removed: on a rootless
 # install the app tree (bin/, libexec/, scripts/, ...) and backups/ share the
 # data dir with the sessions.
 #
@@ -18,6 +19,7 @@ set -euo pipefail
 
 source "${ROOT_DIR}/scripts/mount-projects.sh"
 source "${ROOT_DIR}/libexec/session-summary.sh"
+source "${ROOT_DIR}/scripts/lib/cache-volumes.sh"
 resolve_data_roots
 session_root="${RIOTBOX_DATA_DIR}"
 state_root="${RIOTBOX_STATE_ROOT}"
@@ -114,5 +116,8 @@ read -rp "Remove ${#to_remove[@]} session(s)? [y/N] " answer
 	exit 0
 }
 
-for d in "${to_remove[@]}"; do rm -rf -- "${d:?}" "${state_root:?}/$(basename "${d}")"; done
+for d in "${to_remove[@]}"; do
+	rm -rf -- "${d:?}" "${state_root:?}/$(basename "${d}")"
+	remove_cache_volumes "$(basename "${d}")"
+done
 echo "Removed ${#to_remove[@]} session(s)."

@@ -24,7 +24,7 @@ testcases:
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/somefile.d"
           touch "${HOME}/somefile.d/marker"
           echo "~/somefile.d" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
         assertions:
           - result.code ShouldEqual 0
@@ -43,7 +43,7 @@ testcases:
           mkdir -p "${TMP}/abs"
           touch "${TMP}/abs/marker"
           echo "${TMP}/abs" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
           # Venom does not shell-interpolate assertion strings, so probe
           # for the expected triple in the script and emit a sentinel
@@ -67,7 +67,7 @@ testcases:
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/relfile.d"
           touch "${HOME}/relfile.d/marker"
           echo "relfile.d" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
         assertions:
           - result.code ShouldEqual 0
@@ -84,7 +84,7 @@ testcases:
           unset XDG_CONFIG_HOME
           mkdir -p "${HOME}/.config/riotbox"
           echo "~/this-does-not-exist" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
           # Output must contain no line whose source matches the missing path
           if printf '%s\n' "${out}" | grep -q "this-does-not-exist"; then
@@ -113,7 +113,7 @@ testcases:
           ~/keep.d
           # trailing comment after the entry
           EOF
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           count=$(printf '%s\n' "${out}" | grep -c "/keep.d:/home/llm/keep.d:ro" || true)
           echo "COUNT=${count}"
         assertions:
@@ -139,7 +139,7 @@ testcases:
           unset RIOTBOX_READONLY
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/scratch.d" "${TMP}/etc"
           echo "~/scratch.d:rw" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
         assertions:
           - result.code ShouldEqual 0
@@ -159,7 +159,7 @@ testcases:
           unset RIOTBOX_READONLY
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/scratch.d" "${TMP}/etc"
           echo "~/scratch.d:rw" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" 2>/dev/null)"
           echo "OUT=${out}"
         assertions:
           - result.code ShouldEqual 0
@@ -179,8 +179,8 @@ testcases:
           unset RIOTBOX_READONLY
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/explicit.d" "${TMP}/etc"
           echo "~/explicit.d:ro" > "${HOME}/.config/riotbox/mounts.conf"
-          triple="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
-          podman="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" 2>/dev/null)"
+          triple="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          podman="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" 2>/dev/null)"
           echo "TRIPLE=${triple}"
           echo "PODMAN=${podman}"
         assertions:
@@ -206,7 +206,7 @@ testcases:
           ${TMP}/abs.d:rw
           rel.d:rw
           EOF
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
           # The absolute form carries the temp dir, which venom cannot
           # interpolate into an assertion — probe it here and emit a sentinel.
@@ -232,7 +232,7 @@ testcases:
           unset RIOTBOX_READONLY
           mkdir -p "${HOME}/.config/riotbox" "${TMP}/etc"
           echo ":rw" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           echo "OUT=${out}"
           cat "${TMP}/err.log" >&2
           # $HOME must not appear as the source of any mount. The functional
@@ -271,7 +271,7 @@ testcases:
           ..:rw
           /:rw
           EOF
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           echo "OUT=${out}"
           cat "${TMP}/err.log" >&2
           # No mounts.conf entry may be emitted rw. The cache volumes are rw
@@ -301,7 +301,7 @@ testcases:
           unset RIOTBOX_READONLY
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/nested/scratch.d" "${TMP}/etc"
           echo "nested/scratch.d:rw" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           echo "OUT=${out}"
           cat "${TMP}/err.log" >&2
         assertions:
@@ -331,7 +331,7 @@ testcases:
           ~/typo.d:rwx
           ~/typo.d:rw,z
           EOF
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           echo "OUT=${out}"
           cat "${TMP}/err.log" >&2
           if printf '%s\n' "${out}" | grep -q "typo.d"; then
@@ -357,7 +357,7 @@ testcases:
           unset XDG_CONFIG_HOME
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/scratch.d" "${TMP}/etc"
           echo "~/scratch.d:rw" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           echo "OUT=${out}"
           cat "${TMP}/err.log" >&2
           grep -qF "${HOME}/scratch.d" "${TMP}/err.log" && echo "WARN_NAMES_PATH"
@@ -381,7 +381,7 @@ testcases:
           unset XDG_CONFIG_HOME
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/plain.d" "${TMP}/etc"
           echo "~/plain.d" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           echo "OUT=${out}"
           cat "${TMP}/err.log" >&2
         assertions:
@@ -408,7 +408,7 @@ testcases:
           ~/two.d:rw
           ~/three.d
           EOF
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           if printf '%s\n' "${out}" | grep -q "NOTE:"; then
               echo "NOTE_ON_STDOUT"
           else
@@ -435,7 +435,7 @@ testcases:
           unset RIOTBOX_READONLY
           mkdir -p "${HOME}/.config/riotbox" "${TMP}/etc"
           echo "~/absent.d:rw" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           if printf '%s\n' "${out}" | grep -q "absent.d"; then
               echo "PRESENT"
           else
@@ -460,7 +460,7 @@ testcases:
           unset RIOTBOX_READONLY
           mkdir -p "${HOME}/.config/riotbox" "${HOME}/sysrw.d" "${TMP}/etc"
           echo "~/sysrw.d:rw" > "${TMP}/etc/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
         assertions:
           - result.code ShouldEqual 0

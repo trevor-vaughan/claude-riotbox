@@ -74,7 +74,7 @@ testcases:
           echo "${TMP}/sys.d" > "${TMP}/etc/mounts.conf"
           echo "usr.d" > "${HOME}/.config/riotbox/mounts.conf"
           out="$(RIOTBOX_SYSCONF_DIR="${TMP}/etc" \
-              "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+              env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
           echo "${out}" | grep -q "/sys.d:" || { echo "BAD: system mount missing" >&2; exit 1; }
           echo "${out}" | grep -q "/home/llm/usr.d:" || { echo "BAD: user mount missing" >&2; exit 1; }
@@ -102,7 +102,7 @@ testcases:
           # :rw entry in a read-only session.
           printf ': "${RIOTBOX_READONLY:=1}"\n' > "${TMP}/etc/config"
           echo "~/scratch.d:rw" > "${HOME}/.config/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
         assertions:
           - result.code ShouldEqual 0
@@ -126,7 +126,7 @@ testcases:
           # separate source calls.
           printf ': "${RIOTBOX_READONLY:=1}"\n' > "${XDG_CONFIG_HOME}/riotbox/config"
           echo "~/scratch.d:rw" > "${XDG_CONFIG_HOME}/riotbox/mounts.conf"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)"
           echo "OUT=${out}"
         assertions:
           - result.code ShouldEqual 0
@@ -151,7 +151,7 @@ testcases:
           # a stray echo, an unredirected command — would become a container
           # argument if the source shared this script's stdout.
           printf 'echo "STRAY_CONFIG_OUTPUT"\n' > "${XDG_CONFIG_HOME}/riotbox/config"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" 2>"${TMP}/err.log")"
           if printf '%s\n' "${out}" | grep -q "STRAY_CONFIG_OUTPUT"; then
               echo "LEAKED_TO_STDOUT"
           else
@@ -181,7 +181,7 @@ testcases:
           # script, which kills launch.sh at its `MOUNTS=` assignment with no
           # diagnostic at all.
           printf 'command -v definitely-not-a-real-binary\n' > "${XDG_CONFIG_HOME}/riotbox/config"
-          out="$("{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
+          out="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format=triple 2>"${TMP}/err.log")"
           echo "OUT=${out}"
           cat "${TMP}/err.log" >&2
         assertions:

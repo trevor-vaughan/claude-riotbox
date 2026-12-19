@@ -167,7 +167,14 @@ if [[ "${RIOTBOX_OVERLAY:-}" = "1" ]]; then
 fi
 
 setup_projects "${RIOTBOX_PROJECTS:-}"
-MOUNTS="$("${ROOT_DIR}/scripts/detect-mounts.sh")"
+
+# The session key labels every container of the session, so overlay-accept and
+# overlay-reject (scripts/overlay.sh) can refuse while one still runs and can
+# change the overlay. Container names cannot serve: generate_container_name
+# gives every launch a random suffix. detect-mounts.sh needs it too:
+# RIOTBOX_CACHE_SCOPE=project names the cache volumes from it.
+SESSION_KEY="$(basename "${RIOTBOX_SESSION_DIR}")"
+MOUNTS="$("${ROOT_DIR}/scripts/detect-mounts.sh" "--session-key=${SESSION_KEY}")"
 
 # RIOTBOX_OVERLAY=1 requires podman (Docker has no equivalent)
 if [[ "${RIOTBOX_OVERLAY:-}" = "1" ]]; then
@@ -205,12 +212,6 @@ fi
 _session_ts="$(date +%Y%m%d-%H%M%S)"
 _session_rand="$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 SESSION_ID="${_session_ts}-${_session_rand}"
-
-# The session key labels every container of the session, so overlay-accept and
-# overlay-reject (scripts/overlay.sh) can refuse while one still runs and can
-# change the overlay. Container names cannot serve: generate_container_name
-# gives every launch a random suffix.
-SESSION_KEY="$(basename "${RIOTBOX_SESSION_DIR}")"
 
 # Podman rootless --userns=keep-id preserves the host user's UID/GID inside
 # the container. Both uid= and gid= are passed explicitly: podman's default

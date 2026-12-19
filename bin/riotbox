@@ -583,9 +583,24 @@ mounts)
 		source "${_riotbox_config}"
 	done
 	echo "Auto-detected (always-mounted) — from scripts/detect-mounts.sh:"
-	"${SCRIPTS}/detect-mounts.sh" | while read -r _flag path; do echo "  ${path}"; done
-	echo ""
 	here="$(pwd)"
+	# The key RIOTBOX_CACHE_SCOPE=project names the cache volumes from: the
+	# one a launch from these paths would use. Resolved without
+	# migrate_session_key or any directory creation. A failure here (bad
+	# path, no riotbox-core) is reported on stderr and leaves the key off:
+	# with RIOTBOX_CACHE_SCOPE=project detect-mounts.sh then refuses and the
+	# listing aborts before the project section; other scopes need no key.
+	key_args=()
+	if _key="$(
+		# shellcheck source=scripts/mount-projects.sh disable=SC1091
+		source "${SCRIPTS}/mount-projects.sh" &&
+			resolve_projects "${*:-${here}}" &&
+			basename "${RIOTBOX_SESSION_DIR}"
+	)"; then
+		key_args=("--session-key=${_key}")
+	fi
+	"${SCRIPTS}/detect-mounts.sh" "${key_args[@]}" | while read -r _flag path; do echo "  ${path}"; done
+	echo ""
 	echo "Project + session — for: ${*:-${here}} (from scripts/mount-projects.sh):"
 	RIOTBOX_DRY_RUN=1 RIOTBOX_PROJECTS="${*:-${here}}" \
 		"${SCRIPTS}/mount-projects.sh" --format=triple |

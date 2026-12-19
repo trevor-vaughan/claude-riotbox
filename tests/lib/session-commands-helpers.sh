@@ -113,6 +113,34 @@ EOF
 	export CONTAINER_CMD="${T}/engine"
 }
 
+# install_volume_engine_stub <probe-dir> [rm-fails]
+#   Replace the idle engine with one that answers `volume ls` from the lines
+#   of ${T}/volumes and logs every call to ${T}/engine.log. A `volume rm`
+#   also logs "rm <name> probe=<present|gone>", whether <probe-dir> (a session
+#   dir) still exists at that moment, and fails when rm-fails is given, as the
+#   engine does for a volume a container still uses. Any other call answers
+#   like the idle stub.
+install_volume_engine_stub() {
+	local probe="$1" rm_fails="${2:-}"
+	: >"${T}/volumes"
+	: >"${T}/engine.log"
+	cat >"${T}/engine" <<STUB
+#!/bin/sh
+echo "\$*" >>"${T}/engine.log"
+case "\$1 \$2" in
+"volume ls") cat "${T}/volumes" ;;
+"volume rm")
+	if [ -e "${probe}" ]; then p=present; else p=gone; fi
+	echo "rm \$3 probe=\$p" >>"${T}/engine.log"
+	[ -z "${rm_fails}" ] || { echo "volume \$3 is being used" >&2; exit 2; }
+	;;
+esac
+exit 0
+STUB
+	chmod +x "${T}/engine"
+	export CONTAINER_CMD="${T}/engine"
+}
+
 # age_session <key> <days>
 #   Set every file and directory of the session and its state dir to <days>
 #   days ago, so nothing under it counts as recent.
@@ -122,4 +150,29 @@ age_session() {
 		dirs+=("${STATE}/$1")
 	fi
 	find "${dirs[@]}" -exec touch -h -d "$2 days ago" {} +
+}
+
+# write_volume_fixture <session-key>
+#   Fill the `volume ls` answer of install_volume_engine_stub: every cache
+#   volume the session's project scope owns, then names that must survive
+#   (another tool, another project's volume, the shared and a named scope's).
+#   Sets PROJECT_HASH, the <h> in the names.
+write_volume_fixture() {
+	local h entry
+	# shellcheck source=scripts/lib/cache-volumes.sh
+	source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/cache-volumes.sh"
+	h="$(cache_project_hash "$1")"
+	{
+		for entry in "${CACHE_VOLUMES[@]}"; do
+			read -r tool _ <<<"${entry}"
+			echo "riotbox-cache-project-${h}-${tool}"
+		done
+		echo "riotbox-cache-project-${h}-npmX"
+		echo "riotbox-cache-project-${h}-nosuchtool"
+		echo "riotbox-cache-project-0123456789abcdef-npm"
+		echo "riotbox-cache-npm"
+		echo "riotbox-cache-comfybox-npm"
+	} >"${T}/volumes"
+	# shellcheck disable=SC2034 # read by the suites that call this
+	PROJECT_HASH="${h}"
 }

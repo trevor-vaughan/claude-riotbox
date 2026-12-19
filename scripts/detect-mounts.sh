@@ -2,6 +2,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # detect-mounts.sh — Auto-detect home directory paths to mount into the riotbox.
 #
+# Arguments: --format=<podman|triple> and --session-key=<key> (the key
+# RIOTBOX_CACHE_SCOPE=project hashes into the cache volume names).
+#
 # Output formats (--format=<podman|triple>, default podman):
 #   podman  one `-v host:container[:flag]` line per mount (current behavior)
 #   triple  one `host:container:mode` line per mount, where mode is `rw` or
@@ -55,10 +58,15 @@ for _dm_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
 done
 unset _dm_config
 
+# shellcheck source=scripts/lib/cache-volumes.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/lib/cache-volumes.sh"
+
 # ── Output format ───────────────────────────────────────────────────────────
 OUTPUT_FORMAT="podman"
+SESSION_KEY=""
 for arg in "$@"; do
 	case "${arg}" in
+	--session-key=*) SESSION_KEY="${arg#--session-key=}" ;;
 	--format=podman) OUTPUT_FORMAT="podman" ;;
 	--format=triple) OUTPUT_FORMAT="triple" ;;
 	--format=*)
@@ -72,6 +80,49 @@ for arg in "$@"; do
 		;;
 	esac
 done
+
+# ── Cache scope ─────────────────────────────────────────────────────────────
+# RIOTBOX_CACHE_SCOPE picks which package-cache volumes this session mounts, so
+# one workflow cannot poison (or read) the caches another installs from:
+#   unset, empty, shared  riotbox-cache-<tool>               (one set for all)
+#   project               riotbox-cache-project-<h>-<tool>   (<h>: first 16 hex
+#                         of SHA-256 of the session key, one set per project set)
+#   <name>                riotbox-cache-<name>-<tool>
+# The value ends up inside a `-v <volume>:<path>` flag, so anything that is not
+# a plain name is refused here: `:`, `/`, whitespace or a leading `.`/`-` must
+# never reach the flag. It runs after the config source loop (a config sets it
+# as a shell variable) and after the arg loop (project needs --session-key).
+# Sets CACHE_VOLUME_PREFIX; exits 1 on a refusal.
+resolve_cache_scope() {
+	# C locale: bash [a-z] ranges follow the locale and would admit é or fullwidth letters.
+	local LC_ALL=C scope="${RIOTBOX_CACHE_SCOPE:-}"
+	case "${scope}" in
+	"" | shared)
+		CACHE_VOLUME_PREFIX="riotbox-cache-"
+		return 0
+		;;
+	project)
+		if [[ -z "${SESSION_KEY}" ]]; then
+			echo "ERROR: RIOTBOX_CACHE_SCOPE=project needs the session key (--session-key=<key>)" >&2
+			exit 1
+		fi
+		CACHE_VOLUME_PREFIX="riotbox-cache-project-$(cache_project_hash "${SESSION_KEY}")-"
+		return 0
+		;;
+	project-* | *$'\n'*) ;;
+	*)
+		if [[ "${scope}" =~ ^[a-z0-9][a-z0-9_.-]{0,31}$ ]]; then
+			CACHE_VOLUME_PREFIX="riotbox-cache-${scope}-"
+			return 0
+		fi
+		;;
+	esac
+	printf 'ERROR: RIOTBOX_CACHE_SCOPE=%q is not allowed.\n' "${scope}" >&2
+	echo "       allowed: shared (or empty), project, or a name matching [a-z0-9][a-z0-9_.-]{0,31}" >&2
+	echo "       that is not 'shared' and does not start with 'project-'" >&2
+	exit 1
+}
+resolve_cache_scope
 
 # Emit one mount in the active format.
 #   $1 host path
@@ -134,29 +185,9 @@ FUNCTIONAL_MOUNTS=(
 # container from reading your host conversation history.
 
 # ── Cache mounts ─────────────────────────────────────────────────────────────
-# Named volumes for package caches. These avoid the SELinux relabeling
-# penalty of bind mounts with :z — named volumes get the correct label
-# (container_file_t) automatically. The tradeoff is that caches are not
-# shared with the host, but this avoids relabeling gigabytes of small
-# files on every container start.
-CACHE_MOUNTS=(
-	# volume-name              container-path
-	"riotbox-cache-npm          .npm"
-	"riotbox-cache-cargo        .cargo/registry"
-	"riotbox-cache-go           go/pkg"
-	"riotbox-cache-pip          .cache/pip"
-	"riotbox-cache-uv           .cache/uv"
-	"riotbox-cache-bundler      .bundle/cache"
-	"riotbox-cache-m2           .m2/repository"
-	"riotbox-cache-gradle       .gradle/caches"
-	"riotbox-cache-bun          .bun/install"
-	# opencode installs its configured plugins (npm + git) here via `bun
-	# install` at startup. Persisting it across sessions means the ~15s
-	# cold install happens once; later sessions resolve plugins from the
-	# warm cache in ~2s, offline. Built inside the container, so the native
-	# deps match the container platform regardless of the host OS.
-	"riotbox-cache-opencode     .cache/opencode"
-)
+# Named volumes for package caches (the tool list lives in
+# scripts/lib/cache-volumes.sh; the volume names follow RIOTBOX_CACHE_SCOPE,
+# resolved above).
 
 # ── Sensitive directories — NEVER mount these ────────────────────────────────
 # Listed here for documentation; the script uses an allowlist (above),
@@ -172,10 +203,10 @@ for rel in "${FUNCTIONAL_MOUNTS[@]}"; do
 	fi
 done
 
-for entry in "${CACHE_MOUNTS[@]}"; do
-	read -r vol_name rel_path <<<"${entry}"
+for entry in "${CACHE_VOLUMES[@]}"; do
+	read -r tool rel_path <<<"${entry}"
 	# Named volumes get container_file_t labelling automatically; no :z.
-	emit_mount "${vol_name}" "${CONTAINER_HOME}/${rel_path}" rw none
+	emit_mount "${CACHE_VOLUME_PREFIX}${tool}" "${CONTAINER_HOME}/${rel_path}" rw none
 done
 
 # ── User-defined mounts from mounts.conf ─────────────────────────────────────
