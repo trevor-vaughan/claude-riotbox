@@ -257,6 +257,54 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "Overlay data discarded"
 
+  - name: Reject declined at end of input or with no terminal exits 0 with Aborted
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          setup_overlay_test
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          echo "data" > "${OVERLAY}/upper/file.txt"
+          rc=0
+          "{{.riotbox_dir}}/scripts/overlay.sh" reject "${PROJECT}" </dev/null >"${TEST_DIR}/out" 2>"${TEST_DIR}/err" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: EOF reject exit ${rc}"; cat "${TEST_DIR}/err"; exit 1; }
+          grep -qxF "Aborted." "${TEST_DIR}/out" || { echo "FAIL: EOF reject did not print Aborted."; exit 1; }
+          rc=0
+          setsid "{{.riotbox_dir}}/scripts/overlay.sh" reject "${PROJECT}" <&- >"${TEST_DIR}/out2" 2>"${TEST_DIR}/err2" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: closed-stdin reject exit ${rc}"; cat "${TEST_DIR}/err2"; exit 1; }
+          grep -qxF "Aborted." "${TEST_DIR}/out2" || { echo "FAIL: closed-stdin reject did not print Aborted."; exit 1; }
+          [ "$(cat "${OVERLAY}/upper/file.txt")" = "data" ] || { echo "FAIL: declined reject discarded the changes"; exit 1; }
+          echo "REJECT_EOF_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "REJECT_EOF_OK"
+
+  - name: A declined accept or reject leaves the session's age alone
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          source "{{.riotbox_dir}}/libexec/session-summary.sh"
+          setup_overlay_test
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          echo "data" > "${OVERLAY}/upper/file.txt"
+          # A first declined run creates the session's bookkeeping files.
+          echo n | "{{.riotbox_dir}}/scripts/overlay.sh" reject "${PROJECT}" >/dev/null
+          find "${SESSION}" "${STATE}" -exec touch -h -d '60 days ago' {} +
+          echo n | "{{.riotbox_dir}}/scripts/overlay.sh" reject "${PROJECT}" >/dev/null
+          echo n | "{{.riotbox_dir}}/scripts/overlay.sh" accept "${PROJECT}" >/dev/null
+          "{{.riotbox_dir}}/scripts/overlay.sh" reject "${PROJECT}" </dev/null >/dev/null
+          rc=0; session_used_within_days 30 "${SESSION}" "${STATE}" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: a declined op made the session recent (rc ${rc})"; find "${SESSION}" "${STATE}" -newermt '30 days ago'; exit 1; }
+          echo "DECLINE_AGE_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "DECLINE_AGE_OK"
+
   - name: Reject with no changes exits cleanly
     steps:
       - type: exec
@@ -353,7 +401,7 @@ testcases:
           - result.systemout ShouldContainSubstring "2 added/modified, 1 deleted"
           - result.systemout ShouldContainSubstring "fake-session-key"
 
-  - name: List exits 1 when no overlays exist
+  - name: List exits 0 when no overlays exist
     steps:
       - type: exec
         script: |
@@ -365,10 +413,10 @@ testcases:
 
           "{{.riotbox_dir}}/scripts/overlay.sh" list
         assertions:
-          - result.code ShouldEqual 1
+          - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "No pending overlays"
 
-  - name: List exits 1 when data dir does not exist
+  - name: List exits 0 when data dir does not exist
     steps:
       - type: exec
         script: |
@@ -378,7 +426,7 @@ testcases:
           export XDG_DATA_HOME="${TEST_DIR}/nonexistent"
           "{{.riotbox_dir}}/scripts/overlay.sh" list
         assertions:
-          - result.code ShouldEqual 1
+          - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "No pending overlays"
 
   # ── overlay-resolve: negative cases ─────────────────────────────────────
@@ -645,7 +693,7 @@ testcases:
           code=$?
           set -e
           printf '%s\n' "${out}"
-          [ "${code}" -eq 1 ] || { echo "FAIL: expected exit 1 (no overlays)"; exit 1; }
+          [ "${code}" -eq 0 ] || { echo "FAIL: expected exit 0 (no overlays)"; exit 1; }
           printf '%s\n' "${out}" | grep -q "No pending overlays." \
             || { echo "FAIL: expected 'No pending overlays.'"; exit 1; }
           echo "list_index_only=pass"
@@ -955,7 +1003,7 @@ testcases:
           mkdir -p "${OVERLAY}/upper/.headroom"
           echo m > "${OVERLAY}/upper/.headroom/memory.db"
           rc=0; out="$("{{.riotbox_dir}}/scripts/overlay.sh" list)" || rc=$?
-          [ "${rc}" -eq 1 ] && grep -q "No pending overlays." <<<"${out}" || { echo "FAIL: listed as pending"; printf '%s\n' "${out}"; exit 1; }
+          [ "${rc}" -eq 0 ] && grep -q "No pending overlays." <<<"${out}" || { echo "FAIL: listed as pending"; printf '%s\n' "${out}"; exit 1; }
           "{{.riotbox_dir}}/scripts/overlay.sh" accept --force "${PROJECT}"
           [ ! -e "${PROJECT}/.headroom" ] && [ -f "${OVERLAY}/upper/.headroom/memory.db" ] || { echo "FAIL: accept touched it"; exit 1; }
           echo "headroom_only=pass"
@@ -1059,7 +1107,7 @@ testcases:
           grep -qF "${applied[0]}/data" "${TEST_DIR}/err" || { echo "FAIL: warning does not name it"; exit 1; }
           if overlay_state_pending "${STATE}"; then echo "FAIL: session reads as pending"; exit 1; fi
           rc=0; out="$("{{.riotbox_dir}}/scripts/overlay.sh" list)" || rc=$?
-          [ "${rc}" -eq 1 ] || { echo "FAIL: list shows a pending overlay"; printf '%s\n' "${out}"; exit 1; }
+          [ "${rc}" -eq 0 ] && grep -q "No pending overlays." <<<"${out}" || { echo "FAIL: list shows a pending overlay"; printf '%s\n' "${out}"; exit 1; }
           echo "APPLIED_FALLBACK_OK"
         assertions:
           - result.code ShouldEqual 0
@@ -2489,7 +2537,7 @@ testcases:
 
           rc=0
           XDG_DATA_HOME="${TMP}/data" "{{.riotbox_dir}}/scripts/overlay.sh" list >"${TMP}/list" 2>&1 || rc=$?
-          [ "${rc}" -eq 1 ] || { echo "FAIL: list exited ${rc}"; cat "${TMP}/list"; exit 1; }
+          [ "${rc}" -eq 0 ] || { echo "FAIL: list exited ${rc}"; cat "${TMP}/list"; exit 1; }
           if grep -qF 'interrupted' "${TMP}/list"; then echo "FAIL: a project folder listed as a snapshot"; cat "${TMP}/list"; exit 1; fi
 
           rc=0

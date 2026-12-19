@@ -104,7 +104,7 @@ The overlay is written by the session, so `overlay-accept` treats it as untruste
   at, puts an empty directory back, and discards any changes as usual; after it the launch
   works again.
 
-`riotbox overlays` exits 0 when it lists pending overlays, 1 when there are none, and 2
+`riotbox overlays` exits 0 whether or not it lists pending overlays, and 2
 when it could not adopt overlay data left by an older RiotBox.
 
 A [CodeGraph](context-compression.md#codegraph-code-intelligence) index (`.codegraph/`) is rebuildable derived

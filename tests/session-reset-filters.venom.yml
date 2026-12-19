@@ -41,6 +41,97 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "last_used_ok=true"
 
+  - name: session age ignores RiotBox's own lock and migration marker but not real files
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export TZ=UTC
+          source "{{.riotbox_dir}}/libexec/session-summary.sh"
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          mkdir -p "${T}/st/git-ai"
+          echo x >"${T}/st/git-ai/f"
+          find "${T}/st" -exec touch -d '2024-03-05 06:07:08' {} +
+          # Fresh bookkeeping, and a fresh state dir mtime from creating it.
+          : >"${T}/st/.migrate.lock"; echo x >"${T}/st/.migrated"; echo x >"${T}/st/.migrated.AbC123"
+          got="$(session_last_used "${T}/st" "${T}/missing")"
+          [ "${got}" = "2024-03-05 06:07:08" ] || { echo "FAIL: last_used counted bookkeeping: '${got}'"; exit 1; }
+          rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: bookkeeping made the session recent (rc ${rc})"; exit 1; }
+          # A real new file still counts.
+          echo x >"${T}/st/git-ai/new"
+          rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: a fresh real file was ignored (rc ${rc})"; exit 1; }
+          # A directory of the same name as the lock is not bookkeeping.
+          rm "${T}/st/git-ai/new"; find "${T}/st" -exec touch -d '2024-03-05 06:07:08' {} +
+          mkdir "${T}/st/git-ai/.migrate.lock"; echo x >"${T}/st/git-ai/.migrate.lock/f"
+          rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: a fresh file under a .migrate.lock dir was ignored (rc ${rc})"; exit 1; }
+          # Same-named files nested below the state dir are not RiotBox's:
+          # a container could plant them to hide activity.
+          rm -r "${T}/st/git-ai/.migrate.lock"; find "${T}/st" -exec touch -d '2024-03-05 06:07:08' {} +
+          for nested in .migrate.lock .migrated .migrated.AbC123; do
+            echo x >"${T}/st/git-ai/${nested}"
+            rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+            [ "${rc}" -eq 0 ] || { echo "FAIL: nested ${nested} hid activity (rc ${rc})"; exit 1; }
+            got="$(session_last_used "${T}/st" "${T}/missing")"
+            [ "${got}" != "2024-03-05 06:07:08" ] || { echo "FAIL: last_used ignored nested ${nested}"; exit 1; }
+            rm "${T}/st/git-ai/${nested}"; find "${T}/st" -exec touch -d '2024-03-05 06:07:08' {} +
+          done
+          # A state dir whose name holds glob characters is still anchored.
+          mkdir -p "${T}/s[t]*/x"; : >"${T}/s[t]*/.migrate.lock"
+          find "${T}/s[t]*" -exec touch -d '2024-03-05 06:07:08' {} +
+          : >"${T}/s[t]*/.migrate.lock"
+          rc=0; session_used_within_days 30 "${T}/s[t]*" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: glob-named state dir lock counted (rc ${rc})"; exit 1; }
+          echo "bookkeeping_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "bookkeeping_ok=true"
+
+  - name: session age ignores an overlay command's lock and overlay directory mtimes but not the upper's files
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/libexec/session-summary.sh"
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          mkdir -p "${T}/st/overlay/project/upper/sub"
+          : >"${T}/st/.migrate.lock"
+          echo x >"${T}/st/overlay/project/upper/sub/f"
+          find "${T}/st" -exec touch -d '2024-03-05 06:07:08' {} +
+          # What a declined accept or reject touches.
+          : >"${T}/st/.overlay-project.lock"
+          touch "${T}/st/overlay" "${T}/st/overlay/project"
+          rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "FAIL: a declined overlay command made the session recent (rc ${rc})"; exit 1; }
+          # A change in the upper counts, as a file and as a directory entry.
+          touch "${T}/st/overlay/project/upper"
+          rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: a fresh upper dir was ignored (rc ${rc})"; exit 1; }
+          touch -d '2024-03-05 06:07:08' "${T}/st/overlay/project/upper"
+          touch "${T}/st/overlay/project/upper/sub/f"
+          rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: a fresh upper file was ignored (rc ${rc})"; exit 1; }
+          touch -d '2024-03-05 06:07:08' "${T}/st/overlay/project/upper/sub/f"
+          # Same-named entries nested deeper are the container's: they count.
+          mkdir -p "${T}/st/deep"
+          for nested in deep/.overlay-x.lock overlay/project/upper/sub/.overlay-x.lock overlay/project/new; do
+            if [ "${nested}" = overlay/project/new ]; then mkdir "${T}/st/${nested}"; else echo x >"${T}/st/${nested}"; fi
+            find "${T}/st/${nested}" -newermt '30 days ago' -print -quit | grep -q . || { echo "FAIL: setup ${nested}"; exit 1; }
+            rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+            [ "${rc}" -eq 0 ] || { echo "FAIL: nested ${nested} hid activity (rc ${rc})"; exit 1; }
+            rm -rf "${T}/st/${nested}"
+            find "${T}/st" -exec touch -d '2024-03-05 06:07:08' {} +
+          done
+          mkdir -p "${T}/st/.overlay-a.lock"; echo x >"${T}/st/.overlay-a.lock/b.lock"
+          rc=0; session_used_within_days 30 "${T}/st" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: a file under a .overlay-*.lock dir was ignored (rc ${rc})"; exit 1; }
+          echo "overlay_bookkeeping_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "overlay_bookkeeping_ok=true"
+
   - name: session_used_within_days tells recent from stale and refuses to call an unreadable tree stale
     steps:
       - type: exec
