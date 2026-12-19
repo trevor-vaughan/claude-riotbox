@@ -1,0 +1,21 @@
+scripts/lib/host-config.sh
+  s_d4a97a1fe0492a::t_b692f5f4481bd4 187-214,217-219,221-255,267,306-315,319-350,352-365,373-374,380-381,387
+tests/host-config.venom.yml
+  s_d4a97a1fe0492a::t_a5936a4e9786eb 578-673
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4a51454e2ecc92b2b0ef707996eef695e218b128",
+  "prompts": {},
+  "sessions": {
+    "s_d4a97a1fe0492a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04e92065-e174-457b-8c47-18a45f4ced3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
