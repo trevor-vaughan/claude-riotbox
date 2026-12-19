@@ -6,10 +6,22 @@ libexec/launch.sh
   s_8a475a4f6fd892::t_8d9418b0becc33 170-177
 scripts/detect-mounts.sh
   s_8a475a4f6fd892::t_075e800c671aad 5-7,61-63,66,69,84-96,99-108,110-126,188-190,206-207,209
+  s_d4a97a1fe0492a::t_f3499edbea91ed 98,109
 scripts/lib/cache-volumes.sh
   s_8a475a4f6fd892::t_a0bd3b8f2ae5b9 1-31
+  s_d4a97a1fe0492a::t_f3499edbea91ed 32-65
 tests/cache-scope.venom.yml
   s_8a475a4f6fd892::t_e58f9206cc58cb 1-114,155-197
+tests/session-cache-volumes.venom.yml
+  s_d4a97a1fe0492a::t_f3499edbea91ed 1-161
+docs/usage/commands-and-tools.md
+  s_d4a97a1fe0492a::t_f3499edbea91ed 28
+libexec/remove-session.sh
+  s_d4a97a1fe0492a::t_f3499edbea91ed 11-12,22,119-122
+libexec/reset-session.sh
+  s_d4a97a1fe0492a::t_f3499edbea91ed 11,414,453
+tests/lib/session-commands-helpers.sh
+  s_d4a97a1fe0492a::t_f3499edbea91ed 116-143,154-178
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -21,6 +33,14 @@ tests/cache-scope.venom.yml
       "agent_id": {
         "tool": "claude",
         "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_d4a97a1fe0492a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04e92065-e174-457b-8c47-18a45f4ced3a",
         "model": "claude-opus-5-5"
       },
       "human_author": "LLM (riotbox) <llm@riotbox>"
