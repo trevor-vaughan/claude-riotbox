@@ -105,6 +105,13 @@ for name in "${unit_env_names[@]}"; do
 	if [[ -n "${!name:-}" ]]; then caller_env[${name}]="${!name}"; fi
 done
 
+# The hub is a shared systemd unit whose environment does not carry
+# RIOTBOX_CONFIG_DIR, so install-time and run-time config would differ.
+if [[ -n "${RIOTBOX_CONFIG_DIR:-}" ]]; then
+	echo "ERROR: riotbox hub does not support RIOTBOX_CONFIG_DIR (the hub runs as a systemd unit that does not carry it): unset RIOTBOX_CONFIG_DIR." >&2
+	exit 1
+fi
+
 # riotbox_config_vet refuses a config that anyone else could have written.
 # shellcheck source=../scripts/lib/host-config.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/host-config.sh"

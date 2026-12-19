@@ -1,0 +1,199 @@
+name: removing a session removes its project-scope cache volumes
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+# RIOTBOX_CACHE_SCOPE=project names the package-cache volumes
+# riotbox-cache-project-<h>-<tool>. Nothing else ever deletes them, so a
+# removed session must take its own with it, and only its own. The container
+# engine is a stub that answers `volume ls` from a fixture and logs every call
+# (tests/lib/session-commands-helpers.sh); no real engine is involved.
+
+testcases:
+  - name: session-remove deletes exactly the session's project volumes, after its directories
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.riotbox_dir}}/tests/lib/session-commands-helpers.sh"
+          setup_session_install
+          trap 'rm -rf "${T}"' EXIT
+          key="$(make_session alpha)"; other="$(make_session other)"
+          install_volume_engine_stub "${DATA}/${key}"
+          write_volume_fixture "${key}"
+          bash "{{.riotbox_dir}}/libexec/remove-session.sh" "${key}" <<<y >"${T}/out"
+          [ ! -e "${DATA}/${key}" ] || { echo "FAIL: session survived"; exit 1; }
+          [ -d "${DATA}/${other}" ] || { echo "FAIL: another session was removed"; exit 1; }
+          grep -qF "volume ls --filter name=^riotbox-cache-project-${PROJECT_HASH}- " "${T}/engine.log" || { echo "FAIL: ls not filtered to this session"; cat "${T}/engine.log"; exit 1; }
+          rm_calls="$(grep '^rm ' "${T}/engine.log")"
+          [ "$(grep -c . <<<"${rm_calls}")" -eq 10 ] || { echo "FAIL: expected 10 volume rm"; echo "${rm_calls}"; exit 1; }
+          while read -r tool _; do
+            grep -qxF "rm riotbox-cache-project-${PROJECT_HASH}-${tool} probe=gone" <<<"${rm_calls}" || { echo "FAIL: ${tool} volume not removed after the dirs"; echo "${rm_calls}"; exit 1; }
+          done < <(source "{{.riotbox_dir}}/scripts/lib/cache-volumes.sh"; printf '%s\n' "${CACHE_VOLUMES[@]}")
+          if grep -qE 'npmX|nosuchtool|0123456789abcdef|riotbox-cache-npm |riotbox-cache-comfybox' <<<"${rm_calls}"; then echo "FAIL: removed a volume that is not this session's"; echo "${rm_calls}"; exit 1; fi
+          echo "removes_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "removes_ok=true"
+
+  - name: nothing is removed when the engine lists no project volumes, or only look-alikes
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.riotbox_dir}}/tests/lib/session-commands-helpers.sh"
+          setup_session_install
+          trap 'rm -rf "${T}"' EXIT
+          key="$(make_session alpha)"; key2="$(make_session beta)"
+          install_volume_engine_stub "${DATA}/${key}"
+          bash "{{.riotbox_dir}}/libexec/remove-session.sh" "${key}" <<<y >/dev/null
+          [ ! -e "${DATA}/${key}" ] || { echo "FAIL: session survived"; exit 1; }
+          grep -q '^volume ls' "${T}/engine.log" || { echo "FAIL: volumes were not listed"; exit 1; }
+          if grep -q '^volume rm' "${T}/engine.log"; then echo "FAIL: rm with an empty list"; exit 1; fi
+          write_volume_fixture "${key2}"
+          h="${PROJECT_HASH}"
+          # The listing now has none of this key's own volumes, only look-alikes.
+          printf 'riotbox-cache-project-%s-npmX\nriotbox-cache-npm\nriotbox-cache-comfybox-npm\nriotbox-cache-project-0123456789abcdef-npm\n' "${h}" >"${T}/volumes"
+          : >"${T}/engine.log"
+          bash "{{.riotbox_dir}}/libexec/remove-session.sh" "${key2}" <<<y >/dev/null
+          if grep -q '^volume rm' "${T}/engine.log"; then echo "FAIL: a look-alike was removed"; cat "${T}/engine.log"; exit 1; fi
+          echo "none_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "none_ok=true"
+
+  - name: a volume the engine refuses to remove is a warning, and the removal still succeeds
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.riotbox_dir}}/tests/lib/session-commands-helpers.sh"
+          setup_session_install
+          trap 'rm -rf "${T}"' EXIT
+          key="$(make_session alpha)"
+          install_volume_engine_stub "${DATA}/${key}" rm-fails
+          write_volume_fixture "${key}"
+          rc=0
+          bash "{{.riotbox_dir}}/libexec/remove-session.sh" "${key}" <<<y >"${T}/out" 2>"${T}/err" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: rc ${rc}"; cat "${T}/err"; exit 1; }
+          [ ! -e "${DATA}/${key}" ] && [ ! -e "${STATE}/${key}" ] || { echo "FAIL: session survived"; exit 1; }
+          [ "$(grep -c '^rm ' "${T}/engine.log")" -eq 10 ] || { echo "FAIL: one refusal stopped the others"; cat "${T}/engine.log"; exit 1; }
+          [ "$(grep -c 'WARNING.*riotbox-cache-project-' "${T}/err")" -eq 10 ] || { echo "FAIL: warnings missing"; cat "${T}/err"; exit 1; }
+          grep -q 'Removed 1 session' "${T}/out" || { echo "FAIL: no success line"; cat "${T}/out"; exit 1; }
+          echo "inuse_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "inuse_ok=true"
+
+  - name: a failing volume listing is a warning, and the removal still succeeds
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.riotbox_dir}}/tests/lib/session-commands-helpers.sh"
+          setup_session_install
+          trap 'rm -rf "${T}"' EXIT
+          key="$(make_session alpha)"
+          printf '#!/bin/sh\n[ "$1 $2" = "volume ls" ] && { echo no engine >&2; exit 125; }\nexit 0\n' >"${T}/engine"
+          chmod +x "${T}/engine"
+          rc=0
+          bash "{{.riotbox_dir}}/libexec/remove-session.sh" "${key}" <<<y >/dev/null 2>"${T}/err" || rc=$?
+          [ "${rc}" -eq 0 ] || { echo "FAIL: rc ${rc}"; cat "${T}/err"; exit 1; }
+          [ ! -e "${DATA}/${key}" ] || { echo "FAIL: session survived"; exit 1; }
+          grep -q 'WARNING.*cache volumes' "${T}/err" || { echo "FAIL: no warning"; cat "${T}/err"; exit 1; }
+          echo "lsfail_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lsfail_ok=true"
+
+  - name: declining the prompt removes no volume
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.riotbox_dir}}/tests/lib/session-commands-helpers.sh"
+          setup_session_install
+          trap 'rm -rf "${T}"' EXIT
+          key="$(make_session alpha)"
+          install_volume_engine_stub "${DATA}/${key}"
+          write_volume_fixture "${key}"
+          bash "{{.riotbox_dir}}/libexec/remove-session.sh" "${key}" <<<n >/dev/null
+          [ -d "${DATA}/${key}" ] || { echo "FAIL: declined but removed"; exit 1; }
+          if grep -q '^volume' "${T}/engine.log"; then echo "FAIL: engine volume call after declining"; cat "${T}/engine.log"; exit 1; fi
+          echo "decline_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "decline_ok=true"
+
+  - name: every removal path cleans up - by project path, --all, reset here, reset all
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.riotbox_dir}}/tests/lib/session-commands-helpers.sh"
+          setup_session_install
+          trap 'rm -rf "${T}"' EXIT
+          # check <label> <command>... : a fresh session, run the command, expect its 10 volumes gone after the dirs.
+          check() {
+            local label="$1" name="$2"; shift 2
+            local key; key="$(make_session "${name}")"
+            install_volume_engine_stub "${DATA}/${key}"
+            write_volume_fixture "${key}"
+            "$@" <<<y >/dev/null 2>"${T}/err" || { echo "FAIL: ${label} failed"; cat "${T}/err"; exit 1; }
+            [ ! -e "${DATA}/${key}" ] || { echo "FAIL: ${label} left the session"; exit 1; }
+            [ "$(grep -c "^rm riotbox-cache-project-${PROJECT_HASH}-.* probe=gone" "${T}/engine.log")" -eq 10 ] || { echo "FAIL: ${label} volumes"; cat "${T}/engine.log"; exit 1; }
+            [ "$(grep -c '^rm ' "${T}/engine.log")" -eq 10 ] || { echo "FAIL: ${label} removed extra volumes"; cat "${T}/engine.log"; exit 1; }
+          }
+          check "remove by path" p1 bash "{{.riotbox_dir}}/libexec/remove-session.sh" "${T}/projects/p1"
+          check "remove --all" p2 bash "{{.riotbox_dir}}/libexec/remove-session.sh" --all
+          check "reset all" p3 bash "{{.riotbox_dir}}/libexec/reset-session.sh" all force
+          mkdir -p "${T}/projects/p4"; cd "${T}/projects/p4"
+          check "reset here" p4 bash "{{.riotbox_dir}}/libexec/reset-session.sh" force
+          echo "paths_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "paths_ok=true"
+
+  - name: reset all makes no volume call for a busy session or one with pending overlay changes
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.riotbox_dir}}/tests/lib/session-commands-helpers.sh"
+          setup_session_install
+          trap 'rm -rf "${T}"' EXIT
+          live="$(make_session live)"; dirty="$(make_session dirty)"; idle="$(make_session idle)"
+          mkdir -p "${STATE}/${dirty}/overlay/p/upper"
+          echo edit >"${STATE}/${dirty}/overlay/p/upper/file.txt"
+          # The busy stub answers ps/container; wrap it so every call is logged
+          # and `volume ls` answers from the fixture, as install_volume_engine_stub does.
+          install_engine_stub busy "${DATA}/${live}"
+          mv "${T}/engine" "${T}/engine.busy"
+          : >"${T}/engine.log"
+          printf '#!/bin/sh\necho "$*" >>"%s/engine.log"\nif [ "$1 $2" = "volume ls" ]; then cat "%s/volumes"; exit 0; fi\nexec "%s/engine.busy" "$@"\n' "${T}" "${T}" "${T}" >"${T}/engine"
+          chmod +x "${T}/engine"
+          # Every session owns volumes, so a wrong removal would show as an rm.
+          : >"${T}/all-volumes"
+          for k in "${live}" "${dirty}" "${idle}"; do write_volume_fixture "${k}"; cat "${T}/volumes" >>"${T}/all-volumes"; done
+          write_volume_fixture "${idle}"; idle_hash="${PROJECT_HASH}"
+          cp "${T}/all-volumes" "${T}/volumes"
+          out="$(bash "{{.riotbox_dir}}/libexec/reset-session.sh" all force)"
+          printf '%s\n' "${out}" | grep -qF "Skipped 1 session(s) with a running container" || { echo "FAIL: no busy skip notice"; printf '%s\n' "${out}"; exit 1; }
+          printf '%s\n' "${out}" | grep -qF "Skipped 1 session(s) with pending overlay changes" || { echo "FAIL: no overlay skip notice"; printf '%s\n' "${out}"; exit 1; }
+          [ -d "${DATA}/${live}" ] && [ -d "${DATA}/${dirty}" ] || { echo "FAIL: a skipped session was removed"; exit 1; }
+          [ ! -e "${DATA}/${idle}" ] || { echo "FAIL: the idle session survived"; exit 1; }
+          [ "$(grep -c '^volume ls' "${T}/engine.log")" -eq 1 ] || { echo "FAIL: expected exactly one volume ls"; cat "${T}/engine.log"; exit 1; }
+          grep -qF "volume ls --filter name=^riotbox-cache-project-${idle_hash}- " "${T}/engine.log" || { echo "FAIL: the one ls is not the idle session's"; cat "${T}/engine.log"; exit 1; }
+          [ "$(grep -c '^volume rm' "${T}/engine.log")" -eq 10 ] || { echo "FAIL: expected exactly the idle session's 10 volume rm"; cat "${T}/engine.log"; exit 1; }
+          if grep '^volume rm' "${T}/engine.log" | grep -qvF "riotbox-cache-project-${idle_hash}-"; then echo "FAIL: a volume of a skipped session was removed"; cat "${T}/engine.log"; exit 1; fi
+          echo "skipped_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "skipped_ok=true"

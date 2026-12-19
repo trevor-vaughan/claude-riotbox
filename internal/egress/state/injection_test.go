@@ -134,7 +134,7 @@ var _ = Describe("credential injection state", func() {
 		Expect(string(lds)).To(ContainSubstring(`"intercept-api.anthropic.com"`))
 		Expect(string(lds)).To(ContainSubstring(`"intercept-api.openai.com"`))
 		Expect(os.WriteFile(d.SessionConf(), []byte("strict = on\napi.openai.com\n"), 0o600)).To(Succeed())
-		_, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
+		_, _, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
 		Expect(err).NotTo(HaveOccurred())
 		rds, err := os.ReadFile(filepath.Join(d.ConfigDir(), "rds.json"))
 		Expect(err).NotTo(HaveOccurred())

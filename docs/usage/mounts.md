@@ -48,22 +48,45 @@ The headroom, git-ai and overlay mounts and the opencode and Pi copies come from
 
 > `detect-mounts.sh` and `mount-projects.sh` both accept `--format=podman` (default; one `-v host:container[:flag]` line per mount) and `--format=triple` (one `host:container:mode` line per mount, where `mode` is `rw`/`ro`/`ovl`). The triple format is for tooling that needs to parse the mount table — config generators, tests — without regexing podman flags.
 
-**Package caches** (named volumes, shared across containers):
+**Package caches** (named volumes). The volume names depend on `RIOTBOX_CACHE_SCOPE`; `<tool>` is `npm`, `cargo`, `go`, `pip`, `uv`, `bundler`, `m2`, `gradle`, `bun` or `opencode`:
 
-| Volume                   | Container path      |
-|--------------------------|---------------------|
-| `riotbox-cache-npm`      | `~/.npm`            |
-| `riotbox-cache-cargo`    | `~/.cargo/registry` |
-| `riotbox-cache-go`       | `~/go/pkg`          |
-| `riotbox-cache-pip`      | `~/.cache/pip`      |
-| `riotbox-cache-uv`       | `~/.cache/uv`       |
-| `riotbox-cache-bundler`  | `~/.bundle/cache`   |
-| `riotbox-cache-m2`       | `~/.m2/repository`  |
-| `riotbox-cache-gradle`   | `~/.gradle/caches`  |
-| `riotbox-cache-bun`      | `~/.bun/install`    |
-| `riotbox-cache-opencode` | `~/.cache/opencode` |
+| Tool (`<tool>`) | Container path      |
+|-----------------|---------------------|
+| `npm`           | `~/.npm`            |
+| `cargo`         | `~/.cargo/registry` |
+| `go`            | `~/go/pkg`          |
+| `pip`           | `~/.cache/pip`      |
+| `uv`            | `~/.cache/uv`       |
+| `bundler`       | `~/.bundle/cache`   |
+| `m2`            | `~/.m2/repository`  |
+| `gradle`        | `~/.gradle/caches`  |
+| `bun`           | `~/.bun/install`    |
+| `opencode`      | `~/.cache/opencode` |
 
 Package caches use named podman or docker volumes rather than bind mounts. This avoids SELinux relabeling overhead — bind-mounting gigabytes of cache with `:z` causes recursive `chcon` on every container start, which can take minutes. Named volumes get `container_file_t` automatically. The tradeoff is that caches are not shared with the host.
+
+### Cache scope
+
+By default every session mounts the same cache volumes. A session that installs a poisoned package therefore leaves it in the cache that every other project's session installs from, and a session can read what the others downloaded. `RIOTBOX_CACHE_SCOPE` separates them:
+
+| Value                 | Volume names                       | Shared by                      |
+|-----------------------|------------------------------------|--------------------------------|
+| unset, empty, `shared` | `riotbox-cache-<tool>`            | every session (the default)    |
+| `project`             | `riotbox-cache-project-<h>-<tool>` | sessions of one project set    |
+| `<name>`              | `riotbox-cache-<name>-<tool>`      | every session that sets `<name>` |
+
+Set it in your environment or in `~/.config/riotbox/config` as `: "${RIOTBOX_CACHE_SCOPE:=project}"`; the environment wins. A launch with `project` uses the scope of the project set it opens: `<h>` is the first 16 hex of the SHA-256 of that set's session key (see [Session state directory](session-state.md#session-state-directory)), so the same projects always get the same volumes.
+
+`<name>` must match `[a-z0-9][a-z0-9_.-]{0,31}`, must not be `shared`, and must not start with `project-`. Anything else is refused before launch with an `ERROR:` naming the rule. The check keeps `:`, `/`, whitespace and a leading `.` or `-` out of the `-v` flag.
+
+What to expect:
+
+- **Disk.** Each scope has its own downloads, so `project` keeps one copy of a dependency per project set and a cold cache on the first launch of each.
+- **Named scopes are yours to prune.** RiotBox never removes them. List one with `podman volume ls --filter 'name=^riotbox-cache-<name>-(npm|cargo|go|pip|uv|bundler|m2|gradle|bun|opencode)$'` (the tool suffix keeps a scope `a` from listing scope `a-b`) and delete each with `podman volume rm <volume>` (use `docker` for the docker engine).
+- **`project` volumes go with the session.** `riotbox session-remove`, `session-prune` and `session-reset` (including `all`) delete a session's `riotbox-cache-project-<h>-*` volumes after its directories. A volume a container still mounts, or an engine that cannot list volumes, gives a `WARNING:` on stderr and the session is still removed; the warning names the `volume rm` command to run later. Shared and named volumes are never touched.
+- **`riotbox mounts`** prints the volume names the current setting selects. With `project` it needs a session key for the listed paths; if none can be resolved, it refuses and stops before the project section.
+- **Nested riotbox.** A riotbox run inside a session reads only the value in the config file, not your environment. Its volumes live in the inner engine's storage, not the host's.
+- **Older releases** ignore `RIOTBOX_CACHE_SCOPE` and keep using the shared volumes.
 
 Sensitive directories (`.ssh`, `.gnupg`, `.kube`, `.aws`, etc.) are never mounted. Run `riotbox mounts` to see what would be mounted for your system.
 
@@ -165,6 +188,17 @@ The launch refuses instead:
 - any mount reaching the config when the agent could unmount the protection: `RIOTBOX_NESTED=1`, or `--privileged` (unless set false), `--cap-add` `SYS_ADMIN`/`ALL`, or a quoted `--cap-add` value (it cannot be checked) in `RIOTBOX_EXTRA_ARGS`;
 - a `--mount` it cannot check: a quoted field, `volume-opt` or `type=glob`. Write it as `-v`, or as `type=bind,source=…,destination=…` without quotes;
 - a link loop on the path.
+
+**Another config directory.** `RIOTBOX_CONFIG_DIR=/abs/dir riotbox …` reads `config`, `mounts.conf` and `egress.conf` from `/abs/dir` instead of the default `${XDG_CONFIG_HOME:-~/.config}/riotbox`, and mounts the per-launch copy of `/abs/dir` at `/home/llm/.config/riotbox` in the session, so `startup_scripts/` and `plugins.conf` come from it too. Vetting and mount protection apply to it unchanged. Details:
+
+- Set it in the environment, as an absolute path; unset or empty means the default. A trailing slash is dropped; a relative path is refused, and a `~` with a hint to let your shell expand it. A directory that does not exist means no user config. `/etc/riotbox` is unaffected.
+- A config file that changes `RIOTBOX_CONFIG_DIR`, or changes `XDG_CONFIG_HOME` or `HOME` so that the default `${XDG_CONFIG_HOME:-~/.config}` moves, makes the launch refuse, since it would redirect which config is read.
+- A running session keeps the `egress.conf` of the `RIOTBOX_CONFIG_DIR` it was launched with (or its own `RIOTBOX_EGRESS_CONF` file, when it has one): `riotbox egress reload`, `allow`, `deny`, `strict`, `permissive` and their `--save` use that file whichever `RIOTBOX_CONFIG_DIR` is set in the shell that runs them, so `reload` without `--session` re-reads each session's own. A session an older release started has no record and uses the shell's. `riotbox egress groups` lists the shell's.
+- `riotbox hub` refuses it (see [Several sessions](anywhere.md#several-sessions-riotbox-hub)).
+- The default `~/.config/riotbox` stays protected as well, because the next launch without the override sources it. With an override you may therefore see:
+  - a read-write mount reaching `~/.config/riotbox` (`riotbox ~`) creates it (mode 0700) if it is missing, and mounts it read-only;
+  - a mount that reaches only the default config is refused where it would be for the active one: under `RIOTBOX_NESTED=1` or `SYS_ADMIN`, or when it mounts the default directory itself read-write;
+  - when both configs share a directory, an error names `RIOTBOX_CONFIG_DIR`.
 
 With `riotbox ~` read-write the agent can already edit `~/.bashrc` and similar files. This protects riotbox's own config; it does not make your home directory safe to share. `--volumes-from`, named volumes and `--rootfs` are not inspected, and only podman is verified. [docs/dev/host-config.md](../dev/host-config.md) has the details.
 

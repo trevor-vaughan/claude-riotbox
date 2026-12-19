@@ -61,12 +61,17 @@ omitted), or http://host[:PORT] or http://*.domain[:PORT] for plain HTTP
   --session NAME  the session's container name, printed at launch (see
                   also `riotbox egress list`); may be left out when only
                   one is running
-  --save          also record the change in your egress.conf
-                  (${XDG_CONFIG_HOME:-~/.config}/riotbox/egress.conf), or
-                  in the session's own (RIOTBOX_EGRESS_CONF) if it has one
-                  so later sessions get it: the entry or @group as a
-                  line, or strict/permissive as `strict = on|off` /
-                  `permissive = on|off|deny` (--clear removes it)
+  --save          also record the change in the egress.conf the session
+                  was launched with, or in its own (RIOTBOX_EGRESS_CONF)
+                  if it has one, so later sessions get it: the entry or
+                  @group as a line, or strict/permissive as
+                  `strict = on|off` / `permissive = on|off|deny` (--clear
+                  removes it)
+
+reload, allow, deny, strict, permissive and --save use the egress.conf of
+the RIOTBOX_CONFIG_DIR each session was launched with, whichever one is set
+here (a session an older release started uses the one set here); groups
+lists the groups of the one set here.
 
 See "Egress proxy" in
 https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/egress.md
@@ -190,7 +195,7 @@ esac || {
 # shellcheck source=../scripts/mount-projects.sh disable=SC1091,SC2154 # ROOT_DIR is exported by bin/riotbox
 source "${ROOT_DIR}/scripts/mount-projects.sh"
 # shellcheck source=./egress-lib.sh disable=SC1091
-source "${ROOT_DIR}/libexec/egress-lib.sh"
+source "${ROOT_DIR}/libexec/egress-lib.sh" || exit 1
 resolve_data_roots
 # shellcheck disable=SC2310 # it has already said why it failed
 riotbox_core_require || exit 1

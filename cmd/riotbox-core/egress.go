@@ -56,6 +56,12 @@ func egressUp(a parsedArgs, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-up: --own-conf must be an absolute path, not %s\n", display.Quote(own))
 		return badUsage(stderr)
 	}
+	// The path is recorded for the session's later verbs, which may run
+	// from another directory.
+	if !filepath.IsAbs(a.opts["--user-conf"]) {
+		_, _ = fmt.Fprintf(stderr, "riotbox-core: egress-up: --user-conf must be an absolute path, not %s\n", display.Quote(a.opts["--user-conf"]))
+		return badUsage(stderr)
+	}
 	var permissive policy.PermissiveSetting
 	switch v, given := a.opts["--permissive"]; {
 	case !given:
@@ -266,6 +272,14 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 			// One session's corrupt record must not hide the others.
 			_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, ownErr)
 		}
+		var launched string
+		var launchedErr error
+		if ownErr == nil && own == "" {
+			if launched, launchedErr = dir.UserConf(); launchedErr != nil {
+				// One session's corrupt record must not hide the others.
+				_, _ = fmt.Fprintf(stderr, "riotbox-core: egress: %s: %v\n", s.name, launchedErr)
+			}
+		}
 		fmt.Fprintf(&b, "%s\n%s", s.name, s.header)
 		switch {
 		case projectsErr != nil:
@@ -282,6 +296,10 @@ func egressList(a parsedArgs, stdout, stderr io.Writer) int {
 			b.WriteString("  conf:       unreadable\n")
 		case own != "":
 			fmt.Fprintf(&b, "  conf:       %s\n", display.Quote(own))
+		case launchedErr != nil:
+			b.WriteString("  user conf:  unreadable\n")
+		case launched != "":
+			fmt.Fprintf(&b, "  user conf:  %s\n", display.Quote(launched))
 		}
 		fmt.Fprintf(&b, "  strict:     %s\n", strict)
 		fmt.Fprintf(&b, "  permissive: %s\n", permissive)
@@ -343,18 +361,19 @@ func saveToOption(a parsedArgs, verbName string, stderr io.Writer) (path string,
 	return path, true, true
 }
 
-// saveTarget is where --save-to saves for dir's session: the session's own
-// egress.conf when --save-to names the --user-conf file and the session has
-// one, as that file replaces the user conf there; else saveTo.
+// saveTarget is where --save-to saves for dir's session: when --save-to
+// names the --user-conf file, the session's user layer
+// (state.Dir.UserLayer: its own egress.conf, else the user conf it was
+// started with), as that file stands for the user conf there; else saveTo.
 func saveTarget(dir state.Dir, saveTo, userConf string) (string, error) {
 	if filepath.Clean(saveTo) != filepath.Clean(userConf) {
 		return saveTo, nil
 	}
-	own, err := dir.OwnConf()
-	if err != nil || own == "" {
-		return saveTo, err
+	path, _, err := dir.UserLayer(userConf)
+	if err != nil {
+		return "", err
 	}
-	return own, nil
+	return path, nil
 }
 
 // egressEdit returns egress-allow's run (remove false) or egress-deny's
@@ -406,12 +425,12 @@ func egressEdit(verbName string, remove bool) func(a parsedArgs, stdout, stderr 
 					return written(werr, stderr)
 				}
 				if err != nil {
-					return egressFailed(stderr, fmt.Errorf("the session's allowlist was not applied: %w", err))
+					return egressFailed(stderr, err)
 				}
 				return 0
 			}
 		}
-		r, err := applyChange(m, dir, named.String(), func(before policy.Resolved) error {
+		r, markErr, err := applyChange(m, dir, named.String(), func(before policy.Resolved) error {
 			if _, known := before.Groups[it.Group]; it.Group != "" && !known {
 				return fmt.Errorf("no group named @%s (riotbox egress groups lists them)", it.Group)
 			}
@@ -436,9 +455,13 @@ func egressEdit(verbName string, remove bool) func(a parsedArgs, stdout, stderr 
 		if !remove {
 			warnWideIP(it, r, stderr)
 		}
+		var noteErr error
 		if save {
 			if err := state.SaveItem(saveTo, it, stderr); err != nil {
-				return egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err))
+				return reportLate(stderr, egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err)), markErr)
+			}
+			if err := dir.NoteSaved(saveTo); err != nil {
+				noteErr = fmt.Errorf("saved to %s, but recording that the file exists failed: %w", display.Quote(saveTo), err)
 			}
 		}
 		done := "allowed"
@@ -447,14 +470,25 @@ func egressEdit(verbName string, remove bool) func(a parsedArgs, stdout, stderr 
 			noteStillAllowed(r, it, stderr)
 		}
 		if _, err := fmt.Fprintf(stdout, "egress: %s: %s %s\n", dir.Name(), done, named); err != nil {
-			return written(err, stderr)
+			return reportLate(stderr, written(err, stderr), markErr, noteErr)
 		}
-		if !save {
-			return 0
+		if save {
+			_, err = fmt.Fprintf(stdout, "egress: saved %s to %s\n", it, display.Quote(saveTo))
 		}
-		_, err = fmt.Fprintf(stdout, "egress: saved %s to %s\n", it, display.Quote(saveTo))
-		return written(err, stderr)
+		return reportLate(stderr, written(err, stderr), markErr, noteErr)
 	}
+}
+
+// reportLate reports errs, failures after a change was applied that did
+// not stop the rest of the verb (markApplied, state.Dir.NoteSaved), and
+// returns 1 when there is one, else status.
+func reportLate(stderr io.Writer, status int, errs ...error) int {
+	for _, err := range errs {
+		if err != nil {
+			status = egressFailed(stderr, err)
+		}
+	}
+	return status
 }
 
 // forgetGroup is the way out of a session.conf line naming a group no
@@ -480,10 +514,28 @@ func forgetGroup(m pod.Manager, dir state.Dir, group string, save bool, systemCo
 	if err := dir.DropOverlayGroup(group); err != nil {
 		return false, err
 	}
-	if _, err := dir.Reload(systemConf, userConf); err != nil {
-		return true, err
+	_, found, err := dir.Reload(systemConf, userConf)
+	if err == nil {
+		err = checkRunning(m, dir)
 	}
-	return true, checkRunning(m, dir)
+	if err != nil {
+		return true, fmt.Errorf("the session's allowlist was not applied: %w", err)
+	}
+	return true, markApplied(dir, "the session's allowlist was applied", found)
+}
+
+// markApplied makes found, the session's recorded user egress.conf that a
+// reload just applied (state.Dir.Reload), required from now on
+// (state.Dir.MarkUserConfExisted); done says what was applied, for the
+// error.
+func markApplied(dir state.Dir, done, found string) error {
+	if found == "" {
+		return nil
+	}
+	if err := dir.MarkUserConfExisted(); err != nil {
+		return fmt.Errorf("%s, but recording that %s exists failed: %w", done, display.Quote(found), err)
+	}
+	return nil
 }
 
 // noteStillAllowed says on stderr which entries still allow what a deny
@@ -511,33 +563,34 @@ func noteStillAllowed(r policy.Resolved, it policy.Item, stderr io.Writer) {
 // it was, to check the change against; it must leave the overlay as it
 // found it when it fails. what names the change in errors. When the reload
 // fails the overlay is put back as it was, so a rejected change does not
-// linger in the next reload.
-func applyChange(m pod.Manager, dir state.Dir, what string, change func(before policy.Resolved) error, systemConf, userConf string, stderr io.Writer) (r policy.Resolved, err error) {
+// linger in the next reload. markErr is a failure of markApplied once the
+// change was applied, for the caller to report after finishing.
+func applyChange(m pod.Manager, dir state.Dir, what string, change func(before policy.Resolved) error, systemConf, userConf string, stderr io.Writer) (r policy.Resolved, markErr, err error) {
 	release, err := dir.Lock(stderr)
 	if err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, nil, err
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	saved, readErr := os.ReadFile(dir.SessionConf())
 	existed := readErr == nil
 	if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
-		return policy.Resolved{}, readErr
+		return policy.Resolved{}, nil, readErr
 	}
 	// Reject unreadable conf files before changing anything: nothing is
 	// then written that would need undoing.
 	before, err := dir.Policy(systemConf, userConf)
 	if err != nil {
-		return policy.Resolved{}, fmt.Errorf("%s was not applied: %w", what, err)
+		return policy.Resolved{}, nil, fmt.Errorf("%s was not applied: %w", what, err)
 	}
 	if err := change(before); err != nil {
-		return policy.Resolved{}, fmt.Errorf("%s was not applied: %w", what, err)
+		return policy.Resolved{}, nil, fmt.Errorf("%s was not applied: %w", what, err)
 	}
-	r, err = dir.Reload(systemConf, userConf)
+	r, found, err := dir.Reload(systemConf, userConf)
 	if err == nil {
 		err = checkRunning(m, dir)
 	}
 	if err == nil {
-		return r, nil
+		return r, markApplied(dir, what+" was applied", found), nil
 	}
 	// Reload may have written rds.json before it or the check failed, and a
 	// proxy that watches rds.json may be enforcing the change: put the
@@ -549,12 +602,12 @@ func applyChange(m pod.Manager, dir state.Dir, what string, change func(before p
 		restoreErr = os.Remove(dir.SessionConf())
 	}
 	if restoreErr != nil {
-		return policy.Resolved{}, errors.Join(err, fmt.Errorf("%s may still be enforced: restoring the overlay failed: %w", what, restoreErr))
+		return policy.Resolved{}, nil, errors.Join(err, fmt.Errorf("%s may still be enforced: restoring the overlay failed: %w", what, restoreErr))
 	}
-	if _, undoErr := dir.Reload(systemConf, userConf); undoErr != nil {
-		return policy.Resolved{}, errors.Join(fmt.Errorf("%s was not applied: %w", what, err), fmt.Errorf("the session's proxy may still enforce %s: %w", what, undoErr))
+	if _, _, undoErr := dir.Reload(systemConf, userConf); undoErr != nil {
+		return policy.Resolved{}, nil, errors.Join(fmt.Errorf("%s was not applied: %w", what, err), fmt.Errorf("the session's proxy may still enforce %s: %w", what, undoErr))
 	}
-	return policy.Resolved{}, fmt.Errorf("%s was not applied: %w", what, err)
+	return policy.Resolved{}, nil, fmt.Errorf("%s was not applied: %w", what, err)
 }
 
 // warnNoRelay warns on stderr when r, just applied to dir's session,
@@ -649,7 +702,7 @@ func egressReload(a parsedArgs, stdout, stderr io.Writer) int {
 	}
 	status := 0
 	for _, dir := range dirs {
-		r, err := reloadLocked(m, dir, a.opts["--system-conf"], a.opts["--user-conf"], stderr)
+		r, markErr, err := reloadLocked(m, dir, a.opts["--system-conf"], a.opts["--user-conf"], stderr)
 		if err != nil {
 			status = egressFailed(stderr, fmt.Errorf("%s: %w", dir.Name(), err))
 			continue
@@ -661,22 +714,29 @@ func egressReload(a parsedArgs, stdout, stderr io.Writer) int {
 		if _, err := fmt.Fprintf(stdout, "egress: %s: reloaded, %d allowed\n", dir.Name(), len(r.Entries)); err != nil {
 			return written(err, stderr)
 		}
+		if markErr != nil {
+			status = egressFailed(stderr, fmt.Errorf("%s: %w", dir.Name(), markErr))
+		}
 	}
 	return status
 }
 
-// reloadLocked reloads dir under the session's lock.
-func reloadLocked(m pod.Manager, dir state.Dir, systemConf, userConf string, stderr io.Writer) (r policy.Resolved, err error) {
+// reloadLocked reloads dir under the session's lock. markErr is a failure
+// of markApplied once the reload was applied, for the caller to report.
+func reloadLocked(m pod.Manager, dir state.Dir, systemConf, userConf string, stderr io.Writer) (r policy.Resolved, markErr, err error) {
 	release, err := dir.Lock(stderr)
 	if err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, nil, err
 	}
 	defer func() { err = errors.Join(err, release()) }()
-	r, err = dir.Reload(systemConf, userConf)
+	r, found, err := dir.Reload(systemConf, userConf)
 	if err != nil {
-		return policy.Resolved{}, err
+		return policy.Resolved{}, nil, err
 	}
-	return r, checkRunning(m, dir)
+	if err := checkRunning(m, dir); err != nil {
+		return policy.Resolved{}, nil, err
+	}
+	return r, markApplied(dir, "reloaded", found), nil
 }
 
 // egressStrict sets ("on", "off") or clears ("clear") the strict setting
@@ -715,7 +775,7 @@ func egressStrict(a parsedArgs, stdout, stderr io.Writer) int {
 			return egressFailed(stderr, err)
 		}
 	}
-	r, err := applyChange(m, dir, "strict "+a.args[0], func(policy.Resolved) error { return dir.SetOverlayStrict(setting) },
+	r, markErr, err := applyChange(m, dir, "strict "+a.args[0], func(policy.Resolved) error { return dir.SetOverlayStrict(setting) },
 		a.opts["--system-conf"], a.opts["--user-conf"], stderr)
 	if err != nil {
 		return egressFailed(stderr, err)
@@ -728,16 +788,20 @@ func egressStrict(a parsedArgs, stdout, stderr io.Writer) int {
 	}
 	warnNoRelay(dir, r, stderr)
 	changed := false
+	var noteErr error
 	if save {
 		if changed, err = state.SaveStrict(saveTo, setting, stderr); err != nil {
-			return egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err))
+			return reportLate(stderr, egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err)), markErr)
+		}
+		if err := dir.NoteSaved(saveTo); err != nil {
+			noteErr = fmt.Errorf("saved to %s, but recording that the file exists failed: %w", display.Quote(saveTo), err)
 		}
 	}
 	if _, err := fmt.Fprintf(stdout, "egress: %s: strict %s\n", dir.Name(), r.StrictLabel()); err != nil {
-		return written(err, stderr)
+		return reportLate(stderr, written(err, stderr), markErr, noteErr)
 	}
 	if !save {
-		return 0
+		return reportLate(stderr, 0, markErr, noteErr)
 	}
 	switch {
 	case setting != policy.StrictUnset:
@@ -747,7 +811,7 @@ func egressStrict(a parsedArgs, stdout, stderr io.Writer) int {
 	default:
 		_, err = fmt.Fprintf(stdout, "egress: %s has no strict setting\n", display.Quote(saveTo))
 	}
-	return written(err, stderr)
+	return reportLate(stderr, written(err, stderr), markErr, noteErr)
 }
 
 // egressPermissive sets ("on", "off", "deny") or clears ("clear") the permissive
@@ -788,7 +852,7 @@ func egressPermissive(a parsedArgs, stdout, stderr io.Writer) int {
 			return egressFailed(stderr, err)
 		}
 	}
-	r, err := applyChange(m, dir, "permissive "+a.args[0], func(policy.Resolved) error { return dir.SetOverlayPermissive(setting) },
+	r, markErr, err := applyChange(m, dir, "permissive "+a.args[0], func(policy.Resolved) error { return dir.SetOverlayPermissive(setting) },
 		a.opts["--system-conf"], a.opts["--user-conf"], stderr)
 	if err != nil {
 		return egressFailed(stderr, err)
@@ -797,16 +861,20 @@ func egressPermissive(a parsedArgs, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, w)
 	}
 	changed := false
+	var noteErr error
 	if save {
 		if changed, err = state.SavePermissive(saveTo, setting, stderr); err != nil {
-			return egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err))
+			return reportLate(stderr, egressFailed(stderr, fmt.Errorf("the session was changed, but saving to %s failed: %w", display.Quote(saveTo), err)), markErr)
+		}
+		if err := dir.NoteSaved(saveTo); err != nil {
+			noteErr = fmt.Errorf("saved to %s, but recording that the file exists failed: %w", display.Quote(saveTo), err)
 		}
 	}
 	if _, err := fmt.Fprintf(stdout, "egress: %s: permissive %s\n", dir.Name(), r.PermissiveLabel()); err != nil {
-		return written(err, stderr)
+		return reportLate(stderr, written(err, stderr), markErr, noteErr)
 	}
 	if !save {
-		return 0
+		return reportLate(stderr, 0, markErr, noteErr)
 	}
 	switch {
 	case setting != policy.PermissiveUnset:
@@ -816,7 +884,7 @@ func egressPermissive(a parsedArgs, stdout, stderr io.Writer) int {
 	default:
 		_, err = fmt.Fprintf(stdout, "egress: %s has no permissive setting\n", display.Quote(saveTo))
 	}
-	return written(err, stderr)
+	return reportLate(stderr, written(err, stderr), markErr, noteErr)
 }
 
 // egressGroups prints the group table the conf files make: each group,

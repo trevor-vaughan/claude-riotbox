@@ -177,7 +177,10 @@ type UpRequest struct {
 	Projects   []string // the launch's project dirs, saved for riotbox egress list
 	OSDir      string   // the OS plugins (state.LoadOS), saved as os.conf; "" for none
 	SystemConf string
-	UserConf   string
+	// UserConf is the launch's user egress.conf, recorded for every
+	// session (state.Dir.WriteUserConf) so later verbs resolve the session
+	// from it, not from the caller's; it must be absolute.
+	UserConf string
 	// OwnConf is the session's own egress.conf (RIOTBOX_EGRESS_CONF),
 	// recorded so it replaces UserConf now and at every later reload
 	// (state.Dir.WriteOwnConf); "" for none.
@@ -267,6 +270,9 @@ func (m Manager) Up(r UpRequest) (_ []string, err error) {
 		return nil, err
 	}
 	if err := r.Dir.WriteOwnConf(r.OwnConf); err != nil {
+		return nil, err
+	}
+	if err := r.Dir.WriteUserConf(r.UserConf); err != nil {
 		return nil, err
 	}
 	if err := r.Dir.WriteInjection(r.Credentials, time.Now()); err != nil {

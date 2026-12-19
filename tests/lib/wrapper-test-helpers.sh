@@ -17,7 +17,7 @@ setup_wrapper_test() {
 	# The privileged-mode env vars are set only by the nested-*/socket-* verbs.
 	# Clear any ambient values so a host that runs RiotBox-in-RiotBox does not
 	# poison the NESTED/SOCKET assertions of non-privileged cases.
-	unset RIOTBOX_NESTED RIOTBOX_SOCKET || true
+	unset RIOTBOX_NESTED RIOTBOX_SOCKET RIOTBOX_CACHE_SCOPE || true
 
 	TEST_DIR="$(mktemp -d)"
 	mkdir -p \

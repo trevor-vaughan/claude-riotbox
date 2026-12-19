@@ -117,6 +117,8 @@ directory with those or a `$` in its path; nothing is written. The service
 also reads `RIOTBOX_HUB_BIND` from your config at each start. `install` prints
 the link before it starts the service.
 
+`riotbox hub` refuses to run with `RIOTBOX_CONFIG_DIR` set (exit 1): the unit's environment does not carry it, so the config read at install time would differ from the one the service reads. Unset it; the hub reads the default config directory (`${XDG_CONFIG_HOME:-~/.config}/riotbox`).
+
 The service restarts after a failure, 10 seconds later. It runs only while you are logged in; to keep it running after you log out, run `loginctl enable-linger $USER` once.
 
 `uninstall` leaves

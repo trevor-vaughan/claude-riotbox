@@ -255,7 +255,7 @@ var _ = Describe("Dir", func() {
 			got, err := d.Policy(sys, user)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.Entries).To(Equal(want))
-			_, err = d.Reload(sys, user)
+			_, _, err = d.Reload(sys, user)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(d.Applied()).To(Equal(want))
 		})
@@ -263,12 +263,12 @@ var _ = Describe("Dir", func() {
 		It("applies a group's new definition on the next reload", func() {
 			Expect(os.WriteFile(user, []byte("strict\n[group corp]\na.corp.example\n"), 0o600)).To(Succeed())
 			Expect(os.WriteFile(d.SessionConf(), []byte("@corp\n"), 0o600)).To(Succeed())
-			_, err := d.Reload(sys, user)
+			_, _, err := d.Reload(sys, user)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(d.Applied()).To(Equal([]policy.Entry{{Host: "a.corp.example", Port: 443}}))
 
 			Expect(os.WriteFile(user, []byte("strict\n[group corp]\nb.corp.example\nc.corp.example:8443\n"), 0o600)).To(Succeed())
-			_, err = d.Reload(sys, user)
+			_, _, err = d.Reload(sys, user)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(d.Applied()).To(Equal([]policy.Entry{{Host: "b.corp.example", Port: 443}, {Host: "c.corp.example", Port: 8443}}))
 		})
@@ -419,13 +419,13 @@ var _ = Describe("Dir", func() {
 			Expect(string(rds)).To(ContainSubstring(badRE))
 
 			Expect(os.WriteFile(d.SessionConf(), []byte("permissive = on\n-bad.example\n"), 0o600)).To(Succeed())
-			_, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
+			_, _, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
 			Expect(err).NotTo(HaveOccurred())
 			rds, err = os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(rds)).NotTo(ContainSubstring(badRE))
 			Expect(os.WriteFile(d.SessionConf(), []byte("permissive = deny\n-bad.example\n"), 0o600)).To(Succeed())
-			_, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
+			_, _, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
 			Expect(err).NotTo(HaveOccurred())
 			rds, err = os.ReadFile(filepath.Join(d.ConfigDir(), envoyconfig.RDSFile))
 			Expect(err).NotTo(HaveOccurred())
@@ -458,7 +458,7 @@ var _ = Describe("Dir", func() {
 				conf.WriteString("-" + e.Host + "\n")
 			}
 			Expect(os.WriteFile(d.SessionConf(), []byte(conf.String()), 0o600)).To(Succeed())
-			_, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
+			_, _, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
 			Expect(err).To(MatchError(ContainSubstring("deny routes")))
 		})
 
@@ -479,7 +479,7 @@ var _ = Describe("Dir", func() {
 			before, err := os.Stat(lds)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(os.WriteFile(d.SessionConf(), []byte("strict = on\nnew.example\n"), 0o600)).To(Succeed())
-			got, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
+			got, _, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.Entries).To(Equal([]policy.Entry{{Host: "new.example", Port: 443}}))
 			rds, err := os.ReadFile(filepath.Join(d.ConfigDir(), "rds.json"))
@@ -498,7 +498,7 @@ var _ = Describe("Dir", func() {
 			before, err := os.ReadFile(rds)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(os.WriteFile(d.SessionConf(), []byte("@nosuch\n"), 0o600)).To(Succeed())
-			_, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
+			_, _, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
 			Expect(err).To(MatchError(ContainSubstring("no group named @nosuch")))
 			Expect(os.ReadFile(rds)).To(Equal(before))
 		})
@@ -512,7 +512,7 @@ var _ = Describe("Dir", func() {
 			Expect(d.WriteConfig(policy.Resolved{StrictFrom: policy.SourceDefault})).To(Succeed())
 			user := filepath.Join(GinkgoT().TempDir(), "egress.conf")
 			Expect(os.WriteFile(user, []byte(policy.HostLink+":2222\n"), 0o600)).To(Succeed())
-			_, err := d.Reload("/nonexistent/sys", user)
+			_, _, err := d.Reload("/nonexistent/sys", user)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(os.ReadFile(d.HostlinkPorts())).To(Equal([]byte("2222\n")))
 		})
@@ -522,7 +522,7 @@ var _ = Describe("Dir", func() {
 			Expect(os.RemoveAll(d.ShareDir())).To(Succeed())
 			user := filepath.Join(GinkgoT().TempDir(), "egress.conf")
 			Expect(os.WriteFile(user, []byte(policy.HostLink+":2222\n"), 0o600)).To(Succeed())
-			_, err := d.Reload("/nonexistent/sys", user)
+			_, _, err := d.Reload("/nonexistent/sys", user)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(d.ShareDir()).NotTo(BeADirectory())
 		})
@@ -531,7 +531,7 @@ var _ = Describe("Dir", func() {
 			Expect(d.WriteConfig(policy.Resolved{StrictFrom: policy.SourceDefault})).To(Succeed())
 			Expect(os.RemoveAll(d.ShareDir())).To(Succeed())
 			Expect(os.Symlink(GinkgoT().TempDir(), d.ShareDir())).To(Succeed())
-			_, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
+			_, _, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
 			Expect(err).To(MatchError(ContainSubstring("is not a directory")))
 			Expect(err).To(MatchError(ContainSubstring(d.ShareDir())))
 		})
@@ -543,7 +543,7 @@ var _ = Describe("Dir", func() {
 			Expect(os.MkdirAll(filepath.Join(rds, "blocker"), 0o700)).To(Succeed())
 			user := filepath.Join(GinkgoT().TempDir(), "egress.conf")
 			Expect(os.WriteFile(user, []byte(policy.HostLink+":2222\n"), 0o600)).To(Succeed())
-			_, err := d.Reload("/nonexistent/sys", user)
+			_, _, err := d.Reload("/nonexistent/sys", user)
 			Expect(err).To(HaveOccurred())
 			Expect(os.ReadFile(d.HostlinkPorts())).To(Equal([]byte("2222\n")))
 		})
@@ -574,7 +574,7 @@ var _ = Describe("Dir", func() {
 				before, err := os.ReadFile(rds)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(os.WriteFile(d.SessionConf(), []byte(conf), 0o600)).To(Succeed())
-				_, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
+				_, _, err = d.Reload("/nonexistent/sys", "/nonexistent/user")
 				Expect(err).To(MatchError(ContainSubstring("single-port domains, more than the 65536 allowed")))
 				Expect(os.ReadFile(rds)).To(Equal(before))
 				Expect(d.Applied()).To(BeEmpty())
@@ -583,7 +583,7 @@ var _ = Describe("Dir", func() {
 
 		It("leaves no temporary files behind", func() {
 			Expect(d.WriteConfig(policy.Resolved{StrictFrom: policy.SourceDefault})).To(Succeed())
-			_, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
+			_, _, err := d.Reload("/nonexistent/sys", "/nonexistent/user")
 			Expect(err).NotTo(HaveOccurred())
 			names, err := os.ReadDir(d.ConfigDir())
 			Expect(err).NotTo(HaveOccurred())
@@ -1228,5 +1228,243 @@ var _ = Describe("a session's own egress.conf", func() {
 		Expect(os.Remove(own)).To(Succeed())
 		_, err := d.Policy(sys, user)
 		Expect(err).To(MatchError(ContainSubstring("the session's egress conf: open " + own)))
+	})
+})
+
+var _ = Describe("a session's recorded user egress.conf", func() {
+	var d state.Dir
+	var sys, user, launched, own string
+
+	BeforeEach(func() {
+		tmp := GinkgoT().TempDir()
+		d = mustOpen(filepath.Join(tmp, "riotbox-egress"), "s1")
+		Expect(d.Create()).To(Succeed())
+		sys = filepath.Join(tmp, "none-sys")
+		user = filepath.Join(tmp, "user.conf")
+		launched = filepath.Join(tmp, "launched.conf")
+		own = filepath.Join(tmp, "own.conf")
+		Expect(os.WriteFile(user, []byte("user.example\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(launched, []byte("launched.example\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(own, []byte("own.example\n"), 0o600)).To(Succeed())
+	})
+
+	It("is none until one is recorded", func() {
+		Expect(d.UserConf()).To(BeEmpty())
+	})
+
+	It("reads back the recorded path, and an empty path removes the record", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(d.UserConf()).To(Equal(launched))
+		Expect(d.WriteUserConf("")).To(Succeed())
+		Expect(d.UserConf()).To(BeEmpty())
+		Expect(d.WriteUserConf("")).To(Succeed(), "removing no record is not an error")
+	})
+
+	DescribeTable("refuses to record a path that is not absolute and on one line",
+		func(path string) {
+			Expect(d.WriteUserConf(path)).To(MatchError(ContainSubstring("must be an absolute path on one line")))
+			Expect(d.UserConf()).To(BeEmpty())
+		},
+		Entry("relative", "user.conf"),
+		Entry("with a newline", "/tmp/a\nb"),
+		Entry("with a NUL", "/tmp/a\x00b"),
+	)
+
+	DescribeTable("refuses a record another process left without an absolute path",
+		func(content string) {
+			Expect(os.WriteFile(filepath.Join(d.Path(), "user-conf"), []byte(content), 0o600)).To(Succeed())
+			_, err := d.UserConf()
+			Expect(err).To(MatchError(ContainSubstring(filepath.Join(d.Path(), "user-conf") + " does not hold an absolute path")))
+			_, err = d.Policy(sys, user)
+			Expect(err).To(MatchError(ContainSubstring("does not hold an absolute path")))
+		},
+		Entry("relative", "rel.conf\n"),
+		Entry("zero bytes", ""),
+		Entry("a bare newline", "\n"),
+	)
+
+	It("replaces the caller's user conf in the session's policy", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		r, err := d.Policy(sys, user)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Entries).To(ContainElement(policy.Entry{Host: "launched.example", Port: 443}))
+		Expect(r.Entries).NotTo(ContainElement(policy.Entry{Host: "user.example", Port: 443}))
+	})
+
+	It("uses the caller's user conf when none is recorded", func() {
+		r, err := d.Policy(sys, user)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Entries).To(ContainElement(policy.Entry{Host: "user.example", Port: 443}))
+	})
+
+	It("reads a recorded file that did not exist when recorded as empty, as the user conf is optional", func() {
+		Expect(os.Remove(launched)).To(Succeed())
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		r, err := d.Policy(sys, user)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Entries).NotTo(ContainElement(policy.Entry{Host: "user.example", Port: 443}))
+	})
+
+	It("fails the policy, naming the file, when a recorded file that existed is removed", func() {
+		Expect(os.WriteFile(launched, []byte("strict = on\n-launched.example\n"), 0o600)).To(Succeed())
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(os.Remove(launched)).To(Succeed())
+		_, err := d.Policy(sys, user)
+		Expect(err).To(MatchError("the session's user egress conf " + launched + " was removed; restore it (an empty file allows nothing extra) or relaunch the session"))
+	})
+
+	It("reads a restored empty file as empty", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(os.WriteFile(launched, nil, 0o600)).To(Succeed())
+		_, err := d.Policy(sys, user)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("fails the policy with the read error, not the removed message, when a recorded file that existed is now a directory", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(os.Remove(launched)).To(Succeed())
+		Expect(os.Mkdir(launched, 0o700)).To(Succeed())
+		_, err := d.Policy(sys, user)
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).NotTo(ContainSubstring("was removed"))
+	})
+
+	It("fails the policy with the parse error when a recorded file that existed no longer parses", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(os.WriteFile(launched, []byte("strict = sideways\n"), 0o600)).To(Succeed())
+		_, err := d.Policy(sys, user)
+		Expect(err).To(MatchError(ContainSubstring(launched)))
+		Expect(err.Error()).NotTo(ContainSubstring("was removed"))
+	})
+
+	It("forgets that the file existed when the path is recorded again while it is missing", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(os.Remove(launched)).To(Succeed())
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		_, err := d.Policy(sys, user)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("ignores a leftover existed marker once the record is removed", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(d.WriteUserConf("")).To(Succeed())
+		Expect(os.Remove(launched)).To(Succeed())
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		_, err := d.Policy(sys, user)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	Describe("Reload", func() {
+		It("reports the recorded user conf when its read found the file", func() {
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			_, read, err := d.Reload(sys, user)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(read).To(Equal(launched))
+		})
+
+		It("reports none when the recorded user conf is missing", func() {
+			Expect(os.Remove(launched)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			_, read, err := d.Reload(sys, user)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(read).To(BeEmpty())
+		})
+
+		It("reports none for the caller's conf or the session's own", func() {
+			_, read, err := d.Reload(sys, user)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(read).To(BeEmpty(), "no record: the caller's conf")
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			Expect(d.WriteOwnConf(own)).To(Succeed())
+			_, read, err = d.Reload(sys, user)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(read).To(BeEmpty(), "own conf")
+		})
+	})
+
+	Describe("MarkUserConfExisted", func() {
+		It("makes the recorded user conf required, and is idempotent", func() {
+			Expect(os.Remove(launched)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			Expect(d.MarkUserConfExisted()).To(Succeed())
+			Expect(d.MarkUserConfExisted()).To(Succeed())
+			_, err := d.Policy(sys, user)
+			Expect(err).To(MatchError(ContainSubstring("was removed")))
+		})
+	})
+
+	Describe("NoteSaved", func() {
+		BeforeEach(func() {
+			Expect(os.Remove(launched)).To(Succeed())
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+		})
+
+		It("marks the recorded file as existing once a save created it", func() {
+			Expect(os.WriteFile(launched, nil, 0o600)).To(Succeed())
+			Expect(d.NoteSaved(launched)).To(Succeed())
+			Expect(os.Remove(launched)).To(Succeed())
+			_, err := d.Policy(sys, user)
+			Expect(err).To(MatchError(ContainSubstring("was removed")))
+		})
+
+		It("leaves the record alone for a save to another file", func() {
+			Expect(d.NoteSaved(user)).To(Succeed())
+			_, err := d.Policy(sys, user)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("does not read the user-conf record when the session has its own conf, which the save went to", func() {
+			Expect(d.WriteOwnConf(own)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(d.Path(), "user-conf"), []byte("relative.conf\n"), 0o600)).To(Succeed())
+			Expect(d.NoteSaved(own)).To(Succeed())
+		})
+
+		It("does nothing without a record", func() {
+			Expect(d.WriteUserConf("")).To(Succeed())
+			Expect(d.NoteSaved(user)).To(Succeed())
+			Expect(d.UserConf()).To(BeEmpty())
+		})
+	})
+
+	It("gives way to the session's own conf", func() {
+		Expect(d.WriteUserConf(launched)).To(Succeed())
+		Expect(d.WriteOwnConf(own)).To(Succeed())
+		r, err := d.Policy(sys, user)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(r.Entries).To(ContainElement(policy.Entry{Host: "own.example", Port: 443}))
+		Expect(r.Entries).NotTo(ContainElement(policy.Entry{Host: "launched.example", Port: 443}))
+		Expect(r.Entries).NotTo(ContainElement(policy.Entry{Host: "user.example", Port: 443}))
+	})
+
+	Describe("UserLayer", func() {
+		It("is the own conf, then the recorded user conf, then the caller's", func() {
+			path, _, err := d.UserLayer(user)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(path).To(Equal(user))
+			Expect(d.WriteUserConf(launched)).To(Succeed())
+			path, _, err = d.UserLayer(user)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(path).To(Equal(launched))
+			Expect(d.WriteOwnConf(own)).To(Succeed())
+			path, _, err = d.UserLayer(user)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(path).To(Equal(own))
+		})
+
+		It("reads the own conf as required and the user conf as optional", func() {
+			gone := filepath.Join(GinkgoT().TempDir(), "gone.conf")
+			Expect(d.WriteUserConf(gone)).To(Succeed())
+			path, read, err := d.UserLayer(user)
+			Expect(err).NotTo(HaveOccurred())
+			c, err := read(path)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(c.Name).To(Equal(gone))
+			Expect(c.Items).To(BeEmpty())
+			Expect(d.WriteOwnConf(gone)).To(Succeed())
+			path, read, err = d.UserLayer(user)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = read(path)
+			Expect(err).To(MatchError(ContainSubstring("the session's egress conf: open " + gone)))
+		})
 	})
 })

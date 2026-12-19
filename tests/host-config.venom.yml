@@ -474,3 +474,200 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring OK
+
+  - name: riotbox_config_dir resolves RIOTBOX_CONFIG_DIR, and refuses a value that is not an absolute path
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          source "{{.root}}/scripts/lib/host-config.sh"
+          TMP="$(realpath "$(mktemp -d)")"; trap 'rm -rf "${TMP}"' EXIT
+          export XDG_CONFIG_HOME="${TMP}/xdg" HOME="${TMP}/home"
+          resolves() {
+            local rc=0
+            RIOTBOX_ACTIVE_CONFIG_DIR=""
+            riotbox_config_dir 2>"${TMP}/err" || rc=$?
+            [ "${rc}" -eq 0 ] || { echo "BAD: $1 refused: $(cat "${TMP}/err")" >&2; exit 1; }
+            [ "${RIOTBOX_ACTIVE_CONFIG_DIR}" = "$2" ] || { echo "BAD: $1 gave '${RIOTBOX_ACTIVE_CONFIG_DIR}', want '$2'" >&2; exit 1; }
+          }
+          refuses() {
+            local rc=0
+            riotbox_config_dir 2>"${TMP}/err" || rc=$?
+            [ "${rc}" -eq 1 ] || { echo "BAD: $1 was accepted (rc ${rc})" >&2; exit 1; }
+            grep -qF "ERROR: RIOTBOX_CONFIG_DIR" "${TMP}/err" || { echo "BAD: $1: message does not name RIOTBOX_CONFIG_DIR: $(cat "${TMP}/err")" >&2; exit 1; }
+            [ -z "${2:-}" ] || grep -qF "$2" "${TMP}/err" || { echo "BAD: $1: no '$2': $(cat "${TMP}/err")" >&2; exit 1; }
+          }
+          unset RIOTBOX_CONFIG_DIR
+          resolves "unset" "${XDG_CONFIG_HOME}/riotbox"
+          RIOTBOX_CONFIG_DIR="" resolves "empty" "${XDG_CONFIG_HOME}/riotbox"
+          unset XDG_CONFIG_HOME
+          resolves "unset XDG" "${HOME}/.config/riotbox"
+          export XDG_CONFIG_HOME="${TMP}/xdg"
+          RIOTBOX_CONFIG_DIR="${TMP}/abs" resolves "absolute" "${TMP}/abs"
+          RIOTBOX_CONFIG_DIR="${TMP}/abs///" resolves "trailing slashes" "${TMP}/abs"
+          RIOTBOX_CONFIG_DIR="/" resolves "root" "/"
+          RIOTBOX_CONFIG_DIR="//" resolves "double root" "/"
+          RIOTBOX_CONFIG_DIR="~/x" refuses "tilde" "let your shell expand"
+          RIOTBOX_CONFIG_DIR="~" refuses "bare tilde" "let your shell expand"
+          RIOTBOX_CONFIG_DIR="x/y" refuses "relative"
+          RIOTBOX_CONFIG_DIR="./x" refuses "dot-relative"
+          RIOTBOX_CONFIG_DIR="  " refuses "whitespace"
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: riotbox_config_vet reads the override directory, vets it, and refuses a bad override
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          source "{{.root}}/scripts/lib/host-config.sh"
+          TMP="$(realpath "$(mktemp -d)")"; trap 'rm -rf "${TMP}"' EXIT
+          export XDG_CONFIG_HOME="${TMP}/xdg" RIOTBOX_SYSCONF_DIR="${TMP}/etc"
+          mkdir -p "${XDG_CONFIG_HOME}/riotbox" "${TMP}/over" "${RIOTBOX_SYSCONF_DIR}"
+          chmod 700 "${XDG_CONFIG_HOME}/riotbox" "${TMP}/over"
+          : >"${XDG_CONFIG_HOME}/riotbox/config"; chmod 600 "${XDG_CONFIG_HOME}/riotbox/config"
+          : >"${TMP}/over/config"; chmod 600 "${TMP}/over/config"
+          # The override's config is listed, the default's is not.
+          RIOTBOX_CONFIG_DIR="${TMP}/over/" riotbox_config_vet 2>"${TMP}/err" || { echo "BAD: refused: $(cat "${TMP}/err")" >&2; exit 1; }
+          [ "${RIOTBOX_CONFIG_FILES[*]}" = "${TMP}/over/config" ] || { echo "BAD: files ${RIOTBOX_CONFIG_FILES[*]}" >&2; exit 1; }
+          [[ "${RIOTBOX_CONFIG_FILES[*]}" != *//* ]] || { echo "BAD: double slash in ${RIOTBOX_CONFIG_FILES[*]}" >&2; exit 1; }
+          # A missing override directory means no user config, not the default's.
+          RIOTBOX_CONFIG_DIR="${TMP}/missing" riotbox_config_vet 2>"${TMP}/err" || { echo "BAD: refused missing dir" >&2; exit 1; }
+          [ "${#RIOTBOX_CONFIG_FILES[@]}" -eq 0 ] || { echo "BAD: missing dir listed ${RIOTBOX_CONFIG_FILES[*]}" >&2; exit 1; }
+          # The warning for a readable user config follows the override.
+          chmod 644 "${TMP}/over/config"
+          RIOTBOX_CONFIG_DIR="${TMP}/over" riotbox_config_vet 2>"${TMP}/err" || { echo "BAD: refused 0644" >&2; exit 1; }
+          grep -qF "chmod 600 ${TMP}/over/config" "${TMP}/err" || { echo "BAD: no warning for the override config: $(cat "${TMP}/err")" >&2; exit 1; }
+          # A group-writable override config is refused.
+          chmod 620 "${TMP}/over/config"
+          rc=0; RIOTBOX_CONFIG_DIR="${TMP}/over" riotbox_config_vet 2>"${TMP}/err" || rc=$?
+          [ "${rc}" -eq 1 ] || { echo "BAD: g+w override config accepted (rc ${rc})" >&2; exit 1; }
+          grep -qF "chmod go-w ${TMP}/over/config" "${TMP}/err" || { echo "BAD: unclear message: $(cat "${TMP}/err")" >&2; exit 1; }
+          # A refused override value stops the vet before any file is listed.
+          rc=0; RIOTBOX_CONFIG_DIR="~/x" riotbox_config_vet 2>"${TMP}/err" || rc=$?
+          [ "${rc}" -eq 1 ] && grep -qF "ERROR: RIOTBOX_CONFIG_DIR" "${TMP}/err" || { echo "BAD: tilde override not refused: $(cat "${TMP}/err")" >&2; exit 1; }
+          [ "${#RIOTBOX_CONFIG_FILES[@]}" -eq 0 ] || { echo "BAD: listed files after a refusal" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  - name: detect-mounts.sh reads mounts.conf from RIOTBOX_CONFIG_DIR and ignores the default's
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          TMP="$(realpath "$(mktemp -d)")"; trap 'rm -rf "${TMP}"' EXIT
+          export HOME="${TMP}/home" RIOTBOX_SYSCONF_DIR="${TMP}/etc"
+          unset XDG_CONFIG_HOME
+          mkdir -p "${HOME}/.config/riotbox" "${TMP}/over" "${TMP}/etc" "${HOME}/def.d" "${HOME}/over.d"
+          chmod 700 "${HOME}/.config/riotbox" "${TMP}/over"
+          echo "def.d" > "${HOME}/.config/riotbox/mounts.conf"
+          echo "over.d" > "${TMP}/over/mounts.conf"
+          out="$(RIOTBOX_CONFIG_DIR="${TMP}/over" bash "{{.root}}/scripts/detect-mounts.sh" --format=triple 2>/dev/null)" || { echo "BAD: detect-mounts failed" >&2; exit 1; }
+          [[ "${out}" == *"/home/llm/over.d:"* ]] || { echo "BAD: override mounts.conf not read: ${out}" >&2; exit 1; }
+          [[ "${out}" != *"/home/llm/def.d:"* ]] || { echo "BAD: default mounts.conf was read: ${out}" >&2; exit 1; }
+          rc=0; RIOTBOX_CONFIG_DIR="~/x" bash "{{.root}}/scripts/detect-mounts.sh" --format=triple >/dev/null 2>"${TMP}/err" || rc=$?
+          [ "${rc}" -eq 1 ] && grep -qF "ERROR: RIOTBOX_CONFIG_DIR" "${TMP}/err" || { echo "BAD: tilde override not refused (rc ${rc}): $(cat "${TMP}/err")" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  # With RIOTBOX_CONFIG_DIR set, the default config is protected too: a
+  # session launched with the override must not be able to plant code in
+  # ~/.config/riotbox/config for the next plain launch.
+  - name: config_protect_mounts protects the override and the default config, each directory once
+    steps:
+      - type: exec
+        script: |
+          set -uo pipefail
+          source "{{.root}}/scripts/lib/bind-mounts.sh"
+          source "{{.root}}/scripts/lib/host-config.sh"
+          TMP="$(realpath "$(mktemp -d)")"; trap 'rm -rf "${TMP}"' EXIT
+          H="${TMP}/home"; C="${H}/.config/riotbox"; O="${TMP}/p/over"
+          export XDG_CONFIG_HOME="${H}/.config"; unset RIOTBOX_NESTED RIOTBOX_CONFIG_DIR
+          mkdir -p "${C}" "${O}" "${TMP}/other"
+          run() {
+            PROJECT_VOLUME_FLAGS="" MOUNTS="" CREDFILE_FLAGS="" RIOTBOX_EXTRA_ARGS="$1"
+            rc=0; config_protect_mounts 2>"${TMP}/err" || rc=$?
+            err="$(cat "${TMP}/err")"; got=""; for f in "${CONFIG_PROTECT_FLAGS[@]}"; do got+="${f}|"; done
+          }
+          want() {
+            run "$1"
+            [ "${rc}" -eq 0 ] || { echo "BAD: [${RIOTBOX_CONFIG_DIR-unset}] $1 refused: ${err}" >&2; exit 1; }
+            [ "${got}" = "$2" ] || { echo "BAD: [${RIOTBOX_CONFIG_DIR-unset}] $1"; echo " got  ${got}"; echo " want $2"; exit 1; } >&2
+          }
+          refused() {
+            run "$1"
+            [ "${rc}" -eq 1 ] || { echo "BAD: [${RIOTBOX_CONFIG_DIR-unset}] $1 allowed" >&2; exit 1; }
+            [[ "${err}" == *"$2"* ]] || { echo "BAD: [${RIOTBOX_CONFIG_DIR-unset}] $1: unclear message: ${err}" >&2; exit 1; }
+            [[ "${err}" == *'https://github.com/trevor-vaughan/claude-riotbox/blob/main/docs/usage/mounts.md'* ]] || { echo "BAD: $1: no docs pointer: ${err}" >&2; exit 1; }
+          }
+          pin() { printf -- '--mount|type=bind,"source=%s","destination=%s"|' "$1" "$2"; }
+          ro()  { printf -- '--mount|type=bind,"source=%s","destination=%s",readonly|' "$1" "$2"; }
+          # unset unchanged, and an override equal to the default: the
+          # pre-change flags for the default fixture.
+          default_flags="$(pin "${H}/.config" /h/.config)$(ro "${C}" /h/.config/riotbox)"
+          for value in unset "" "${C}" "${C}/"; do
+            if [ "${value}" = unset ]; then unset RIOTBOX_CONFIG_DIR; else export RIOTBOX_CONFIG_DIR="${value}"; fi
+            want "-v ${H}:/h" "${default_flags}"
+            want "-v ${H}:/h -v ${H}/.config:/h/.config:ro" "$(ro "${C}" /h/.config/riotbox)"
+            want "-v ${TMP}/other:/o" ""
+            refused "-v ${C}:/c" "mounts ${C} read-write"
+          done
+          # symlinked equal: the override links to the default dir; protected once.
+          ln -s "${C}" "${TMP}/link"
+          export RIOTBOX_CONFIG_DIR="${TMP}/link"
+          want "-v ${H}:/h" "${default_flags}"
+          refused "-v ${TMP}:/t" "${TMP}/link is a link"
+          # both pinned: a read-write mount reaching each protects each.
+          export RIOTBOX_CONFIG_DIR="${O}"
+          want "-v ${TMP}/p:/p -v ${H}:/h" "$(ro "${O}" /p/over)${default_flags}"
+          want "-v ${TMP}:/t" "$(pin "${TMP}/p" /t/p)$(ro "${O}" /t/p/over)$(pin "${H}" /t/home)$(pin "${H}/.config" /t/home/.config)$(ro "${C}" /t/home/.config/riotbox)"
+          want "-v ${H}:/h" "${default_flags}"
+          refused "-v ${C}:/c" "it holds the riotbox config (${C}/config)"
+          refused "-v ${O}:/o" "it holds the riotbox config (${O}/config)"
+          # The default path's own links are checked, even when both resolve
+          # to one file: the agent could repoint ${H}/.config.
+          mkdir -p "${TMP}/real"; mv "${H}/.config" "${TMP}/real/.config"; ln -s "${TMP}/real/.config" "${H}/.config"
+          export RIOTBOX_CONFIG_DIR="${TMP}/real/.config/riotbox"
+          refused "-v ${H}:/h" "${H}/.config is a link"
+          rm "${H}/.config"; mv "${TMP}/real/.config" "${H}/.config"
+          # nested, either way: every config dir stays read-only, no
+          # destination is emitted twice.
+          mkdir -p "${C}/sub"
+          export RIOTBOX_CONFIG_DIR="${C}/sub"
+          want "-v ${H}:/h" "${default_flags}$(ro "${C}/sub" /h/.config/riotbox/sub)"
+          export RIOTBOX_CONFIG_DIR="${H}/.config"
+          want "-v ${H}:/h" "$(ro "${H}/.config" /h/.config)$(ro "${C}" /h/.config/riotbox)"
+          refused "-v ${C}:/c" "mounts ${C} read-write"
+          # missing default not reached: nothing created, nothing emitted for it.
+          rm -rf "${C}"
+          export RIOTBOX_CONFIG_DIR="${O}"
+          want "-v ${TMP}/p:/p" "$(ro "${O}" /p/over)"
+          want "" ""
+          [ ! -e "${C}" ] || { echo "BAD: created ${C} with no mount reaching it" >&2; exit 1; }
+          # missing default reached: created private, then pinned.
+          want "-v ${H}:/h" "${default_flags}"
+          [ "$(stat -c %a "${C}")" = 700 ] || { echo "BAD: ${C} not created 0700" >&2; exit 1; }
+          # missing default with the override nested inside it: both are
+          # created private, whatever the umask makes of mkdir -p.
+          rm -rf "${C}"; umask 022
+          export RIOTBOX_CONFIG_DIR="${C}/sub"
+          want "-v ${H}:/h" "${default_flags}$(ro "${C}/sub" /h/.config/riotbox/sub)"
+          for d in "${C}" "${C}/sub"; do
+            [ "$(stat -c %a "${d}")" = 700 ] || { echo "BAD: ${d} is $(stat -c %a "${d}"), not 0700" >&2; exit 1; }
+          done
+          # relative XDG still refused with the override set, naming XDG_CONFIG_HOME.
+          XDG_CONFIG_HOME=rel refused "" "XDG_CONFIG_HOME"
+          # A failure on the override's path names RIOTBOX_CONFIG_DIR.
+          export RIOTBOX_CONFIG_DIR="${TMP}/p/gone/../over"
+          refused "-v ${TMP}/p:/p" "fix RIOTBOX_CONFIG_DIR"
+          [ ! -e "${TMP}/p/gone" ] || { echo "BAD: created ${TMP}/p/gone" >&2; exit 1; }
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK

@@ -21,11 +21,25 @@ source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/bind-mounts.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/host-config.sh"
 # shellcheck disable=SC2310 # it has already said why it failed
 riotbox_config_vet || exit 1
+# The directory was chosen before any config ran; a config file must not move it.
+# XDG_CONFIG_HOME, else HOME, selects the default directory, which consumers
+# re-derive after this, so that is held fixed too, as the resolver derives it.
+_riotbox_config_dir_chosen="${RIOTBOX_CONFIG_DIR:-}"
+_riotbox_default_chosen="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
 for _riotbox_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
 	# shellcheck disable=SC1090
 	source "${_riotbox_config}"
 done
 unset _riotbox_config
+if [[ "${RIOTBOX_CONFIG_DIR:-}" != "${_riotbox_config_dir_chosen}" ]]; then
+	echo "ERROR: a config file changed RIOTBOX_CONFIG_DIR (from '${_riotbox_config_dir_chosen}' to '${RIOTBOX_CONFIG_DIR:-}'): it would redirect which config is read. Set it in the environment, not in a config file." >&2
+	exit 1
+fi
+if [[ "${XDG_CONFIG_HOME:-${HOME:-}/.config}" != "${_riotbox_default_chosen}" ]]; then
+	echo "ERROR: a config file changed XDG_CONFIG_HOME or HOME, moving the default config dir \${XDG_CONFIG_HOME:-\${HOME}/.config} (from '${_riotbox_default_chosen}' to '${XDG_CONFIG_HOME:-${HOME:-}/.config}'): it would redirect which config is read. Set them in the environment, not in a config file." >&2
+	exit 1
+fi
+unset _riotbox_config_dir_chosen _riotbox_default_chosen
 
 # Mutual-exclusion guard for the two container-runtime delegation modes.
 # Fires before any side-effectful work (mount setup, image lookup, podman
@@ -105,7 +119,7 @@ if [[ -n "${RIOTBOX_EGRESS_CONF:-}" ]]; then
 fi
 if [[ "${RIOTBOX_EGRESS:-}" = "1" ]]; then
 	# shellcheck source=./egress-lib.sh disable=SC1091
-	source "$(dirname "${BASH_SOURCE[0]}")/egress-lib.sh"
+	source "$(dirname "${BASH_SOURCE[0]}")/egress-lib.sh" || exit 1
 	# shellcheck disable=SC2310 # it has already said why it failed
 	egress_gate || exit 1
 fi
@@ -167,7 +181,14 @@ if [[ "${RIOTBOX_OVERLAY:-}" = "1" ]]; then
 fi
 
 setup_projects "${RIOTBOX_PROJECTS:-}"
-MOUNTS="$("${ROOT_DIR}/scripts/detect-mounts.sh")"
+
+# The session key labels every container of the session, so overlay-accept and
+# overlay-reject (scripts/overlay.sh) can refuse while one still runs and can
+# change the overlay. Container names cannot serve: generate_container_name
+# gives every launch a random suffix. detect-mounts.sh needs it too:
+# RIOTBOX_CACHE_SCOPE=project names the cache volumes from it.
+SESSION_KEY="$(basename "${RIOTBOX_SESSION_DIR}")"
+MOUNTS="$("${ROOT_DIR}/scripts/detect-mounts.sh" "--session-key=${SESSION_KEY}")"
 
 # RIOTBOX_OVERLAY=1 requires podman (Docker has no equivalent)
 if [[ "${RIOTBOX_OVERLAY:-}" = "1" ]]; then
@@ -205,12 +226,6 @@ fi
 _session_ts="$(date +%Y%m%d-%H%M%S)"
 _session_rand="$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 SESSION_ID="${_session_ts}-${_session_rand}"
-
-# The session key labels every container of the session, so overlay-accept and
-# overlay-reject (scripts/overlay.sh) can refuse while one still runs and can
-# change the overlay. Container names cannot serve: generate_container_name
-# gives every launch a random suffix.
-SESSION_KEY="$(basename "${RIOTBOX_SESSION_DIR}")"
 
 # Podman rootless --userns=keep-id preserves the host user's UID/GID inside
 # the container. Both uid= and gid= are passed explicitly: podman's default
@@ -429,7 +444,10 @@ trace_start || exit 1
 # could have changed. A dry run makes no state dir, so it mounts none.
 CONFIG_COPY_FLAGS=()
 CONFIG_COPY_DIR=""
-config_copy_src="${XDG_CONFIG_HOME:-${HOME}/.config}/riotbox"
+# shellcheck disable=SC2310 # it has already said why it failed
+riotbox_config_dir || exit 1
+# shellcheck disable=SC2154 # set by riotbox_config_dir
+config_copy_src="${RIOTBOX_ACTIVE_CONFIG_DIR}"
 _config_copy_on_exit() {
 	local rc=$?
 	[[ -z "${CONFIG_COPY_DIR}" ]] || rm -rf -- "${CONFIG_COPY_DIR}"

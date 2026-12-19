@@ -191,7 +191,7 @@ process.exit(1);`
 		it, err := policy.ParseItem("-" + echoHost)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(dir.SetOverlay(it)).To(Succeed())
-		_, err = dir.Reload(systemConf, userConf)
+		_, _, err = dir.Reload(systemConf, userConf)
 		Expect(err).NotTo(HaveOccurred())
 		Eventually(func() string { return connectStatus("https://" + echoHost + "/headers") }).
 			WithTimeout(30 * time.Second).WithPolling(time.Second).Should(Equal("403"))

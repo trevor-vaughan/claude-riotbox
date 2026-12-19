@@ -1741,7 +1741,10 @@ testcases:
           unset AWS_CONFIG_FILE KUBECONFIG RIOTBOX_CREDFILE_VARS
           export GOOGLE_APPLICATION_CREDENTIALS="${tmp}/gcp.json"
           export ANTHROPIC_API_KEY="sk-ant-test"
-          env -i HOME="$HOME" PATH="$PATH" \
+          # Throwaway HOME: the caller's ~/.config/riotbox/config is sourced
+          # by launch.sh and can change the credential passthrough.
+          mkdir -p "${tmp}/home"
+          env -i HOME="${tmp}/home" PATH="$PATH" \
               ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY}" \
               GOOGLE_APPLICATION_CREDENTIALS="${GOOGLE_APPLICATION_CREDENTIALS}" \
               CONTAINER_CMD="${fake_bin}" \

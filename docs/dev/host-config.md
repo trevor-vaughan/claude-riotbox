@@ -15,6 +15,17 @@ that riotbox sources as the user. The agent also runs as the user, so any
 path where it can write one, or move a name on the way to one, is code
 execution on the host at the next launch. Two gaps, two functions.
 
+## `riotbox_config_dir`
+
+Sets `RIOTBOX_ACTIVE_CONFIG_DIR`, the directory every host-side consumer reads the user config from (`riotbox_config_vet`, `detect-mounts.sh` for `mounts.conf`, `egress-lib.sh` for `egress.conf`, the config copy in `libexec/launch.sh`, `config_protect_mounts`). None re-derives the path.
+
+- The value is `RIOTBOX_CONFIG_DIR` from the environment; when it is unset or empty, `${XDG_CONFIG_HOME:-${HOME}/.config}/riotbox`. It is not the variable itself because `detect-mounts.sh` used `RIOTBOX_CONFIG_DIR` internally before the override existed.
+- A set value must be absolute. A trailing slash is stripped (`/` stays). A leading `~` gets its own message: only the shell expands it, and it did not. Any other relative value is refused. Both return 1.
+- A missing directory is valid: it means no user config.
+- It must run before any config file is sourced. `libexec/launch.sh` records `RIOTBOX_CONFIG_DIR` and the default directory `${XDG_CONFIG_HOME:-${HOME}/.config}`, sources the configs, and refuses the launch if either changed (for `RIOTBOX_CONFIG_DIR` unset and empty compare equal, as the resolver treats them alike; the default is compared as the resolver derives it, so a config that sets `HOME` while `XDG_CONFIG_HOME` is unset is refused too, and the message names both variables). A config that moved one would otherwise make `launch.sh`'s children read a different directory from the one that was vetted.
+- `libexec/hub.sh` refuses a non-empty `RIOTBOX_CONFIG_DIR` before vetting: the hub is a systemd unit whose environment does not carry it.
+- `RIOTBOX_CONFIG_DIR` is not forwarded into the container.
+
 ## `riotbox_config_vet`
 
 Called by the five sourcers: `libexec/launch.sh`, `libexec/hub.sh`,
@@ -57,6 +68,9 @@ are final. It sets `CONFIG_PROTECT_FLAGS`.
   walked directory under the source is bind-mounted onto itself, outermost
   first, and `P` gets `readonly`. Dotfile links work because the walk's
   directories include the link target's.
+- **Two configs.** With an override, the default `${XDG_CONFIG_HOME:-~/.config}/riotbox/config` is protected too. A session launched with the override could otherwise plant code in the default config, which the next plain launch sources. The two walks feed one reach list and one list of directories to pin, each pinned once, ancestors first; a `P` that either config uses is read-only whichever walk listed it. So a shared, nested or symlinked directory emits no duplicate destination (podman refuses one). With no override, or an override that resolves to the default, there is one config and the flags are unchanged.
+- **Creating the directory.** A config directory that does not exist is created (mode 0700) and pinned only when a read-write mount reaches it, for the default as for the active one: a read-only pin needs a directory, and leaving it absent would let the agent create `config` there. Which directories are missing is decided before any is created, so a nested pair gets 0700 on both. When no mount reaches it, nothing is created.
+- **Messages.** Errors name `RIOTBOX_CONFIG_DIR` or `XDG_CONFIG_HOME`, whichever produced the failing path. A relative `XDG_CONFIG_HOME` still refuses the launch with an override set, since the default path cannot be protected.
 - **Skipped destinations.** A destination an agent mount already uses is
   skipped: it is a mount point already and podman refuses a duplicate.
 - **Refused, not protected.** A read-write mount holding a link on the path
