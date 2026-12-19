@@ -1,0 +1,29 @@
+bin/riotbox
+  s_8a475a4f6fd892::t_cdfa9e497ee8b8 434-449
+docs/usage/environment-variables.md
+  s_8a475a4f6fd892::t_6c07518ecea013 36
+libexec/launch.sh
+  s_8a475a4f6fd892::t_8d9418b0becc33 168-175
+scripts/detect-mounts.sh
+  s_8a475a4f6fd892::t_075e800c671aad 5-7,61-63,66,69,84-127,189-191,207-208,210
+scripts/lib/cache-volumes.sh
+  s_8a475a4f6fd892::t_a0bd3b8f2ae5b9 1-31
+tests/cache-scope.venom.yml
+  s_8a475a4f6fd892::t_e58f9206cc58cb 1-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "835955fd2b07355b205b704e5f5ea1dcc9320477",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
