@@ -6,7 +6,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 ## Install
 
-RiotBox installs as a normal application that puts a `riotbox` command on your PATH. Pick one of three paths:
+RiotBox installs as a normal application that puts a `riotbox` command on your PATH. Pick one of three paths: Download the rpm or deb from the [Releases page](https://github.com/trevor-vaughan/claude-riotbox/releases), or for the rootless path clone the repository (`git clone https://github.com/trevor-vaughan/claude-riotbox.git`) and run the commands from the checkout.
 
 ```sh
 # System package (rpm — Fedora/RHEL/CentOS)

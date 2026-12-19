@@ -10,6 +10,8 @@ After a riotbox run, the container's commits will carry its generic identity (`L
 
 By default, `reown` finds every commit on the current branch whose author **or committer** is a container identity (an agent's rebase, amend or cherry-pick of one of your commits leaves it as committer only), starts the rewrite from the oldest one's parent (minimising hash changes to pre-container commits), and rewrites the container identity in the author and committer fields. It asks before rewriting; with no terminal to ask on, pass `--force`. Running it twice is safe — the second run is a no-op.
 
+`reown` refuses to run while tracked files have staged or unstaged changes; commit or stash them first. Untracked files do not block it, and `--force` does not bypass the check.
+
 ```sh
 cd /path/to/project
 riotbox reown              # rewrites all container-authored commits

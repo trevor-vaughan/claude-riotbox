@@ -12,7 +12,7 @@ The agent runs autonomously with full write access to your project directory and
 - **The agent can rewrite git history.** Force-pushes, rebases, and `git reset --hard` are all available.
 - **The agent can install arbitrary packages** via dnf, npm, pip, cargo, etc. These run inside the container and can't affect the host, but they can affect the project.
 - **The agent can make sweeping refactors** that look correct but subtly break things. Always review changes before merging.
-- **Multiple riotbox runs on the same project can conflict** if run concurrently without separate branches.
+- **Multiple riotbox runs on the same project can conflict** if run concurrently: they share one bind-mounted checkout, so separate branches do not isolate them. Run one session per project at a time, use a separate clone, or use [overlay mode](overlay.md).
 
 ### Built-in protections
 
