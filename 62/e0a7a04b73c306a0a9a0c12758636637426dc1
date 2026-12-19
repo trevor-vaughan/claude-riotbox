@@ -1,0 +1,26 @@
+cmd/riotbox-core/egress.go
+  s_8a475a4f6fd892::t_613bc45117b466 299-302
+  s_8a475a4f6fd892::t_d44534fa01b0a8 275-282
+cmd/riotbox-core/egress_test.go
+  s_8a475a4f6fd892::t_2bf1573a9b84c9 1097-1129
+cmd/riotbox-core/main.go
+  s_8a475a4f6fd892::t_7c989b2d01aeee 99-100
+docs/usage/egress.md
+  s_8a475a4f6fd892::t_782795964ae10f 429-435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "62e0a7a04b73c306a0a9a0c12758636637426dc1",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
