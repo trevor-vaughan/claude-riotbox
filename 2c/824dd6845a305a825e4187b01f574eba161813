@@ -3,8 +3,8 @@ docs/usage/environment-variables.internal
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.7",
-  "base_commit_sha": "ce147e0c01f68f5f02014abad561c51c980fa587",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2c824dd6845a305a825e4187b01f574eba161813",
   "prompts": {},
   "sessions": {
     "s_38642717202651": {
