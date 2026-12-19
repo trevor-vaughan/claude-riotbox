@@ -1,0 +1,39 @@
+cmd/riotbox-core/egress.go
+  s_d4a97a1fe0492a::t_25bbfd935c5456 59-64,275-282,299-302,364-367,372-374,376,428,433,458,461-464,473-476,478-488,491,517-533,535-538,566-568,571,577,583,586,588,593,605,607-608,610,705,717-719,724-726,729,732,734-737,739,778,791,794-797,801,804,814,855,864,867-870,874,877,887
+cmd/riotbox-core/egress_test.go
+  s_d4a97a1fe0492a::t_25bbfd935c5456 290-311,372-388,402-439,1114-1146,1374-1404,1416-1488,1552-1595,1990-1997
+cmd/riotbox-core/main.go
+  s_d4a97a1fe0492a::t_e0043a15f1e619 82-88,99-100,113-114,121
+docs/dev/egress.md
+  s_d4a97a1fe0492a::t_51216676c283b5 312-313,564-565
+docs/dev/riotbox-core.md
+  s_d4a97a1fe0492a::t_a566c2b946a455 206,210-212
+internal/egress/pod/inject_e2e_test.go
+  s_d4a97a1fe0492a::t_80ac87d5afaff7 194
+internal/egress/pod/pod.go
+  s_d4a97a1fe0492a::t_8476cccf03eb01 180-183,275-277
+internal/egress/pod/pod_test.go
+  s_d4a97a1fe0492a::t_563e58175c9b29 98-146
+internal/egress/state/injection_test.go
+  s_d4a97a1fe0492a::t_194bfbb961dc3b 137
+internal/egress/state/state.go
+  s_d4a97a1fe0492a::t_ce9fa8c36a7eb9 177-321,626-629,633-640,642,647,650-653,656-659,662,666,668,670,672,674,676-678,681,683-686,695,736-741,744,746-747,859-863,865,869,876,884,888,891,894,897,899
+internal/egress/state/state_test.go
+  s_d4a97a1fe0492a::t_8cc476b5e7a0f5 258,266,271,422,428,461,482,501,515,525,534,546,577,586,1233-1453
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b84495b8bcf72715cfe836bdda0a04f6f267bd0d",
+  "prompts": {},
+  "sessions": {
+    "s_d4a97a1fe0492a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04e92065-e174-457b-8c47-18a45f4ced3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
