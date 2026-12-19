@@ -73,10 +73,9 @@ The image comes with a broad set of tools pre-installed so the agent can start w
 - [`bun`](https://github.com/oven-sh/bun) — JS and TS runtime, pinned and SHA256-verified. It is here for Context Mode's `ctx_execute` sandbox, which needs it to run TypeScript snippets; it is on `PATH` and usable directly. Context Mode's Claude hooks do **not** use it — they run the image's pinned Node.
 - [`jsonschema`](https://github.com/sourcemeta/jsonschema) — JSON Schema validator, linter and formatter CLI, pinned and SHA256-verified. It replaces the `python3-jsonschema` library the image used to carry.
 
-**Diagram validation:**
+**Diagram rendering (opt-in):**
 
-- `plantuml` — UML diagram generation and validation
-- `mmdc` ([mermaid-cli](https://github.com/mermaid-js/mermaid-cli)) — Mermaid diagram rendering
+- `mmdc` ([mermaid-cli](https://github.com/mermaid-js/mermaid-cli)) and Chromium — Mermaid diagram rendering. Only in an image built with `RIOTBOX_DIAGRAMS=1` (see [environment variables](environment-variables.md)); the default image has neither.
 
 **Containers:**
 

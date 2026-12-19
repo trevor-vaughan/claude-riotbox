@@ -82,6 +82,34 @@ testcases:
           - result.systemout ShouldContainSubstring MODE_NEW_STAMP
           - result.systemout ShouldContainSubstring PRINT_INSTALLS_NOTHING
 
+  - name: the installed riotbox install-hooks installs the pre-push hook
+    steps:
+      - type: exec
+        script: |
+          set -e
+          root="$(mktemp -d)"
+          trap 'rm -rf "${root}"' EXIT
+          export HOME="${root}/home"
+          export XDG_DATA_HOME="${HOME}/.local/share"
+          export XDG_CONFIG_HOME="${HOME}/.config"
+          export GIT_CONFIG_GLOBAL="${HOME}/.gitconfig"
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${root}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${HOME}"
+          "{{.riotbox_dir}}/install.sh" --build >/dev/null
+          # The installed tree, not the source tree: ROOT_DIR is derived from
+          # the entrypoint's own location.
+          repo="${root}/repo"
+          git init -q "${repo}"
+          cd "${repo}"
+          "${HOME}/.local/bin/riotbox" install-hooks >/dev/null
+          test -x "${repo}/.git/hooks/pre-push"
+          grep -q RIOTBOX-HOOK "${repo}/.git/hooks/pre-push"
+          echo "INSTALLED_HOOKS_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "INSTALLED_HOOKS_OK"
+
   - name: Creates stub config files on fresh install
     steps:
       - type: exec

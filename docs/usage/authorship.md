@@ -8,7 +8,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 After a riotbox run, the container's commits will carry its generic identity (`LLM (riotbox)` \<`llm@riotbox`>). Use `riotbox reown` from the project directory to rewrite those commits with your name and email (read from your `~/.gitconfig`).
 
-By default, `reown` finds all container-authored commits on the current branch, starts the rewrite from the oldest one's parent (minimising hash changes to pre-container commits), and rewrites only the container-authored authorship fields. Running it twice is safe — the second run is a no-op.
+By default, `reown` finds every commit on the current branch whose author **or committer** is a container identity (an agent's rebase, amend or cherry-pick of one of your commits leaves it as committer only), starts the rewrite from the oldest one's parent (minimising hash changes to pre-container commits), and rewrites the container identity in the author and committer fields. It asks before rewriting; with no terminal to ask on, pass `--force`. Running it twice is safe — the second run is a no-op.
 
 ```sh
 cd /path/to/project
@@ -16,7 +16,7 @@ riotbox reown              # rewrites all container-authored commits
 riotbox reown abc123       # rewrites only commits since a specific ref
 ```
 
-> **Note:** This uses `git filter-repo` under the hood, which rewrites commit hashes. Only use this on commits that haven't been pushed to a shared remote, or be prepared to force-push. A backup tag (`backup/pre-reown-<timestamp>`) is created before rewriting — use `git diff <backup-tag>..<branch>` to verify the result.
+> **Note:** This uses `git filter-repo` under the hood, which rewrites commit hashes. Only use this on commits that haven't been pushed to a shared remote, or be prepared to force-push. A backup tag named `backup/pre-reown-<YYYYMMDD-HHMMSS>-<hex>/<branch>` is created before rewriting and printed — use `git diff <backup-tag>..<branch>` to verify the result. The tag points at the pre-reown commits, which carry the container identity: delete it (`git tag -d <backup-tag>`) once you are satisfied, because `git push --tags` would publish it. The pre-push guard below blocks such a push, but only where it is installed.
 >
 > `reown` recognises the current container identity (`llm@riotbox`) and three legacy identities used by older RiotBox versions (`claude@riotbox`, `llm@localhost`, `riotbox@local`), so old commits are also caught.
 
@@ -31,12 +31,19 @@ riotbox install-hooks
 riotbox install-hooks global
 ```
 
-The hook checks the push range for any container-identity commits and aborts the push with a hint to run `riotbox reown` if it finds any. Existing hook managers (lefthook, husky, pre-commit) are detected and a snippet is printed so you can chain the RiotBox hook from your manager's config. `riotbox install-hooks --help` lists the options.
+The hook checks the push range for any commit whose author or committer email is a container identity (whole-address match; the commit subject is not searched) and aborts the push with a hint to run `riotbox reown` if it finds any. Pushed annotated tags are checked too: the tagger email is matched the same way.
 
-`install-hooks` also sets **`notes.rewriteRef`**, which is what keeps [git-ai attribution](#ai-authorship-attribution-git-ai) alive through the rewrites this workflow depends on. git carries notes across `rebase` and `commit --amend` on its own, but only for the refs that key names — and it defaults to `refs/notes/commits`, leaving `refs/notes/ai` out. Rebase before reowning, as most people do, and every attribution note is orphaned before `reown` runs, where nothing can recover it. The value written is the glob:
+Where it goes depends on where git looks for hooks:
+
+- **Per-repo** installs into the directory git resolves, so a `core.hooksPath` set in the repo, your global config or the system config is honoured. If that directory is not the repo's own `.git/hooks` (a hook manager's `.husky/`, say), `install-hooks` writes nothing, exits 1 and prints a snippet that calls the RiotBox hook from the pre-push file you own. If the global RiotBox hook already covers the repo, it says so instead.
+- **`global`** sets git's global `core.hooksPath`. Git then stops running every per-repo `.git/hooks/*` hook other than `pre-push` (`pre-commit` and the rest) in **all** your repositories, so `install-hooks global` asks first (default No) and, without a terminal, needs `--force`. The global hook runs a repo's own `.git/hooks/pre-push` after its own check, passing the same arguments and stdin. If a global `core.hooksPath` that is not RiotBox's is already set, nothing is changed and the command exits 1 with the same snippet.
+
+Existing hook managers (lefthook, husky, pre-commit) are detected and a hint is printed. `riotbox install-hooks --help` lists the options.
+
+`install-hooks` also sets **`notes.rewriteRef`**, which is what keeps [git-ai attribution](#ai-authorship-attribution-git-ai) alive through the rewrites this workflow depends on. git carries notes across `rebase` and `commit --amend` on its own, but only for the refs that key names — and it defaults to `refs/notes/commits`, leaving `refs/notes/ai` out. Rebase before reowning, as most people do, and every attribution note is orphaned before `reown` runs, where nothing can recover it. The value is written to the repo's config for a per-repo install and to your global config for `install-hooks global`; the glob is:
 
 ```sh
-git config --global notes.rewriteRef 'refs/notes/*'
+git config notes.rewriteRef 'refs/notes/*'   # add --global for a global install
 ```
 
 Use the glob rather than `refs/notes/ai`: setting this key **replaces** git's default instead of adding to it, so naming only the git-ai ref would silently stop carrying your own `git notes` across rebases. An existing value that already covers `refs/notes/ai` is left alone; any other existing value is appended to, never overwritten. `reown` warns if it finds the key unset in a repo that has attribution notes.
@@ -51,9 +58,11 @@ automatically — unlike every other feature in this file, it is **on by default
 | `RIOTBOX_GIT_AI` | AI-authorship attribution via git-ai (**on by default**; set `0` to disable) |
 
 The check is a strict `1` comparison — enabled when unset or exactly `1`, and
-**any other value disables it, including `RIOTBOX_GIT_AI=true`.** Every other
-RiotBox flag uses the same strict compare; adding truthy parsing for one feature
-would make git-ai the odd one out.
+**any other value disables it, including `RIOTBOX_GIT_AI=true`.** `riotbox doctor`
+reports such a value as an error. Most other RiotBox flags are also exact
+comparisons (`RIOTBOX_CHECKPOINT` is the reverse: only `0` changes anything), but
+not all of them are, so check [environment-variables.md](environment-variables.md)
+before assuming `true` works.
 
 What lands where:
 

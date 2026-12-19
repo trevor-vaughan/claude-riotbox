@@ -88,7 +88,7 @@ BIN_DIR="${BIN_DIR:-${HOME}/.local/bin}"
 # that is NOT in this list (notably session dirs, backups/, and any user
 # additions) is preserved across upgrades — wiping DATA_DIR wholesale would
 # destroy the safety backups described in docs/usage/session-state.md and silently lose work.
-APP_PATHS=(bin libexec scripts agents os container Containerfile .dockerignore VERSION)
+APP_PATHS=(bin libexec scripts agents os container hooks Containerfile .dockerignore VERSION)
 APP_MARKER=".riotbox-app"
 # Content stamp of the installed app tree, written on every install so that
 # `setup.sh` can tell when a checkout has moved on without a VERSION bump.
