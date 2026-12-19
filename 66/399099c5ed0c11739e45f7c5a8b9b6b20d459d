@@ -1,0 +1,25 @@
+docs/dev/development.md
+  s_8a475a4f6fd892::t_09dbf7d5fc52f1 50-51
+scripts/venom-run.sh
+  s_8a475a4f6fd892::t_a261f1a0cc9c63 61-84
+tests/opencode.venom.yml
+  s_8a475a4f6fd892::t_2ed39ac381f86d 1744-1747
+tests/venom-run.venom.yml
+  s_8a475a4f6fd892::t_0c4cd272a234cc 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "66399099c5ed0c11739e45f7c5a8b9b6b20d459d",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
