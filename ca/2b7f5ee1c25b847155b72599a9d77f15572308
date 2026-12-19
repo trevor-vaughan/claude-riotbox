@@ -1,0 +1,26 @@
+internal/egress/state/state_test.go
+  s_c41c3aad7d6d87::t_d34c24c82f916f 1323-1339
+docs/dev/riotbox-core.md
+  s_c41c3aad7d6d87::t_7490dc05c7d52f 209
+cmd/riotbox-core/egress_test.go
+  s_c41c3aad7d6d87::t_d34c24c82f916f 960-970,1793-1816
+  s_c41c3aad7d6d87::t_cda61916c11c12 1817
+docs/dev/egress.md
+  s_c41c3aad7d6d87::t_7490dc05c7d52f 313-314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ca2b7f5ee1c25b847155b72599a9d77f15572308",
+  "prompts": {},
+  "sessions": {
+    "s_c41c3aad7d6d87": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4603663-b4d2-4078-82ae-7b3798d964c7",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
