@@ -1,0 +1,32 @@
+tests/lib/session-commands-helpers.sh
+  s_8a475a4f6fd892::t_b16c46b8919e60 116-143
+  s_8a475a4f6fd892::t_a85262ee061305 154-178
+docs/usage/commands-and-tools.md
+  s_8a475a4f6fd892::t_a0eed33ae7dcc5 25
+libexec/remove-session.sh
+  s_8a475a4f6fd892::t_dea053489a8f40 11-12,22,119-122
+libexec/reset-session.sh
+  s_8a475a4f6fd892::t_0ef721f124e521 11,414,453
+scripts/detect-mounts.sh
+  s_8a475a4f6fd892::t_efb708883413ac 98,109
+scripts/lib/cache-volumes.sh
+  s_8a475a4f6fd892::t_9b09f77ec3c316 32-65
+tests/session-cache-volumes.venom.yml
+  s_8a475a4f6fd892::t_93b76f1770bfc4 1-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3dd50ae4baa845eb9acc88f770533de49e5faaf4",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
