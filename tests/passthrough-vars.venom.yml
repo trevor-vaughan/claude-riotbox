@@ -511,6 +511,8 @@ testcases:
 
           # Redirect HOME and XDG dirs into stub_dir so launch.sh never writes
           # to the real user home and RIOTBOX_DATA_DIR lands under stub_dir.
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${stub_dir}/iso"
           export HOME="${stub_dir}/home"
           export XDG_CONFIG_HOME="${stub_dir}/home/.config"
           export XDG_DATA_HOME="${stub_dir}/home/.local/share"
@@ -732,6 +734,8 @@ testcases:
           STUB
           chmod +x "${stub_dir}/podman"
 
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${stub_dir}/iso"
           export HOME="${stub_dir}/home"
           export XDG_CONFIG_HOME="${stub_dir}/home/.config"
           export XDG_DATA_HOME="${stub_dir}/home/.local/share"

@@ -266,6 +266,8 @@ testcases:
           # runner's real data directory.
           fake_xdg="$(mktemp -d)"
           trap 'rm -rf "$fake_xdg"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "$fake_xdg"
           set +e
           out_err="$(RIOTBOX_NESTED=1 RIOTBOX_SOCKET=1 \
                      CONTAINER_CMD=/bin/true \
@@ -298,6 +300,8 @@ testcases:
           # touch the runner's real data directory.
           fake_xdg="$(mktemp -d)"
           trap 'rm -rf "$fake_xdg"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "$fake_xdg"
           set +e
           out_err="$(RIOTBOX_SOCKET=1 \
                      XDG_RUNTIME_DIR="/nonexistent-$RANDOM-$$" \
