@@ -1,0 +1,71 @@
+bin/riotbox
+  s_d4a97a1fe0492a::t_451432a7b5b753 587-603
+libexec/launch.sh
+  s_d4a97a1fe0492a::t_913182f77a056a 170-177
+scripts/detect-mounts.sh
+  s_d4a97a1fe0492a::t_05610adb7ddc03 5-7,61-63,66,69,84-97,99-108,110-126,188-190,206-207,209
+  s_d4a97a1fe0492a::t_02df63562a4288 98,109
+scripts/lib/cache-volumes.sh
+  s_d4a97a1fe0492a::t_00eb8958a521d9 1-31
+  s_d4a97a1fe0492a::t_6e2321cdd43883 32-65
+tests/cache-scope.venom.yml
+  s_d4a97a1fe0492a::t_bf0ed3666ff382 1-197
+  s_8a475a4f6fd892::t_7e5b787a9f8298 101,103,115-154
+tests/config-layer.venom.yml
+  s_d4a97a1fe0492a::t_ae10677ba36c67 77,105,129,154,184
+tests/lib/egress-test-helpers.sh
+  s_d4a97a1fe0492a::t_29eb9a024f431b 30
+tests/lib/session-state-helpers.sh
+  s_d4a97a1fe0492a::t_d8128e6ac0633e 36
+tests/lib/wrapper-test-helpers.sh
+  s_d4a97a1fe0492a::t_b2d2b41884ff63 20
+tests/mount-format-triple.venom.yml
+  s_d4a97a1fe0492a::t_f28a86a3d2160a 20,39-40,53,88
+tests/mounts-conf.venom.yml
+  s_d4a97a1fe0492a::t_7053420f42ae29 27,46,70,87,116,142,162,182-183,209,235,274,304,334,360,384,411,438,463
+libexec/remove-session.sh
+  s_d4a97a1fe0492a::t_120f7a33d9a3cc 11-12,22,119-122
+libexec/reset-session.sh
+  s_d4a97a1fe0492a::t_4adc628cb99db6 11,414,453
+tests/lib/session-commands-helpers.sh
+  s_d4a97a1fe0492a::t_1be9acc83d4bb0 116-143,154-178
+tests/session-cache-volumes.venom.yml
+  s_d4a97a1fe0492a::t_dcb6067844deb0 1-199
+THREAT_MODEL.md
+  s_d4a97a1fe0492a::t_49aa12983200d7 1646,1651,1656
+docs/dev/mount-projects.md
+  s_d4a97a1fe0492a::t_7c6f4a5e375ed8 231-251
+docs/usage/agents.md
+  s_d4a97a1fe0492a::t_759e6bf97239ff 69
+docs/usage/commands-and-tools.md
+  s_d4a97a1fe0492a::t_e79d95680b4dff 28-30
+  s_d4a97a1fe0492a::t_11db730568b448 29-30
+docs/usage/environment-variables.md
+  s_d4a97a1fe0492a::t_26aa4819a4c403 36
+docs/usage/mounts.md
+  s_d4a97a1fe0492a::t_ffdea9903c1c78 51-64,68-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6e4539351805ba0c1ef8ab1bd8d757efa8f756a",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_d4a97a1fe0492a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04e92065-e174-457b-8c47-18a45f4ced3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
