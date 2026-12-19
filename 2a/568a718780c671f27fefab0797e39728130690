@@ -1,0 +1,21 @@
+setup.sh
+  s_f5c151d9650af4::t_a944108c06ec73 21
+tests/setup.venom.yml
+  s_f5c151d9650af4::t_a944108c06ec73 1016
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "072d6c76e203775f72f8dd265f2799513aaf8de1",
+  "prompts": {},
+  "sessions": {
+    "s_f5c151d9650af4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "caa9ef70-ea47-4c1d-8e62-c6ed5a53e916",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
