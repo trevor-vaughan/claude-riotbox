@@ -1,0 +1,31 @@
+docs/usage/commands-and-tools.md
+  s_d4a97a1fe0492a::t_d38ad5ef8b5399 28
+libexec/remove-session.sh
+  s_d4a97a1fe0492a::t_120f7a33d9a3cc 11-12,22,119-122
+libexec/reset-session.sh
+  s_d4a97a1fe0492a::t_4adc628cb99db6 11,414,453
+scripts/detect-mounts.sh
+  s_d4a97a1fe0492a::t_02df63562a4288 98,109
+scripts/lib/cache-volumes.sh
+  s_d4a97a1fe0492a::t_6e2321cdd43883 32-65
+tests/lib/session-commands-helpers.sh
+  s_d4a97a1fe0492a::t_1be9acc83d4bb0 116-143,154-178
+tests/session-cache-volumes.venom.yml
+  s_d4a97a1fe0492a::t_dcb6067844deb0 1-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "114e75adcdcff5b6a0abcacd84ad725368fa253a",
+  "prompts": {},
+  "sessions": {
+    "s_d4a97a1fe0492a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04e92065-e174-457b-8c47-18a45f4ced3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
