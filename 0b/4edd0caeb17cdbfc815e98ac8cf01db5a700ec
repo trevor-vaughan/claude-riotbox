@@ -1,0 +1,21 @@
+THREAT_MODEL.md
+  s_8a475a4f6fd892::t_2f90d2deeeefdf 1656
+docs/usage/mounts.md
+  s_8a475a4f6fd892::t_0cc3d2b4b0bc6d 85,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0b4edd0caeb17cdbfc815e98ac8cf01db5a700ec",
+  "prompts": {},
+  "sessions": {
+    "s_8a475a4f6fd892": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41364964-f3af-490e-ba3c-192a50ba6bd6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
