@@ -1,0 +1,62 @@
+name: build.sh single-build lock
+vars:
+  root: "."
+
+testcases:
+  - name: a build already holding the image's lock makes a second build refuse before doing anything
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/build-test-helpers.sh"
+          setup_build_test "{{.root}}"
+          export XDG_RUNTIME_DIR="${TEST_DIR}/run"
+          mkdir -p "${XDG_RUNTIME_DIR}/riotbox"
+          lock="${XDG_RUNTIME_DIR}/riotbox/build-riotbox.lock"
+          echo 4242 >"${lock}"
+          flock "${lock}" sleep 30 &
+          holder=$!
+          trap 'kill "${holder}" 2>/dev/null; rm -rf "${TEST_DIR}"' EXIT
+          sleep 0.5
+          run_build_test
+        assertions:
+          - result.code ShouldEqual 75
+          - result.systemout ShouldContainSubstring "A build of 'riotbox' is already running (started by PID 4242)"
+          - result.systemout ShouldContainSubstring "wait for it to finish, then try again"
+          - result.systemout ShouldContainSubstring "BUILD_NOT_CALLED"
+          - result.systemout ShouldNotContainSubstring "Container runtime"
+          - result.systemout ShouldNotContainSubstring "introspection"
+
+  - name: a build of a different image is not blocked by that lock
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/build-test-helpers.sh"
+          setup_build_test "{{.root}}"
+          export XDG_RUNTIME_DIR="${TEST_DIR}/run"
+          mkdir -p "${XDG_RUNTIME_DIR}/riotbox"
+          lock="${XDG_RUNTIME_DIR}/riotbox/build-riotbox.lock"
+          flock "${lock}" sleep 30 &
+          holder=$!
+          trap 'kill "${holder}" 2>/dev/null; rm -rf "${TEST_DIR}"' EXIT
+          sleep 0.5
+          export IMAGE_NAME=riotbox-other
+          run_build_test || true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "Container runtime"
+          - result.systemout ShouldNotContainSubstring "already running"
+
+  - name: the lock is released when a build ends, so the next build starts
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/build-test-helpers.sh"
+          setup_build_test "{{.root}}"
+          export XDG_RUNTIME_DIR="${TEST_DIR}/run"
+          # Unmapped IDs make build.sh stop early (exit 1) after taking the lock.
+          run_build_test >/dev/null || true
+          run_build_test || true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "Container runtime"
+          - result.systemout ShouldNotContainSubstring "already running"

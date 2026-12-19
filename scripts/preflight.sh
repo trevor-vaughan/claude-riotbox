@@ -139,9 +139,10 @@ _preflight_report() {
 	else
 		# Print [fail] (not the exit code) so the user doesn't read the
 		# numeric code as "17 failed". The exit code is surfaced in the
-		# hint so users can still wire scripts against it.
+		# trailing "exit code: N" line preflight_run prints, so users can
+		# still wire scripts against it.
 		printf '%s[fail]%s %s\n' "${PREFLIGHT_RED}" "${PREFLIGHT_RESET}" "${label}"
-		printf '       → %s (exit code %d)\n' "${hint}" "${code}"
+		printf '       → %s\n' "${hint}"
 	fi
 }
 
@@ -564,10 +565,13 @@ preflight_run() {
 				first_rc="${rc}"
 			fi
 			if [[ "${RIOTBOX_DOCTOR_FIRST_FAIL:-}" = 1 ]]; then
-				return "${first_rc}"
+				break
 			fi
 		fi
 	done
+	if [[ "${first_rc}" -ne 0 && "${RIOTBOX_DOCTOR_JSON:-}" != 1 ]]; then
+		printf 'exit code: %d\n' "${first_rc}"
+	fi
 	return "${first_rc}"
 }
 

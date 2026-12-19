@@ -6,7 +6,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 ## Troubleshooting
 
-When something breaks, the first thing to try is `riotbox doctor` — it walks every host prerequisite (podman, fuse-overlayfs, `flock`, a `riotbox-core` matching this install, image build, credentials, plugin and skill dirs) and prints a fix hint per failure. By default every check runs even if earlier ones failed, so a single invocation surfaces every problem at once; set `RIOTBOX_DOCTOR_FIRST_FAIL=1` to short-circuit at the first failure. The exit code is the FIRST failure encountered (0 on full pass). The same checks run at the end of `./setup.sh`, so a fresh install is self-verifying.
+When something breaks, the first thing to try is `riotbox doctor` — it walks every host prerequisite (podman, fuse-overlayfs, `flock`, a `riotbox-core` matching this install, image build, credentials, plugin and skill dirs) and prints a fix hint per failure. By default every check runs even if earlier ones failed, so a single invocation surfaces every problem at once; set `RIOTBOX_DOCTOR_FIRST_FAIL=1` to short-circuit at the first failure. The exit code is the FIRST failure encountered (0 on full pass). The same checks run at the end of `riotbox setup`, so a fresh install is self-verifying.
 
 Other knobs. The three `RIOTBOX_DOCTOR_*` switches take `1` (on) or `0` (off, same as unset); any other value is an error naming the variable:
 

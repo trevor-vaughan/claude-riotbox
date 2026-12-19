@@ -66,3 +66,21 @@ testcases:
         assertions:
           - result.code ShouldEqual 2
           - result.systemout ShouldContainSubstring "--agent must be one of"
+
+  - name: help lists setup
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" help'
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "setup [--yes] [--no-image]"
+
+  - name: setup --help states the prompt contract without running setup
+    steps:
+      - type: exec
+        script: '"{{.riotbox_dir}}/bin/riotbox" setup --help'
+        assertions:
+          - result.code ShouldEqual 0
+          - 'result.systemout ShouldContainSubstring "Usage: riotbox setup [--yes] [--no-image]"'
+          - result.systemout ShouldContainSubstring "podman system reset"
+          - result.systemout ShouldNotContainSubstring "RiotBox host setup"

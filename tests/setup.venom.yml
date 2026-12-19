@@ -21,21 +21,6 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "podman"
 
-  - name: Detects task
-    steps:
-      - type: exec
-        script: |
-          FAKE_HOME="$(mktemp -d)"
-          trap 'rm -rf "${FAKE_HOME}"' EXIT
-          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
-          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
-          mkdir -p "${FAKE_HOME}/bin"
-          unset ANTHROPIC_API_KEY
-          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-image --build 2>&1
-        assertions:
-          - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring "task"
-
   - name: Detects fuse-overlayfs
     steps:
       - type: exec
@@ -283,6 +268,89 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "Skipped (--no-image)"
 
+  - name: --no-image tolerates the missing image when podman works
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${FAKE_HOME}/bin"
+          # Working podman with no image, independent of the host: answers the
+          # version/storage-driver/info probes, reports every image as missing.
+          cat > "${FAKE_HOME}/stub/podman" <<'STUB'
+          #!/usr/bin/env bash
+          case "$1" in
+            --version) echo "podman version 5.0.0" ;;
+            info) [[ "$*" != *GraphDriverName* ]] || echo overlay ;;
+            *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' > "${FAKE_HOME}/stub/fuse-overlayfs"
+          chmod +x "${FAKE_HOME}/stub/podman" "${FAKE_HOME}/stub/fuse-overlayfs"
+          ANTHROPIC_API_KEY="sk-test-fake-key" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-image --build 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "Setup complete"
+          - result.systemout ShouldContainSubstring "All other checks pass"
+          - result.systemout ShouldContainSubstring "Run `riotbox build` before first use"
+
+  - name: --no-image still fails when another preflight check fails
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${FAKE_HOME}/bin"
+          # Working podman with no image, independent of the host: answers the
+          # version/storage-driver/info probes, reports every image as missing.
+          cat > "${FAKE_HOME}/stub/podman" <<'STUB'
+          #!/usr/bin/env bash
+          case "$1" in
+            --version) echo "podman version 5.0.0" ;;
+            info) [[ "$*" != *GraphDriverName* ]] || echo overlay ;;
+            *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' > "${FAKE_HOME}/stub/fuse-overlayfs"
+          chmod +x "${FAKE_HOME}/stub/podman" "${FAKE_HOME}/stub/fuse-overlayfs"
+          ANTHROPIC_API_KEY="sk-test-fake-key" RIOTBOX_GIT_AI=bogus HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-image --build 2>&1
+        assertions:
+          - result.code ShouldEqual 17
+          - result.systemout ShouldContainSubstring "Some checks failed"
+
+  - name: Without --no-image a missing image still fails preflight with 17
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${FAKE_HOME}/bin"
+          # Working podman with no image, independent of the host: answers the
+          # version/storage-driver/info probes, reports every image as missing.
+          cat > "${FAKE_HOME}/stub/podman" <<'STUB'
+          #!/usr/bin/env bash
+          case "$1" in
+            --version) echo "podman version 5.0.0" ;;
+            # setup's `inspect` finds the image, so --yes does not try to build it;
+            # preflight's `image exists` does not, which is the failure under test.
+            inspect) exit 0 ;;
+            info) [[ "$*" != *GraphDriverName* ]] || echo overlay ;;
+            *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' > "${FAKE_HOME}/stub/fuse-overlayfs"
+          chmod +x "${FAKE_HOME}/stub/podman" "${FAKE_HOME}/stub/fuse-overlayfs"
+          ANTHROPIC_API_KEY="sk-test-fake-key" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --build 2>&1
+        assertions:
+          - result.code ShouldEqual 17
+          - result.systemout ShouldContainSubstring "Some checks failed"
+
   # -- --yes mode tests --
 
   - name: --yes does not auto-approve podman system reset
@@ -433,16 +501,29 @@ testcases:
           trap 'rm -rf "${FAKE_HOME}"' EXIT
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
-          # A podman shim that only answers `inspect` (the image exists) keeps the
-          # image step from building anything; everything else reaches real podman.
+          # A stub podman answers what setup probes (--version, info, inspect) so
+          # no real podman or sudo is reached; `inspect` succeeding means the
+          # image exists and nothing is built.
           mkdir -p "${FAKE_HOME}/shim"
-          real_podman="$(command -v podman)"
-          printf '#!/bin/sh\n[ "$1" = inspect ] && exit 0\nexec "%s" "$@"\n' "${real_podman}" >"${FAKE_HOME}/shim/podman"
-          chmod +x "${FAKE_HOME}/shim/podman"
-          PATH="${FAKE_HOME}/shim:${PATH}" RIOTBOX_SETUP_NO_IMAGE=0 HOME="${FAKE_HOME}" \
-            "{{.riotbox_dir}}/setup.sh" --build </dev/null 2>&1
+          cat >"${FAKE_HOME}/shim/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          inspect) exit 0 ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${FAKE_HOME}/shim/fuse-overlayfs"
+          chmod 0755 "${FAKE_HOME}/shim/podman" "${FAKE_HOME}/shim/fuse-overlayfs"
+          rc=0
+          printf 'y\n' | PATH="${FAKE_HOME}/shim:${PATH}" RIOTBOX_SETUP_NO_IMAGE=0 HOME="${FAKE_HOME}" \
+            "{{.riotbox_dir}}/setup.sh" --build 2>&1 || rc=$?
+          # Only the install prompt gets an answer; the podman config prompts hit
+          # EOF (= no), so setup deterministically finishes incomplete (exit 1).
+          echo "SETUP_RC=${rc}"
         assertions:
-          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "SETUP_RC=1"
           - result.systemout ShouldContainSubstring "already exists"
           - result.systemout ShouldNotContainSubstring "Skipped (--no-image)"
 
@@ -515,7 +596,7 @@ testcases:
         script: |
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
-          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --no-image </dev/null 2>&1
+          printf 'y\n' | HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --no-image 2>&1
         assertions:
           - result.code ShouldEqual 1
           - result.systemout ShouldContainSubstring "No choice made"
@@ -574,6 +655,25 @@ testcases:
           - result.systemout ShouldContainSubstring "riotbox installed but out of date"
           - result.systemout ShouldContainSubstring "0.0.1"
 
+  - name: declining the reinstall of an out-of-date install says so, not "not installed"
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-image --build >/dev/null 2>&1
+          echo 0.0.1 >"${XDG_DATA_HOME}/riotbox/VERSION"
+          rc=0
+          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --no-image --build </dev/null 2>&1 || rc=$?
+          echo "rc=${rc}"
+        assertions:
+          - result.systemout ShouldContainSubstring "rc=1"
+          - result.systemout ShouldContainSubstring "riotbox is installed but out of date; `riotbox setup` was not run"
+          - result.systemout ShouldNotContainSubstring "is not installed"
+
   - name: re-run on a pre-core install without the core library reinstalls
     steps:
       - type: exec
@@ -616,3 +716,456 @@ testcases:
           - result.systemout ShouldNotContainSubstring "Skipping preflight"
           - result.systemout ShouldContainSubstring "riotbox-core matches this install"
           - result.systemout ShouldNotContainSubstring "riotbox-core missing or does not match"
+
+  # -- riotbox setup (installed subcommand) --
+
+  - name: riotbox setup runs host checks without installing or requiring task
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          unset ANTHROPIC_API_KEY
+          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --yes --no-image 2>&1
+          test ! -e "${FAKE_HOME}/.local/bin/riotbox" && echo NOT_INSTALLED
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "RiotBox host setup"
+          - result.systemout ShouldContainSubstring "Container runtime"
+          - result.systemout ShouldContainSubstring "Claude authentication"
+          - result.systemout ShouldContainSubstring "Skipped (--no-image)"
+          - result.systemout ShouldContainSubstring NOT_INSTALLED
+          - result.systemout ShouldNotContainSubstring "Command runner (task)"
+          - result.systemout ShouldNotContainSubstring "taskfile.dev"
+          - result.systemout ShouldNotContainSubstring "needs --build or --binary"
+
+  - name: riotbox setup refuses install-only and unknown options
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          for opt in --build --bogus; do
+            HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup "${opt}" </dev/null 2>&1 && echo "ACCEPTED ${opt}"
+          done
+          true
+        assertions:
+          - 'result.systemout ShouldContainSubstring "unknown option: --build"'
+          - 'result.systemout ShouldContainSubstring "unknown option: --bogus"'
+          - result.systemout ShouldNotContainSubstring ACCEPTED
+          - result.systemout ShouldNotContainSubstring "RiotBox host setup"
+
+  - name: riotbox setup refuses a non-0/1 switch by name
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          RIOTBOX_SETUP_YES=yes HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --no-image </dev/null 2>&1
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemout ShouldContainSubstring RIOTBOX_SETUP_YES
+          - result.systemout ShouldNotContainSubstring "RiotBox host setup"
+
+  - name: riotbox setup --yes skips podman system reset and the metacopy change
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          unset ANTHROPIC_API_KEY
+          # Stub podman reports a non-overlay driver so the reset branch runs;
+          # stub fuse-overlayfs satisfies the step that precedes it.
+          cat >"${STUBS}/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo vfs ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${STUBS}/fuse-overlayfs"
+          chmod 0755 "${STUBS}/podman" "${STUBS}/fuse-overlayfs"
+          OUT="$(PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --yes --no-image 2>&1)"
+          echo "${OUT}"
+          MC=/sys/module/overlay/parameters/metacopy
+          if [ ! -r "${MC}" ] || [ "$(cat "${MC}")" != N ]; then
+            echo METACOPY_SKIP_NOT_APPLICABLE
+          elif echo "${OUT}" | grep -qF "Skipped (--yes never changes kernel parameters)"; then
+            echo METACOPY_SKIP_SEEN
+          fi
+        assertions:
+          - result.code ShouldEqual 0
+          - 'result.systemout ShouldContainSubstring "Skipped (--yes does not auto-approve destructive operations)"'
+          - result.systemout ShouldNotContainSubstring "Podman storage reset complete"
+          - result.systemout ShouldNotContainSubstring "Kernel metacopy enabled"
+          - result.systemout ShouldContainSubstring METACOPY_SKIP
+
+  - name: riotbox setup treats EOF on stdin as no and creates no podman config
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          unset ANTHROPIC_API_KEY
+          printf '#!/bin/sh\n[ "$1" = --version ] && echo "podman version 5.0.0"\nexit 0\n' >"${STUBS}/podman"
+          chmod 0755 "${STUBS}/podman"
+          rc=0
+          PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --no-image </dev/null 2>&1 || rc=$?
+          echo "SETUP_RC=${rc}"
+          test ! -e "${FAKE_HOME}/.config/containers/storage.conf" && echo NO_STORAGE_CONF
+          test ! -e "${FAKE_HOME}/.config/containers/containers.conf" && echo NO_CONTAINERS_CONF
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "RiotBox host setup"
+          - result.systemout ShouldContainSubstring "SETUP_RC=1"
+          - result.systemout ShouldContainSubstring NO_STORAGE_CONF
+          - result.systemout ShouldContainSubstring NO_CONTAINERS_CONF
+
+  - name: riotbox setup --yes does not rebuild an existing image
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          unset ANTHROPIC_API_KEY
+          # Stub podman: image exists (inspect succeeds); any build fails fast.
+          cat >"${STUBS}/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          inspect) exit 0 ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${STUBS}/fuse-overlayfs"
+          chmod 0755 "${STUBS}/podman" "${STUBS}/fuse-overlayfs"
+          rc=0
+          PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --yes 2>&1 </dev/null || rc=$?
+          echo "RC=${rc}"
+        assertions:
+          - result.systemout ShouldContainSubstring "already exists"
+          - result.systemout ShouldNotContainSubstring "Rebuild anyway"
+          - result.systemout ShouldNotContainSubstring "environment introspection"
+
+  - name: riotbox setup --yes backs up an existing storage.conf before overwriting
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          unset ANTHROPIC_API_KEY
+          cat >"${STUBS}/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${STUBS}/fuse-overlayfs"
+          chmod 0755 "${STUBS}/podman" "${STUBS}/fuse-overlayfs"
+          CONF_DIR="${FAKE_HOME}/.config/containers"
+          mkdir -p "${CONF_DIR}"
+          printf '[storage]\ndriver = "vfs"\n' >"${CONF_DIR}/storage.conf"
+          printf 'EARLIER_BACKUP\n' >"${CONF_DIR}/storage.conf.bak"
+          PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --yes --no-image 2>&1 </dev/null
+          grep -q EARLIER_BACKUP "${CONF_DIR}/storage.conf.bak" && echo EARLIER_BACKUP_KEPT
+          for bak in "${CONF_DIR}"/storage.conf.bak.*; do
+            grep -q 'driver = "vfs"' "${bak}" && echo BAK_HAS_ORIGINAL
+          done
+          ls "${CONF_DIR}" | grep -Eq '^storage\.conf\.bak\.[0-9]{8}-[0-9]{6}$' && echo BAK_TIMESTAMPED
+          grep -q 'fuse-overlayfs' "${CONF_DIR}/storage.conf" && echo CONF_UPDATED
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "/storage.conf.bak."
+          - result.systemout ShouldContainSubstring BAK_HAS_ORIGINAL
+          - result.systemout ShouldContainSubstring BAK_TIMESTAMPED
+          - result.systemout ShouldContainSubstring EARLIER_BACKUP_KEPT
+          - result.systemout ShouldContainSubstring CONF_UPDATED
+
+  - name: riotbox setup --yes never overwrites a same-second storage.conf backup
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          unset ANTHROPIC_API_KEY
+          cat >"${STUBS}/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${STUBS}/fuse-overlayfs"
+          # A frozen clock makes every backup name collide with the one already there.
+          printf '#!/bin/sh\necho 20260101-000000\n' >"${STUBS}/date"
+          chmod 0755 "${STUBS}/podman" "${STUBS}/fuse-overlayfs" "${STUBS}/date"
+          CONF_DIR="${FAKE_HOME}/.config/containers"
+          mkdir -p "${CONF_DIR}"
+          printf '[storage]\ndriver = "vfs"\n' >"${CONF_DIR}/storage.conf"
+          printf 'PRIOR_BACKUP\n' >"${CONF_DIR}/storage.conf.bak.20260101-000000"
+          PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --yes --no-image 2>&1 </dev/null
+          grep -q PRIOR_BACKUP "${CONF_DIR}/storage.conf.bak.20260101-000000" && echo PRIOR_KEPT
+          grep -q 'driver = "vfs"' "${CONF_DIR}/storage.conf.bak.20260101-000000.1" && echo ORIGINAL_IN_SUFFIXED
+          grep -q 'fuse-overlayfs' "${CONF_DIR}/storage.conf" && echo CONF_UPDATED
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring PRIOR_KEPT
+          - result.systemout ShouldContainSubstring ORIGINAL_IN_SUFFIXED
+          - result.systemout ShouldContainSubstring CONF_UPDATED
+
+  - name: riotbox setup says incomplete, lists next commands and omits Quick start when a required step was declined
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          unset ANTHROPIC_API_KEY
+          cat >"${STUBS}/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${STUBS}/fuse-overlayfs"
+          chmod 0755 "${STUBS}/podman" "${STUBS}/fuse-overlayfs"
+          rc=0
+          PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup </dev/null 2>&1 || rc=$?
+          echo "RC=${rc}"
+        assertions:
+          - result.systemout ShouldContainSubstring "Setup incomplete"
+          - result.systemout ShouldNotContainSubstring "Setup complete"
+          - result.systemout ShouldNotContainSubstring "Quick start"
+          - 'result.systemout ShouldContainSubstring "storage.conf missing"'
+          - 'result.systemout ShouldContainSubstring "riotbox setup"'
+          - 'result.systemout ShouldContainSubstring "riotbox build"'
+          - result.systemout ShouldContainSubstring "RC=1"
+
+  - name: riotbox setup --yes with config and image in place still says complete with Quick start
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          cat >"${STUBS}/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          inspect) exit 0 ;;
+          *) exit 0 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${STUBS}/fuse-overlayfs"
+          chmod 0755 "${STUBS}/podman" "${STUBS}/fuse-overlayfs"
+          # No credentials: the warning skips the preflight, which needs a real image.
+          unset ANTHROPIC_API_KEY
+          PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --yes 2>&1 </dev/null
+        assertions:
+          - result.systemout ShouldContainSubstring "Setup complete"
+          - result.systemout ShouldNotContainSubstring "Setup incomplete"
+          - result.systemout ShouldContainSubstring "Quick start"
+          - result.systemout ShouldContainSubstring "docs/usage/getting-started.md"
+
+  - name: riotbox setup --yes --no-image without an image is not incomplete but says it still needs building
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          STUBS="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          cat >"${STUBS}/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${STUBS}/fuse-overlayfs"
+          chmod 0755 "${STUBS}/podman" "${STUBS}/fuse-overlayfs"
+          # No credentials: the warning skips the preflight, which would
+          # otherwise fail on the missing image before the summary.
+          unset ANTHROPIC_API_KEY
+          PATH="${STUBS}:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/bin/riotbox" setup --yes --no-image 2>&1 </dev/null
+        assertions:
+          - result.systemout ShouldContainSubstring "Setup complete"
+          - result.systemout ShouldNotContainSubstring "Setup incomplete"
+          - 'result.systemout ShouldContainSubstring "Run `riotbox build` before first use"'
+
+  - name: riotbox setup and setup.sh print usage for --help and -h and exit 0
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          for opt in --help -h; do
+            HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" "${opt}" </dev/null 2>&1 || echo "SETUPSH_RC_FAIL ${opt}"
+            env -u RIOTBOX_DIR HOME="${FAKE_HOME}" "{{.riotbox_dir}}/libexec/setup.sh" "${opt}" </dev/null 2>&1 || echo "LIBEXEC_RC_FAIL ${opt}"
+          done
+          test ! -e "${FAKE_HOME}/.local" && echo NOTHING_INSTALLED
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "--no-image"
+          - 'result.systemout ShouldContainSubstring "Usage: riotbox setup"'
+          - result.systemout ShouldNotContainSubstring "unknown option"
+          - result.systemout ShouldNotContainSubstring FAIL
+          - result.systemout ShouldContainSubstring NOTHING_INSTALLED
+
+  # -- ./setup.sh hand-off --
+
+  - name: ./setup.sh installs, then runs the installed riotbox setup with flags passed on
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+          export XDG_CONFIG_HOME="${FAKE_HOME}/.config"
+          unset ANTHROPIC_API_KEY
+          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-image --build 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "riotbox installed"
+          - result.systemout ShouldContainSubstring "RiotBox host setup"
+          - result.systemout ShouldContainSubstring "Skipped (--no-image)"
+          - result.systemout ShouldNotContainSubstring "[Y/n]"
+          - result.systemout ShouldNotContainSubstring "[y/N]"
+
+  - name: ./setup.sh hands off to the tree it installed, not a riotbox earlier on PATH
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+          export XDG_CONFIG_HOME="${FAKE_HOME}/.config"
+          mkdir -p "${FAKE_HOME}/stale"
+          printf '#!/bin/sh\necho STALE_RIOTBOX_RAN\nexit 1\n' >"${FAKE_HOME}/stale/riotbox"
+          chmod +x "${FAKE_HOME}/stale/riotbox"
+          unset ANTHROPIC_API_KEY
+          PATH="${FAKE_HOME}/stale:${PATH}" HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --yes --no-image --build 2>&1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring STALE_RIOTBOX_RAN
+          - result.systemout ShouldContainSubstring "RiotBox host setup"
+
+  - name: ./setup.sh exits 1 when riotbox setup finishes incomplete
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+          export XDG_CONFIG_HOME="${FAKE_HOME}/.config"
+          cat >"${FAKE_HOME}/stub/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          *) exit 1 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${FAKE_HOME}/stub/fuse-overlayfs"
+          chmod 0755 "${FAKE_HOME}/stub/podman" "${FAKE_HOME}/stub/fuse-overlayfs"
+          unset ANTHROPIC_API_KEY
+          rc=0
+          # "y" accepts the install; end of input then declines every setup prompt.
+          printf 'y\n' | HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --build 2>&1 || rc=$?
+          echo "RC=${rc}"
+        assertions:
+          - result.systemout ShouldContainSubstring "Setup incomplete"
+          - result.systemout ShouldContainSubstring "RC=1"
+
+  - name: ./setup.sh offers a reinstall when the checkout changed without a VERSION bump
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+          export XDG_CONFIG_HOME="${FAKE_HOME}/.config"
+          cat >"${FAKE_HOME}/stub/podman" <<'STUB'
+          #!/bin/sh
+          case "$1" in
+          --version) echo "podman version 5.0.0" ;;
+          info) echo overlay ;;
+          *) exit 0 ;;
+          esac
+          STUB
+          printf '#!/bin/sh\nexit 0\n' >"${FAKE_HOME}/stub/fuse-overlayfs"
+          chmod 0755 "${FAKE_HOME}/stub/podman" "${FAKE_HOME}/stub/fuse-overlayfs"
+          unset ANTHROPIC_API_KEY
+          # A checkout copy with no git metadata, as from a tarball.
+          cp -a "{{.riotbox_dir}}" "${FAKE_HOME}/checkout"
+          rm -rf "${FAKE_HOME}/checkout/.git"
+          export HOME="${FAKE_HOME}"
+          "${FAKE_HOME}/checkout/setup.sh" --yes --no-image --build >/dev/null 2>&1 </dev/null
+          echo "== unchanged"
+          "${FAKE_HOME}/checkout/setup.sh" --yes --no-image --build 2>&1 </dev/null
+          echo "== changed"
+          echo "# changed" >>"${FAKE_HOME}/checkout/libexec/setup.sh"
+          rc=0
+          "${FAKE_HOME}/checkout/setup.sh" --no-image --build 2>&1 </dev/null || rc=$?
+          echo "RC=${rc}"
+        assertions:
+          - result.systemout ShouldContainSubstring "riotbox already installed"
+          - 'result.systemout ShouldContainSubstring "installed copy differs from this checkout"'
+          - 'result.systemout ShouldContainSubstring "Install? [Y/n]"'
+
+  - name: declining the install stops ./setup.sh before riotbox setup
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+          export XDG_CONFIG_HOME="${FAKE_HOME}/.config"
+          rc=0
+          printf 'n\n' | HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --build --no-image 2>&1 || rc=$?
+          exit "${rc}"
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemout ShouldContainSubstring "Skipped. Run ./install.sh"
+          - result.systemout ShouldNotContainSubstring "RiotBox host setup"
+
+  - name: EOF at the install prompt declines instead of installing
+    steps:
+      - type: exec
+        script: |
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+          export XDG_CONFIG_HOME="${FAKE_HOME}/.config"
+          rc=0
+          HOME="${FAKE_HOME}" "{{.riotbox_dir}}/setup.sh" --build --no-image </dev/null 2>&1 || rc=$?
+          test ! -e "${FAKE_HOME}/.local/bin/riotbox" && echo NOT_INSTALLED
+          exit "${rc}"
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemout ShouldContainSubstring NOT_INSTALLED
+          - result.systemout ShouldContainSubstring "Skipped. Run ./install.sh"
+          - result.systemout ShouldNotContainSubstring "RiotBox host setup"

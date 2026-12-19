@@ -99,3 +99,21 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldMatchRegex "DEB_OK|PACKAGE_TEST_SKIPPED"
+
+  - name: postinstall names riotbox setup as the next step
+    steps:
+      - type: exec
+        script: 'sh "{{.riotbox_dir}}/packaging/postinstall.sh"'
+        assertions:
+          - result.code ShouldEqual 0
+          - 'result.systemout ShouldContainSubstring "Next: riotbox setup"'
+          - result.systemout ShouldNotContainSubstring "riotbox build"
+
+  - name: .goreleaser.yaml declares jq as a package dependency (static)
+    steps:
+      - type: exec
+        script: |
+          m="{{.riotbox_dir}}/.goreleaser.yaml"
+          awk '/^    dependencies:/ {f=1; next} f && /^    [a-z]/ {exit} f && /^      - / {print $2}' "${m}" | grep -qx jq && echo "JQ_DEPENDENCY_OK"
+        assertions:
+          - result.systemout ShouldContainSubstring "JQ_DEPENDENCY_OK"

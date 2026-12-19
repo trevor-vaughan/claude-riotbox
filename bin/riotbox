@@ -114,6 +114,7 @@ Checkpoint commands:
   backup-prune [dir...] <sel>       Free backup space (--keep N | --older-than Nd | --orphans; --all)
 
 Setup / maintenance:
+  setup [--yes] [--no-image]   Check and configure this host, then build the image
   mounts                       Show what would be mounted from your home dir
   install-hooks [flags...]     Install the git pre-push identity hook
   build                        Build the RiotBox image
@@ -177,12 +178,13 @@ cmd="${1:-}"
 # IMAGE_NAME first is a tag build.sh can no longer choose. The `export` with
 # no `=` is what delivers that: it marks the attribute without creating the
 # variable, so an IMAGE_NAME the user never set stays out of build.sh's
-# environment and build.sh's own default fires. Every verb that does need a
-# tag reaches ensure-image.sh or launch.sh (run.sh and libexec/audit.sh exec
-# into launch.sh), both of which read ${IMAGE_NAME} bare under set -u and
-# would abort on an unbound variable, so the default has to be applied here.
+# environment and build.sh's own default fires (setup builds through build.sh
+# too). Every verb that does need a tag reaches ensure-image.sh or launch.sh
+# (run.sh and libexec/audit.sh exec into launch.sh), both of which read
+# ${IMAGE_NAME} bare under set -u and would abort on an unbound variable, so
+# the default has to be applied here.
 case "${cmd}" in
-build | rebuild | update) export IMAGE_NAME ;;
+build | rebuild | update | setup) export IMAGE_NAME ;;
 *) export IMAGE_NAME="${IMAGE_NAME:-riotbox}" ;;
 esac
 
@@ -199,6 +201,22 @@ print_command_help() {
 	hub) exec "${LIBEXEC}/hub.sh" --help ;;
 	install-hooks) exec "${LIBEXEC}/install-hooks.sh" --help ;;
 	ctx-stats) exec "${SCRIPTS}/ctx-stats.sh" --help ;;
+	setup)
+		echo "Usage: riotbox setup [--yes] [--no-image]"
+		echo ""
+		echo "Get this host ready to run RiotBox: find podman or docker, configure"
+		echo "rootless podman (fuse-overlayfs, storage.conf, containers.conf), check"
+		echo "Claude credentials, build the image, then run the 'riotbox doctor' checks."
+		echo "Safe to re-run; it skips what is already done."
+		echo ""
+		echo "Every change to your system (sudo package installs, files under"
+		# shellcheck disable=SC2088 # literal tilde for display
+		echo "~/.config/containers/) asks first."
+		echo "  --yes       Answer yes to every prompt, except podman system reset"
+		echo "              and the optional kernel metacopy change, which it never runs."
+		echo "  --no-image  Skip the image build."
+		echo "RIOTBOX_SETUP_YES=1 and RIOTBOX_SETUP_NO_IMAGE=1 do the same."
+		;;
 	build | rebuild | update)
 		echo "Usage: riotbox ${1}"
 		echo ""
@@ -305,6 +323,7 @@ case "${cmd}" in
 help | -h | --help) usage ;;
 version | --version | -V) echo "riotbox ${VERSION}" ;;
 doctor) exec "${SCRIPTS}/preflight.sh" "$@" ;;
+setup) exec "${LIBEXEC}/setup.sh" "$@" ;;
 agents)
 	agents_max_width=0
 	for agent in "${AGENT_REGISTRY[@]}"; do

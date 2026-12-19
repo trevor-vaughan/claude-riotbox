@@ -59,6 +59,8 @@ nfpms:
       - git
       # flock(1): serializes concurrent launches' host-side config sync.
       - util-linux
+      # jq: session-list, overlays and overlay-diff fail with exit 127 without it.
+      - jq
     contents:
       # App tree (read-only) under /opt/riotbox.
       - src: ./bin

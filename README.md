@@ -18,41 +18,40 @@ Container-based isolation for running AI coding agents autonomously against your
 
 ## Prerequisites
 
-- [Podman](https://podman.io/) or Docker (podman preferred, auto-detected)
+Required:
 
-- [fuse-overlayfs](https://github.com/containers/fuse-overlayfs) (required for podman — see [Podman setup](docs/usage/troubleshooting.md#podman-setup))
-
-- One of:
-
-  - `ANTHROPIC_API_KEY` environment variable, **or**
-  - `~/.claude.json` with OAuth tokens (created by running `claude` on the host and completing the OAuth flow)
-
+- [Podman](https://podman.io/) with [fuse-overlayfs](https://github.com/containers/fuse-overlayfs), or Docker (podman preferred, auto-detected)
+- Claude credentials: an `ANTHROPIC_API_KEY` environment variable, or `~/.claude.json` from running `claude` once on the host and completing the OAuth flow
 - `flock` (from util-linux; installed on most Linux systems, and a dependency of the rpm and deb packages) — serializes the host-side config sync of concurrent launches of one project
+- `jq` (installed on most Linux systems, and a dependency of the rpm and deb packages) — used by `session-list`, the overlay commands and the `doctor` checks
 
-- For a rootless install from a checkout: Go 1.26.4 or newer for `./install.sh --build`, or curl, tar, sha256sum and [cosign](https://github.com/sigstore/cosign) 2.6.2+ (or 3.0.4+) for `./install.sh --binary`. The rpm and deb packages need neither.
+Only if you need them:
 
-- [git-filter-repo](https://github.com/newren/git-filter-repo) (required for `reown` — `pip install git-filter-repo`)
-
-- (Optional) nvm, uv, Go, rustup, RVM installed locally — the build mirrors whatever it finds
+- Rootless install from a checkout: Go 1.26.4 or newer for `--build`, or curl, tar, sha256sum and [cosign](https://github.com/sigstore/cosign) 2.6.2+ (or 3.0.4+) for `--binary`. The rpm and deb packages need neither.
+- `riotbox reown`: [git-filter-repo](https://github.com/newren/git-filter-repo) (`pip install git-filter-repo`)
+- Your host toolchains inside the container: nvm, uv, Go, rustup or RVM installed locally — the image build mirrors whatever it finds
 
 ## Install
 
 ```sh
-# System package (rpm — Fedora/RHEL/CentOS)
-sudo dnf install ./riotbox-<ver>-1.<arch>.rpm      # arch: x86_64 or aarch64
+# 1. Install (pick one)
+sudo dnf install ./riotbox-<ver>-1.<arch>.rpm   # Fedora/RHEL/CentOS; arch: x86_64 or aarch64
+sudo apt install ./riotbox_<ver>_<arch>.deb     # Debian/Ubuntu; arch: amd64 or arm64
+./setup.sh [--build|--binary]                   # rootless, from a checkout, also does step 2; asks to build riotbox-core (Go) or download it
 
-# System package (deb — Debian/Ubuntu)
-sudo apt install ./riotbox_<ver>_<arch>.deb        # arch: amd64 or arm64
+# 2. Get the host ready: configure podman, check credentials, build the image
+riotbox setup
 
-# Rootless (no sudo), from a checkout; ./setup.sh is the guided variant
-./install.sh --build     # compile riotbox-core with your Go toolchain
-./install.sh --binary    # or download the signed release binary
-
-riotbox build            # introspect the host and build the container image
-riotbox doctor           # run host preflight checks
+# 3. Go
+cd /path/to/your/project
+riotbox run "add tests for the auth module"
 ```
 
-Layouts, upgrading, the guided `./setup.sh` and manual setup are in [Installing and setting up RiotBox](docs/usage/installation.md).
+- Rootless podman needs fuse-overlayfs and changes to `storage.conf` and `containers.conf`; `riotbox setup` offers each one and asks before making it. Ctrl-D at a prompt answers no.
+- The first image build takes a while: it installs toolchains and security tools. If you skip it, the first `riotbox run` on a terminal offers to build.
+- Your Claude credentials are synced into each session; see [How it works](#how-it-works) and the [safety model](docs/usage/safety.md).
+
+Layouts, upgrading, `riotbox setup` in detail and manual setup are in [Installing and setting up RiotBox](docs/usage/installation.md).
 
 ## Quick start
 

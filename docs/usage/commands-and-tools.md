@@ -8,6 +8,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 | Command                               | Description                                                                                                                                 |
 |---------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| `riotbox setup`                       | Check and configure this host (podman, credentials), build the image, run doctor. Every change asks first; see [installation.md](installation.md#setup)|
 | `riotbox build`                       | Introspect host environment and build the container image                                                                                   |
 | `riotbox rebuild`                     | Force a clean rebuild with no layer cache                                                                                                   |
 | `riotbox update`                      | Re-pull LLM CLI tools — opencode, Pi core, Claude Code, plugins to latest; Pi's extensions, headroom, CodeGraph, Context Mode at pinned versions (large re-download) |

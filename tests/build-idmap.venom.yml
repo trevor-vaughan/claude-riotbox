@@ -196,3 +196,22 @@ testcases:
           - result.systemout ShouldContainSubstring "Proceed with build?"
           - result.systemout ShouldContainSubstring "Aborted by user"
           - result.systemout ShouldContainSubstring "prompt_ok=true"
+
+  - name: RIOTBOX_NONINTERACTIVE_BUILD=0 proceed prompt treats EOF as a decline
+    steps:
+      - type: exec
+        script: |
+          source "{{.root}}/tests/lib/build-test-helpers.sh"
+          setup_build_test "{{.root}}"
+          export TEST_UID=0 TEST_GID=0 PROBE_FAILURE=1
+          export RIOTBOX_NONINTERACTIVE_BUILD=0
+          # script gives build.sh a terminal; the prompt is only shown on one.
+          out="$(printf '' | script -qe -c "bash '${TEST_DIR}/proj/scripts/build.sh'" /dev/null 2>&1)" || true
+          echo "${out}"
+          [ ! -f "${TEST_DIR}/build-called" ] || { echo "BAD: built despite hitting EOF"; exit 1; }
+          echo "prompt_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "Proceed with build?"
+          - result.systemout ShouldContainSubstring "Aborted by user"
+          - result.systemout ShouldContainSubstring "prompt_ok=true"

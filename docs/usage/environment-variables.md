@@ -84,8 +84,8 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | `RIOTBOX_GH_GLAB` | `0` | `1` builds the `riotbox-gh-glab` flavor with the `gh` and `glab` CLIs. | [gh-glab.md](gh-glab.md#github-and-gitlab-the-riotbox-gh-glab-flavor) |
 | `RIOTBOX_DIAGRAMS` | `0` | `1` adds Chromium and `mmdc` to the image for rendering diagrams. | — |
 | `RIOTBOX_NONINTERACTIVE_BUILD` | `0` | `1` skips the proceed prompt before the image build; `0` or unset keeps it, and any other value is an error. | — |
-| `RIOTBOX_SETUP_YES` | `0` | `1` makes `setup.sh` accept its defaults without asking, like `--yes`; `0` or unset asks, and any other value is an error. | [installation.md](installation.md#setup) |
-| `RIOTBOX_SETUP_NO_IMAGE` | `0` | `1` makes `setup.sh` skip building the image, like `--no-image`; `0` or unset builds it, and any other value is an error. | [installation.md](installation.md#setup) |
+| `RIOTBOX_SETUP_YES` | `0` | `1` makes `riotbox setup` and `./setup.sh` answer yes to every prompt except `podman system reset` and the kernel metacopy change, which it never runs, like `--yes`; `0` or unset asks, and any other value is an error. | [installation.md](installation.md#setup) |
+| `RIOTBOX_SETUP_NO_IMAGE` | `0` | `1` makes `riotbox setup` and `./setup.sh` skip building the image, like `--no-image`; `0` or unset builds it, and any other value is an error. | [installation.md](installation.md#setup) |
 
 ## Diagnostics
 

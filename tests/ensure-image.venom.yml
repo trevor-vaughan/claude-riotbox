@@ -1,0 +1,201 @@
+name: ensure-image.sh — pre-launch image check and first-use build offer
+vars:
+  root: "."
+
+testcases:
+  - name: image present returns 0 without building
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          touch "${EI_STATE}/built"
+          "{{.root}}/libexec/ensure-image.sh" </dev/null
+          test ! -e "${EI_STATE}/build-ran" && echo NO_BUILD
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring NO_BUILD
+
+  - name: a localhost/-qualified image counts as present
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          touch "${EI_STATE}/built"
+          EI_LOCALHOST_ONLY=1 "{{.root}}/libexec/ensure-image.sh" </dev/null
+        assertions:
+          - result.code ShouldEqual 0
+
+  - name: missing runtime says so and points at riotbox setup
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          CONTAINER_CMD="${T}/no-such-engine" IMAGE_NAME=riotbox RIOTBOX_DIR="${T}" \
+            "{{.root}}/libexec/ensure-image.sh" </dev/null
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemerr ShouldContainSubstring "no container runtime found"
+          - result.systemerr ShouldContainSubstring "riotbox setup"
+          - result.systemerr ShouldNotContainSubstring "not found. Run"
+
+  - name: a failing engine is reported with its own error, not as a missing image
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          EI_ENGINE_FAIL=1 "{{.root}}/libexec/ensure-image.sh" </dev/null
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemerr ShouldContainSubstring "images' failed"
+          - result.systemerr ShouldContainSubstring "cannot connect to Podman socket"
+          - result.systemerr ShouldContainSubstring "riotbox doctor"
+          - result.systemerr ShouldNotContainSubstring "Image 'riotbox' not found"
+
+  - name: engine stderr warnings on success do not make a missing image look present
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          EI_ENGINE_WARN=1 "{{.root}}/libexec/ensure-image.sh" </dev/null
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemerr ShouldContainSubstring "Image 'riotbox' not found"
+
+  - name: missing image without a terminal errors, names riotbox setup, never builds
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          rc=0
+          "{{.root}}/libexec/ensure-image.sh" </dev/null || rc=$?
+          test ! -e "${EI_STATE}/build-ran" && echo NO_BUILD >&2
+          exit "${rc}"
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemerr ShouldContainSubstring "Image 'riotbox' not found"
+          - result.systemerr ShouldContainSubstring "riotbox setup"
+          - result.systemerr ShouldContainSubstring NO_BUILD
+
+  - name: on a terminal, a missing image is built with the launch's IMAGE_NAME, always asking first
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          export RIOTBOX_NONINTERACTIVE_BUILD=1
+          rc=0
+          script -qec "{{.root}}/libexec/ensure-image.sh" /dev/null </dev/null || rc=$?
+          echo "BUILT_AS=[$(cat "${EI_STATE}/build-image")]"
+          echo "NONINTERACTIVE=[$(cat "${EI_STATE}/build-noninteractive")]"
+          exit "${rc}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "is not built yet. Building it now; you can decline at the prompt below."
+          - result.systemout ShouldContainSubstring "BUILT_AS=[riotbox]"
+          - result.systemout ShouldContainSubstring "NONINTERACTIVE=[0]"
+
+  - name: on a terminal, declining at the build prompt fails the launch without an image
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          rc=0
+          EI_BUILD_DECLINE=1 script -qec "{{.root}}/libexec/ensure-image.sh" /dev/null </dev/null || rc=$?
+          test ! -e "${EI_STATE}/built" && echo NO_IMAGE
+          exit "${rc}"
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemout ShouldContainSubstring "Aborted by user"
+          - result.systemout ShouldContainSubstring NO_IMAGE
+          - result.systemout ShouldContainSubstring "riotbox setup"
+
+  - name: a failed build propagates its exit status
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          EI_BUILD_FAIL=1 script -qec "{{.root}}/libexec/ensure-image.sh" /dev/null </dev/null
+        assertions:
+          - result.code ShouldEqual 3
+          - result.systemout ShouldContainSubstring "Image 'riotbox' not found. Run 'riotbox setup'"
+
+  - name: a build that succeeds without producing the image still fails the launch
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          EI_BUILD_NO_IMAGE=1 script -qec "{{.root}}/libexec/ensure-image.sh" /dev/null </dev/null
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemout ShouldContainSubstring "Image 'riotbox' not found"
+
+  - name: a terminal stdin with redirected stderr never builds
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          rc=0
+          script -qec "{{.root}}/libexec/ensure-image.sh 2>${T}/err" /dev/null </dev/null || rc=$?
+          test ! -e "${EI_STATE}/build-ran" && echo NO_BUILD
+          cat "${T}/err" >&2
+          exit "${rc}"
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemout ShouldContainSubstring NO_BUILD
+          - result.systemerr ShouldContainSubstring "Image 'riotbox' not found"
+
+  - name: a terminal stdin with redirected stdout never builds
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          rc=0
+          script -qec "{{.root}}/libexec/ensure-image.sh >${T}/out" /dev/null </dev/null || rc=$?
+          test ! -e "${EI_STATE}/build-ran" && echo NO_BUILD
+          exit "${rc}"
+        assertions:
+          - result.code ShouldEqual 1
+          - result.systemout ShouldContainSubstring NO_BUILD
+          - result.systemout ShouldContainSubstring "Image 'riotbox' not found"
+
+  - name: a build already running says so once, without claiming the image is missing
+    steps:
+      - type: exec
+        script: |
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          source "{{.root}}/tests/lib/ensure-image-helpers.sh"
+          ei_setup "${T}"
+          cat >"${RIOTBOX_DIR}/scripts/build.sh" <<'FAKE'
+          #!/usr/bin/env bash
+          echo "ERROR: A build of 'riotbox' is already running; wait for it to finish, then try again." >&2
+          exit 75
+          FAKE
+          chmod +x "${RIOTBOX_DIR}/scripts/build.sh"
+          script -qec "{{.root}}/libexec/ensure-image.sh" /dev/null </dev/null
+        assertions:
+          - result.code ShouldEqual 75
+          - result.systemout ShouldContainSubstring "already running"
+          - result.systemout ShouldNotContainSubstring "not found"
