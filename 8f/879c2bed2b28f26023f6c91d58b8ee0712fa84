@@ -1,0 +1,41 @@
+docs/usage/environment-variables.internal
+  s_d4a97a1fe0492a::t_8d4ad988dbcb06 16
+docs/usage/environment-variables.md
+  s_d4a97a1fe0492a::t_d2e01430fd9482 37
+libexec/egress-lib.sh
+  s_d4a97a1fe0492a::t_1741a4ae0126d1 8-9,71-72,76-80
+libexec/egress.sh
+  s_d4a97a1fe0492a::t_4e3437234c5916 193
+libexec/hub.sh
+  s_d4a97a1fe0492a::t_009ca04d68b6af 108-114
+libexec/launch.sh
+  s_d4a97a1fe0492a::t_2fe6178ac8d564 24-25,31-35,115,440-443
+scripts/detect-mounts.sh
+  s_d4a97a1fe0492a::t_c09d735ce9915e 47,239
+scripts/lib/host-config.sh
+  s_d4a97a1fe0492a::t_01449b23208f1d 9-12,41-68,70,83,86-89,123
+tests/anywhere.venom.yml
+  s_d4a97a1fe0492a::t_9d85ada3715618 233-257
+tests/config-layer.venom.yml
+  s_d4a97a1fe0492a::t_53f3ee1fa4ae01 221-334
+tests/egress-launch.venom.yml
+  s_d4a97a1fe0492a::t_be308887059254 1216-1246
+tests/host-config.venom.yml
+  s_d4a97a1fe0492a::t_db7cb8358ad0e1 477-577
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f879c2bed2b28f26023f6c91d58b8ee0712fa84",
+  "prompts": {},
+  "sessions": {
+    "s_d4a97a1fe0492a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04e92065-e174-457b-8c47-18a45f4ced3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
