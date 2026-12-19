@@ -1,0 +1,19 @@
+bin/riotbox
+  s_38642717202651::t_8cdf905969e5be 594
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7883e94ab4a1de3d83207b36db043b231983dda0",
+  "prompts": {},
+  "sessions": {
+    "s_38642717202651": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5788a109-0d8c-46f2-a6a8-3f949e28c938",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
