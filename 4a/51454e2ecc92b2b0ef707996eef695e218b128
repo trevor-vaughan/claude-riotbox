@@ -2,6 +2,7 @@ scripts/lib/host-config.sh
   s_d4a97a1fe0492a::t_b692f5f4481bd4 187-214,217-219,221-255,267,306-315,319-350,352-365,373-374,380-381,387
 tests/host-config.venom.yml
   s_d4a97a1fe0492a::t_a5936a4e9786eb 578-673
+  s_d4a97a1fe0492a::t_b3822b2fa92283 607
 ---
 {
   "schema_version": "authorship/3.0.0",
