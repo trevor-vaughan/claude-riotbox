@@ -1,0 +1,43 @@
+.github/workflows/release.yml
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 58-59,76-77,119
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 1272-1273
+docs/dev/development.md
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 14,90
+docs/dev/riotbox-core.md
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 377,380-382,486-496
+  s_d5cc36d9cd8ea6::t_a99490ce02f57f 472
+go.mod
+  s_d5cc36d9cd8ea6::t_a5801c13f926f1 3,7-8,107,140,215,217-218,221-222
+README.md
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 38
+.taskfiles/release.yml
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 31,34
+tools/goreleaser/go.mod
+  s_d5cc36d9cd8ea6::t_a5801c13f926f1 1-342
+tests/lib/go-stub.sh
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 25
+.github/dependabot.yml
+  s_d5cc36d9cd8ea6::t_9db9407b7e5ce9 19-21
+  s_d5cc36d9cd8ea6::t_9d7003d24d5256 1-2
+go.sum
+  s_d5cc36d9cd8ea6::t_3b8f370965764d 144-147,181-182,218-219,295-296,310-311,332-335,389-390,431-432,435-438,513-514,524-525,561-562,572-573
+tools/goreleaser/go.sum
+  s_d5cc36d9cd8ea6::t_aede6483a07d5a 1-1113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "67929e4b6d9af59d78fa5f875ff3596cb288976e",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
