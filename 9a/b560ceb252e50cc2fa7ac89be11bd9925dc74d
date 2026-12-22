@@ -1,0 +1,58 @@
+docs/usage/agents.md
+  s_d5cc36d9cd8ea6::t_b9a73842d42a55 85
+agents/pi/git-ai.sh
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 17,24
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_b222b1a15a29d9 1497
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 1078
+libexec/egress-lib.sh
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 74
+scripts/configs/config
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 58
+tests/git-ai.venom.yml
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 956
+Containerfile
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 122-124,151,1193,1196-1198,1232-1234,1382
+docs/dev/agent-contract.md
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 694
+docs/dev/context-mode.md
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 199,563
+scripts/build.sh
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 174,251
+tests/Containerfile.test
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 91-92
+docs/dev/riotbox-core.md
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 468
+.github/workflows/release.yml
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 99
+  s_d5cc36d9cd8ea6::t_b9a73842d42a55 100
+docs/dev/egress.md
+  s_d5cc36d9cd8ea6::t_b222b1a15a29d9 959-963
+  s_d5cc36d9cd8ea6::t_95b68fc105ea34 964
+docs/usage/commands-and-tools.md
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 76
+container/pi/package.json
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 7
+docs/usage/troubleshooting.md
+  s_d5cc36d9cd8ea6::t_ed2fd3c5d470ab 85
+container/context-mode-package-lock.json
+  s_d5cc36d9cd8ea6::t_93f0ad4f226d45 9,13-15
+container/pi/package-lock.json
+  s_d5cc36d9cd8ea6::t_ce5993d299abd3 13,106-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9ab560ceb252e50cc2fa7ac89be11bd9925dc74d",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
