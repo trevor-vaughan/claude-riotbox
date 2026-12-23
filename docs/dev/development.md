@@ -11,7 +11,7 @@ Back to the [docs index](../README.md) · [project README](../../README.md)
 The following are only needed if you want to run the linters or tests locally (outside the container):
 
 - [task](https://taskfile.dev) — drives the maintainer build/test/lint/release targets
-- [Go](https://go.dev/dl/) 1.26.4 or newer (the `go` line of `go.mod`) — builds `riotbox-core` and runs its tests and linter. The Go dev tools (Ginkgo, ginkgoleaf, golangci-lint, GoReleaser) are pinned in `go.mod` and run through `go tool`, so they need no separate install
+- [Go](https://go.dev/dl/) 1.26.7 or newer (the `go` line of `go.mod`) — builds `riotbox-core` and runs its tests and linter. The Go dev tools (Ginkgo, ginkgoleaf, golangci-lint) are pinned in `go.mod` and run through `go tool`, so they need no separate install. GoReleaser is pinned in its own `tools/goreleaser/go.mod`, and `task release:package` needs the newer Go that file names
 - [shellcheck](https://www.shellcheck.net/) — shell script linter (`dnf install ShellCheck` or `brew install shellcheck`)
 - [hadolint](https://github.com/hadolint/hadolint) — Dockerfile linter (`brew install hadolint` or download from [releases](https://github.com/hadolint/hadolint/releases))
 - [venom](https://github.com/ovh/venom) — integration test runner (downloaded automatically inside the test container)
@@ -87,7 +87,7 @@ cargo install git-cliff --version 2.14.2
 
 Each run regenerates `CHANGELOG.md` in full rather than prepending to it. The release commit itself is skipped by a `cliff.toml` commit parser, so regenerating later reproduces the same file.
 
-Pushing a `v*` tag triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml). A `gate` job checks that the tag equals `VERSION` and runs `task go:lint` and `task go:test`; the venom suites need podman and have already run on `main` in `test.yml`. A `publish` job then runs [GoReleaser](https://goreleaser.com/) (v2.17.0, pinned in `go.mod`'s `tool` block) as configured in [`.goreleaser.yaml`](../../.goreleaser.yaml). The GitHub release for the tag gets the per-arch `riotbox-core` archives, the rpm and deb packages, an SBOM for each, and `checksums.txt` with its keyless cosign signature. [docs/dev/riotbox-core.md § Releasing](riotbox-core.md#releasing) lists every file name.
+Pushing a `v*` tag triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml). A `gate` job checks that the tag equals `VERSION` and runs `task go:lint` and `task go:test`; the venom suites need podman and have already run on `main` in `test.yml`. A `publish` job then runs [GoReleaser](https://goreleaser.com/) (v2.20.6, pinned in `tools/goreleaser/go.mod`) as configured in [`.goreleaser.yaml`](../../.goreleaser.yaml). The GitHub release for the tag gets the per-arch `riotbox-core` archives, the rpm and deb packages, an SBOM for each, and `checksums.txt` with its keyless cosign signature. [docs/dev/riotbox-core.md § Releasing](riotbox-core.md#releasing) lists every file name.
 
 Every archive, package, SBOM and `checksums.txt` also gets a GitHub build-provenance attestation. The release notes are that version's section of the committed `CHANGELOG.md`, extracted by [`.taskfiles/scripts/changelog-section.sh`](../../.taskfiles/scripts/changelog-section.sh), so the published notes and the file in the repository cannot disagree.
 

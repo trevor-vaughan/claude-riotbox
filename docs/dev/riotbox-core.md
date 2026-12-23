@@ -374,12 +374,12 @@ not directories use `unlink(2)` with no `rmdir` fallback, as `rm -f` did.
 
 `scripts/build-core.sh` builds with `GOTOOLCHAIN=local`, `-trimpath` and
 `-ldflags "-s -w -X main.version=<VERSION>"`, the same flags as the release.
-`GOTOOLCHAIN=local` makes a Go older than `go.mod`'s `go` line (1.26.4) fail with the required version in the message instead of downloading a
+`GOTOOLCHAIN=local` makes a Go older than `go.mod`'s `go` line (1.26.7) fail with the required version in the message instead of downloading a
 newer toolchain. Edits to Go sources take effect only after a rebuild.
 
-Ginkgo, ginkgoleaf, golangci-lint and GoReleaser are pinned in the `tool` block
-of `go.mod` and run with `go tool <name>`. None of them is compiled into
-`riotbox-core`.
+Ginkgo, ginkgoleaf and golangci-lint are pinned in the `tool` block of `go.mod`
+and run with `go tool <name>`. GoReleaser has its own module; see
+[Releasing](#releasing). None of them is compiled into `riotbox-core`.
 
 ## Tests
 
@@ -465,11 +465,11 @@ The steps are the ones in [README § Releasing](development.md#releasing):
   the job lists:
   - SHA-pinned actions: `checkout`, `setup-go` (which downloads the Go
     toolchain), `cosign-installer` and `attest-build-provenance`;
-  - the syft release tarball (v1.57.2), fetched with `curl` and checked
+  - the syft release tarball (v1.58.0), fetched with `curl` and checked
     against a sha256 hard-coded in the workflow;
   - `.taskfiles/scripts/changelog-section.sh` from this repository, for the
     release notes;
-  - `go tool goreleaser release`, version-pinned in `go.mod` and verified by
+  - `go tool goreleaser release`, version-pinned in `tools/goreleaser/go.mod` and verified by
     `go.sum`, with `GORELEASER_CURRENT_TAG` set to the pushed tag so that
     another tag on the same commit cannot be released by mistake.
 
@@ -483,8 +483,17 @@ as this repository's release workflow. `gate` takes everything `publish` does
 not need: the `task` install script, which is unpinned, and the lint and test
 runs.
 
-GoReleaser v2.17.0 is the pinned version. Later v2 releases need a newer Go
-than `go.mod`'s floor of 1.26.4. The release produces:
+GoReleaser v2.20.6 is pinned in its own module, `tools/goreleaser/go.mod`, and
+runs from the repository root with
+`go tool -modfile=tools/goreleaser/go.mod goreleaser`. It needs Go 1.27.4. In the
+root `go.mod` it would raise the floor of `install.sh --build` to that, above
+the Go that Fedora 44 and Ubuntu 26.04 package. `publish` therefore sets up the
+Go of `tools/goreleaser/go.mod`, and the released `riotbox-core` is compiled
+with it. With an older Go, `task release:package` downloads that toolchain, or
+fails where `GOTOOLCHAIN=local` is set.
+
+To bump it, run `go get -tool github.com/goreleaser/goreleaser/v2@latest` and
+`go mod tidy` in `tools/goreleaser/`. The release produces:
 
 | Asset | Notes |
 |---|---|

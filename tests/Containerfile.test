@@ -88,8 +88,8 @@ RUN curl --proto '=https' --tlsv1.2 -sSfL \
 #
 # amd64 only: this image's venom download is already amd64-only, and upstream
 # names that asset git-ai-linux-x64.
-ARG GIT_AI_VERSION=v1.7.7
-ARG GIT_AI_SHA256_AMD64=d24b14e6b4cb255e979c3017464bdcc442caf9e61d8eec4085ba7850999c0707
+ARG GIT_AI_VERSION=v1.7.8
+ARG GIT_AI_SHA256_AMD64=db443fed985c5be6427ed2ab7d3dc2518a44aa0f29f95e3ff6f82fa7936061d8
 RUN curl --proto '=https' --tlsv1.2 -sSfL \
         -o /tmp/git-ai \
         "https://github.com/git-ai-project/git-ai/releases/download/${GIT_AI_VERSION}/git-ai-linux-x64" && \

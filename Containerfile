@@ -119,9 +119,9 @@ RUN bash -o pipefail -c '\
 #      curl -fsSL https://github.com/git-ai-project/git-ai/releases/download/v<VER>/SHA256SUMS \
 #        | grep -E 'git-ai-linux-(x64|arm64)$'
 #   3. Update GIT_AI_VERSION + GIT_AI_SHA256_AMD64 + GIT_AI_SHA256_ARM64 below
-ARG GIT_AI_VERSION=v1.7.7
-ARG GIT_AI_SHA256_AMD64=d24b14e6b4cb255e979c3017464bdcc442caf9e61d8eec4085ba7850999c0707
-ARG GIT_AI_SHA256_ARM64=7e33831830e6abdf5f05d02d38ae98faec990ab4d93b7f60dd96c764d0b20514
+ARG GIT_AI_VERSION=v1.7.8
+ARG GIT_AI_SHA256_AMD64=db443fed985c5be6427ed2ab7d3dc2518a44aa0f29f95e3ff6f82fa7936061d8
+ARG GIT_AI_SHA256_ARM64=ecfacc19c77afb75a6228a5cf1e5da71b62510160ad6aa7af990162920d98dfa
 RUN bash -o pipefail -c '\
     ARCH=$(uname -m | sed "s/x86_64/amd64/" | sed "s/aarch64/arm64/") && \
     case "${ARCH}" in \
@@ -148,7 +148,7 @@ FROM quay.io/centos/centos:stream10 AS runtime
 # Dockerfile SHELL directive (which OCI image config doesn't support).
 
 # ── Build args (populated by build.sh from host introspection) ────────────────
-ARG NVM_INSTALLER_VERSION=0.41.0
+ARG NVM_INSTALLER_VERSION=0.42.0
 ARG NODE_VERSIONS="20"
 ARG NODE_DEFAULT="20"
 ARG UV_VERSION="latest"
@@ -1190,12 +1190,12 @@ RUN npm install -g "@colbymchenry/codegraph@${CODEGRAPH_VERSION}" && \
 # untranslated (x86_64, aarch64) rather than venom's sed to amd64/arm64, and
 # each arm sets upstream's asset name beside the digest that goes with it, so
 # the two cannot drift apart. And BUN_VERSION is bare where VENOM_VERSION
-# carries a leading v — `bun --version` prints 1.4.5, so the bare form is what
+# carries a leading v — `bun --version` prints 1.5.0, so the bare form is what
 # the check at the end can compare against, and the URL puts the v back as part
 # of the bun-v${BUN_VERSION} tag.
-ARG BUN_VERSION=1.4.5
-ARG BUN_SHA256_AMD64=dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463
-ARG BUN_SHA256_ARM64=18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84
+ARG BUN_VERSION=1.5.0
+ARG BUN_SHA256_AMD64=95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d
+ARG BUN_SHA256_ARM64=24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159
 RUN bash -o pipefail -c '\
     set -e; \
     case "$(uname -m)" in \
@@ -1229,9 +1229,9 @@ RUN bash -o pipefail -c '\
 #   3. Update JSONSCHEMA_VERSION + JSONSCHEMA_SHA256_AMD64 + JSONSCHEMA_SHA256_ARM64
 # JSONSCHEMA_VERSION is bare: it is both the asset's name and what
 # `jsonschema version` prints, which the check at the end compares.
-ARG JSONSCHEMA_VERSION=17.3.3
-ARG JSONSCHEMA_SHA256_AMD64=2b2f91d5b429ee8f440d11c0413a24d6acc1406d209989fb618e39f4ff1157ed
-ARG JSONSCHEMA_SHA256_ARM64=5e1f1324511fec432f33333ce1d6ca2f827a678c611657feac3670d81ebce608
+ARG JSONSCHEMA_VERSION=17.3.4
+ARG JSONSCHEMA_SHA256_AMD64=826becd7951e087b954d873554ae2d6f690e9508b0f411afa7524b5a47e827fa
+ARG JSONSCHEMA_SHA256_ARM64=9e6ec9c1e88bff1e323afa2907581e931153e712f8d9da3c4cb6952a8b51d432
 RUN bash -o pipefail -c '\
     set -e; \
     case "$(uname -m)" in \
@@ -1379,7 +1379,7 @@ RUN bash -o pipefail -c '\
 # The trailing npm cache strip is the one "Why every npm layer empties
 # /home/llm/.npm" explains. It runs last, after the probes.
 ARG CONTEXT_MODE_NODE=24.24.0
-ARG CONTEXT_MODE_VERSION=2.2.12
+ARG CONTEXT_MODE_VERSION=2.2.23
 ENV RIOTBOX_CM_PLUGIN_DIR=/home/llm/.riotbox/context-mode-plugin
 COPY --chown=llm:llm container/context-mode-package-lock.json \
     /tmp/context-mode-package-lock.json

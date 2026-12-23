@@ -22,7 +22,7 @@ install_go_stub() {
 set -euo pipefail
 [[ "\${1:-}" == build ]] || { echo "go stub: unsupported: \$*" >&2; exit 2; }
 if [[ ${q_mode} == fail ]]; then
-	echo "go: go.mod requires go >= 1.26.4 (running go 1.25.0; GOTOOLCHAIN=local)" >&2
+	echo "go: go.mod requires go >= 1.26.7 (running go 1.25.0; GOTOOLCHAIN=local)" >&2
 	exit 1
 fi
 out=""

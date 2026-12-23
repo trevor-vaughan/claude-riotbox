@@ -82,7 +82,7 @@ cat ~/.claude/debug/latest
 
 - **Did the support land?** The signal differs per agent, and on Claude it changed in this release.
   - **`--agent=claude`** — there is no `[context-mode]` startup line any more, because riotbox no longer writes Claude's wiring.
-    - The plugin registration prints instead, on stdout: `  [plugins] Context Mode 2.2.12 registered at /home/llm/.riotbox/context-mode-plugin/v2.2.12.` **Do not read that line, or its absence, as the answer.**
+    - The plugin registration prints instead, on stdout: `  [plugins] Context Mode 2.2.23 registered at /home/llm/.riotbox/context-mode-plugin/v2.2.23.` **Do not read that line, or its absence, as the answer.**
     - It is printed only by a call that changed the registry, and how often that happens depends on your host: with no `context-mode` under `~/.claude/plugins` it prints on the first run and then goes quiet, while with one mounted the host merge overwrites the entry every start and the line prints on every run — twice on the first.
     - The definitive negative signal is on stderr instead: `  [context-mode] WARN: no Context Mode plugin is installed and enabled in this session`.
     - To check a quiet session directly, look for the plugin: `riotbox run "/context-mode:ctx-doctor"`, or `jq '.plugins["context-mode@context-mode"]' ~/.local/share/riotbox/<session>/.claude/plugins/installed_plugins.json`.
