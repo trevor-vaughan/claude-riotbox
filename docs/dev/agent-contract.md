@@ -691,7 +691,7 @@ upstream writes for each one has a different shape:
   - The tighter gate leaves that file alone and only takes the file whose shape
     matches what a real `git-ai install-hooks` run produces.
 - **`agents/pi/git-ai.sh`** is content-gated too, but upstream's Pi template
-  (v1.7.5 to v1.7.7) carries no banner.
+  (v1.7.5 to v1.7.8) carries no banner.
   - It removes `~/.pi/agent/extensions/git-ai.ts` only when the file's first 12
     lines hold **both** of two template lines exactly as upstream writes them:
     the comment `// Optional user-owned override file. Managed installer never writes it.`

@@ -55,7 +55,8 @@ jobs:
   #     bundles inside the action), attest-build-provenance
   #   - the syft tarball below, verified against a hard-coded sha256
   #   - .taskfiles/scripts/changelog-section.sh, from this repository
-  #   - `go tool goreleaser`, version-pinned in go.mod and verified by go.sum
+  #   - `go tool goreleaser`, version-pinned in tools/goreleaser/go.mod and
+  #     verified by the go.sum beside it
   # No curl|sh installers, no task. Put anything else in `gate`.
   publish:
     needs: gate
@@ -72,7 +73,8 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          # GoReleaser needs a newer Go than the root go.mod asks for.
+          go-version-file: tools/goreleaser/go.mod
           cache: false
 
       - name: Release notes from CHANGELOG.md
@@ -96,8 +98,8 @@ jobs:
       # https://github.com/anchore/syft/releases/download/<version>/syft_<number>_checksums.txt
       - name: Install syft (checksum-verified)
         env:
-          SYFT_VERSION: v1.57.2
-          SYFT_SHA256: ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+          SYFT_VERSION: v1.58.0
+          SYFT_SHA256: 8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8
         run: |
           set -euo pipefail
           archive="syft_${SYFT_VERSION#v}_linux_amd64.tar.gz"
@@ -114,7 +116,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Release exactly the tag the gate checked, even if several tags point at HEAD.
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
-        run: go tool goreleaser release --clean --release-notes "${RUNNER_TEMP}/release-notes.md"
+        run: go tool -modfile=tools/goreleaser/go.mod goreleaser release --clean --release-notes "${RUNNER_TEMP}/release-notes.md"
 
       # GitHub-native SLSA build provenance for every published artifact.
       # Verify with: gh attestation verify <file> --repo trevor-vaughan/claude-riotbox

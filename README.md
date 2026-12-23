@@ -35,7 +35,7 @@ Required:
 
 Only if you need them:
 
-- Rootless install from a checkout: Go 1.26.4 or newer for `--build`, or curl, tar, sha256sum and [cosign](https://github.com/sigstore/cosign) 2.6.2+ (or 3.0.4+) for `--binary`. The rpm and deb packages need neither.
+- Rootless install from a checkout: Go 1.26.7 or newer for `--build`, or curl, tar, sha256sum and [cosign](https://github.com/sigstore/cosign) 2.6.2+ (or 3.0.4+) for `--binary`. The rpm and deb packages need neither.
 - `riotbox reown`: [git-filter-repo](https://github.com/newren/git-filter-repo) (`pip install git-filter-repo`)
 - Your host toolchains inside the container: nvm, uv, Go, rustup or RVM installed locally — the image build mirrors whatever it finds
 

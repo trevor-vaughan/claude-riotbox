@@ -73,7 +73,7 @@ The image comes with a broad set of tools pre-installed so the agent can start w
 
 - [`lola`](https://github.com/LobsterTrap/lola) — AI Skills Package Manager (cross-assistant skill distribution)
 - [`context-mode`](https://github.com/mksglu/context-mode) — context-window optimization (opt-in per session, see [Context Mode](context-compression.md#context-mode-opt-in))
-- [`git-ai`](https://github.com/git-ai-project/git-ai) v1.7.7 — AI-authorship attribution via git notes, pinned per-arch and SHA256-verified (**on by default**, see [AI-authorship attribution](authorship.md#ai-authorship-attribution-git-ai))
+- [`git-ai`](https://github.com/git-ai-project/git-ai) v1.7.8 — AI-authorship attribution via git notes, pinned per-arch and SHA256-verified (**on by default**, see [AI-authorship attribution](authorship.md#ai-authorship-attribution-git-ai))
 - [`bun`](https://github.com/oven-sh/bun) — JS and TS runtime, pinned and SHA256-verified. It is here for Context Mode's `ctx_execute` sandbox, which needs it to run TypeScript snippets; it is on `PATH` and usable directly. Context Mode's Claude hooks do **not** use it — they run the image's pinned Node.
 - [`jsonschema`](https://github.com/sourcemeta/jsonschema) — JSON Schema validator, linter and formatter CLI, pinned and SHA256-verified. It replaces the `python3-jsonschema` library the image used to carry.
 

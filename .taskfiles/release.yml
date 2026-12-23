@@ -28,8 +28,8 @@ tasks:
       # stops GoReleaser refusing to start when several forge tokens are set.
       GORELEASER_FORCE_TOKEN: github
     cmds:
-      - go tool goreleaser check
+      - go tool -modfile=tools/goreleaser/go.mod goreleaser check
       # --skip=sign,sbom: signing needs the release workflow's OIDC identity
       # and SBOMs need syft; both run only in .github/workflows/release.yml.
-      - go tool goreleaser release --snapshot --clean --skip=sign,sbom
+      - go tool -modfile=tools/goreleaser/go.mod goreleaser release --snapshot --clean --skip=sign,sbom
       - ls -1 dist

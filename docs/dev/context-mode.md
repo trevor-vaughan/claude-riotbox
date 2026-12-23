@@ -196,7 +196,7 @@ sit in session mounts, so they persist; an enabled session prints one
 
 ## Which tools are actually intercepted
 
-At 2.2.12 the staged plugin's `hooks/claude-code.json` routes `PreToolUse` for
+At 2.2.23 the staged plugin's `hooks/claude-code.json` routes `PreToolUse` for
 
 `Bash`, `PowerShell`, `Read`, `Grep`, `WebFetch`, `Write`, `Edit`,
 `NotebookEdit` and the plugin's own `ctx_*` tools,
@@ -560,7 +560,7 @@ wire verb printed one; there is no wire verb. The equivalent signal now comes
 from the registration, on stdout during plugin setup:
 
 ```text
-  [plugins] Context Mode 2.2.12 registered at /home/llm/.riotbox/context-mode-plugin/v2.2.12.
+  [plugins] Context Mode 2.2.23 registered at /home/llm/.riotbox/context-mode-plugin/v2.2.23.
 ```
 
 It is printed only by a call that actually changed something. **How often that

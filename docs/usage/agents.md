@@ -82,7 +82,7 @@ Pi core tracks the latest release, like opencode and Claude Code: each image bui
 
 | Extension | Provides |
 |---|---|
-| `pi-subagents@0.90.0` | `subagent` tool — delegate work to child agents |
+| `pi-subagents@0.91.0` | `subagent` tool and its `subagent_*` companions (status, steer, resume, stop, workflow and others) — delegate work to child agents |
 | `@juicesharp/rpiv-ask-user-question@2.16.0` | `ask_user_question` tool — structured questions instead of guesses |
 | `@juicesharp/rpiv-todo@2.16.0` | `todo` tool and `/todos` |
 

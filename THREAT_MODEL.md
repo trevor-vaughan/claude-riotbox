@@ -1075,7 +1075,7 @@ Headroom and Context Mode, so its surface is live in every session unless a user
 turns it off.
 
 **A new binary and its provenance.** `git-ai` is a static-PIE ELF pulled from a
-GitHub release asset, pinned by version (`v1.7.7`) and per-arch SHA256 in the
+GitHub release asset, pinned by version (`v1.7.8`) and per-arch SHA256 in the
 `Containerfile` — the same download-then-verify shape venom and bun
 already get, in place of upstream's own curl-to-shell
 installer. The same limit applies as everywhere else in this image: the digest is
@@ -1269,7 +1269,8 @@ keeps the `publish` job, which signs, to a short fixed list: the SHA-pinned
 actions `checkout`, `setup-go`, `cosign-installer` and
 `attest-build-provenance`; a syft tarball checked against a sha256 hard-coded in
 the workflow; `.taskfiles/scripts/changelog-section.sh` from this repository;
-and `go tool goreleaser`, pinned in `go.mod` and verified by `go.sum`. It
+and `go tool goreleaser`, pinned in `tools/goreleaser/go.mod` and verified by
+the `go.sum` beside it. It
 releases exactly the pushed tag (`GORELEASER_CURRENT_TAG`).
 
 Everything else runs
@@ -1494,7 +1495,7 @@ egress proxy; without the flag the agent's HTTPS goes out directly.
   - Every 403 the proxy sends carries a `text/plain` body and an `x-riotbox-egress: denied <authority>` header; a refused CONNECT's body names the session and the `riotbox egress allow` command, and the agent's system prompt says the same.
   - The authority is chosen by the agent, the untrusted party, and reflected in the header and the body, so a prompt-injected agent can make the command it relays name a host of its choosing.
   - The listener speaks HTTP/1 only (`codec_type: HTTP1`): with Envoy's default it also took cleartext HTTP/2, whose CONNECT passed `; $ ( ) ' &` and the other RFC 3986 sub-delimiters into the body's `riotbox egress allow` line.
-  - Checked against the pinned Envoy (1.40.1), an HTTP/2 connection is now refused with a bare 400, and an HTTP/1.1 CONNECT whose target holds anything but letters, digits, `-`, `.` and `:` is refused with a bare 400 too, so a refused CONNECT's text holds only those.
+  - Checked against Envoy 1.40.1, an HTTP/2 connection is now refused with a bare 400, and an HTTP/1.1 CONNECT whose target holds anything but letters, digits, `-`, `.` and `:` is refused with a bare 400 too, so a refused CONNECT's text holds only those.
   - A plain-HTTP 403 still reflects the `Host` header, which may hold such characters, but its body holds no command.
   - The text tells the user to check the host before running it.
   - Neither holds a secret, and neither widens the allowlist by itself: only the user, on the host, can run the command.

@@ -956,10 +956,12 @@ container cannot create networks, so the E2E suite runs on the host.
 ## Bumping Envoy
 
 Change `RIOTBOX_EGRESS_DEFAULT_IMAGE` in `libexec/egress-lib.sh` (tag and
-digest, from `podman pull` then
-`podman image inspect --format '{{.Digest}}'`), and the commented default in
-`scripts/configs/config`. Run `task test:egress-e2e`: it reads the image from
-`egress-lib.sh`, validates the config with the new Envoy, and fails if the
+digest, from
+`skopeo inspect --no-tags --format '{{.Digest}}' docker://docker.io/envoyproxy/envoy:<tag>`),
+and the commented default in `scripts/configs/config`. That prints the digest of
+the multi-arch index. `podman image inspect` prints the one for this host's
+architecture alone, and a pin on that breaks every other architecture. Run
+`task test:egress-e2e`: it reads the image from `egress-lib.sh`, validates the config with the new Envoy, and fails if the
 readiness line changed. The validate spec also renders an interception: a
 new Envoy must still ship `envoy.filters.http.credential_injector`,
 `envoy.http.injected_credentials.generic`, the internal listener bootstrap
