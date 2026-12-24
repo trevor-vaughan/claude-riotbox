@@ -1,0 +1,43 @@
+tests/git-box-e2e.venom.yml
+  s_d5cc36d9cd8ea6::t_1367d1bcaebcf6 302-303
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_cf55faae635980 911-913,934-949,954-958,962-964,986-989,991-1002
+docs/usage/commands-and-tools.md
+  s_d5cc36d9cd8ea6::t_e38f018c03d335 36
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_2dfe24e2d2e06c 113-114,138-153,437-439
+libexec/checkpoint.sh
+  s_d5cc36d9cd8ea6::t_062445024ceb59 384-386,393-397,415-421,560-562,569-573,708,710,764,778,808-810,826-827,831,947,970-976,984-985,987,989-993,996,1003,1037
+libexec/checkpoints.sh
+  s_d5cc36d9cd8ea6::t_6a838d2a262717 84-85,136-146,149-152,154-160,162,172-196,234,266-270,343,349-350,353-362,364-365,392,429-444,446-451,453,458,647-654,672,836,1130-1133,1136,1142-1143,1145,1147-1150
+scripts/lib/git-box-guest.sh
+  s_d5cc36d9cd8ea6::t_3db4fa0e9550d9 82-91,99-104,114-117,132-152,158-161,165-190
+scripts/lib/git-box-refs-lib.sh
+  s_d5cc36d9cd8ea6::t_f487eabb09b2c4 78-83,86,88-101,107,111
+scripts/lib/git-box-snapshot.sh
+  s_d5cc36d9cd8ea6::t_bd943d2ace3d93 36-45,219-229,255,279,300-301,303,306,346,349,356-362,378,394,419,428-431,453-454,465,475,503,507
+scripts/lib/git-box.sh
+  s_d5cc36d9cd8ea6::t_4f734234a7a1a2 127-130,159-161,542,549,573-577,579-601,820
+tests/checkpoints-verb.venom.yml
+  s_d5cc36d9cd8ea6::t_b063b5ef16695a 89-91
+tests/git-box-attacks.venom.yml
+  s_d5cc36d9cd8ea6::t_0f3a2d937adbc6 856-1144
+tests/git-box-parity.venom.yml
+  s_d5cc36d9cd8ea6::t_120045d4a7383f 627
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8594c635c8107c2a73e6f7c95a134047c2659768",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
