@@ -1,0 +1,60 @@
+libexec/launch.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 159-163,209-210,510-518,522,552,554,556-559
+scripts/mount-projects.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 12-15,48-49,180-181,187,203-204,209-210,216-221,261-283,975-979
+  s_d5cc36d9cd8ea6::t_1d1ccd2b8aad70 980
+scripts/lib/mount-pins-guest.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 1-50
+tests/mount-pins.venom.yml
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 1-210
+docs/usage/runtime-modes.md
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 91
+bin/riotbox
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 465-477,522,529,536,560,574,697
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 417,445
+scripts/lib/mount-pins.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 1-183
+docs/usage/environment-variables.internal
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 14,42
+libexec/extra-args.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 41-45
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 571-609,646-650,1718-1721,1781
+tests/config-protect-e2e.venom.yml
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 1,6-7,40-86
+tests/isolation-switches.venom.yml
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 71
+tests/extra-args.venom.yml
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 87-101,185-188,262
+tests/lib/mount-pins-helpers.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 1-103
+docs/dev/mount-projects.md
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 5,262-277,280-282
+tests/anywhere.venom.yml
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 828,844
+libexec/run.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 54
+tests/lib/wrapper-test-helpers.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 87-88,91-94
+docs/usage/troubleshooting.md
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 102-111
+docs/usage/mounts.md
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4012c5c91b4f5c6108ea03cbb40782c7b2c819bc",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
