@@ -1,0 +1,19 @@
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_9c3b115e9c814b 432-433
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "61048e5689cf873260e004164919065252a90959",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
