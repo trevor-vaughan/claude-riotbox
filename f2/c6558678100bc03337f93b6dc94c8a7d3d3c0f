@@ -1,0 +1,25 @@
+scripts/overlay.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 781-783,789-790,985,997-998,1175-1180,1182,1184,1186,1188,1191-1193,1195-1213,1215-1284,1288-1308
+tests/lib/overlay-test-helpers.sh
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 98-123
+tests/overlay.venom.yml
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 1858-1974
+docs/usage/overlay.md
+  s_d5cc36d9cd8ea6::t_dfb36909f126eb 95-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f2c6558678100bc03337f93b6dc94c8a7d3d3c0f",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
