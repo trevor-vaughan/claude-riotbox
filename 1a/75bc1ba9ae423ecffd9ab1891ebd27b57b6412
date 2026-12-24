@@ -1,0 +1,90 @@
+libexec/install-hooks.sh
+  s_d5cc36d9cd8ea6::t_64b86cc99c9c72 20-21,47-49,123-126,132,206-226
+  s_d5cc36d9cd8ea6::t_5fd81543b8e9d0 172,273
+  s_d5cc36d9cd8ea6::t_fb7ba10ff7d21f 227
+libexec/checkpoints.sh
+  s_d5cc36d9cd8ea6::t_b4cf0cd95e61b5 150-153
+  s_d5cc36d9cd8ea6::t_8702952b0f2f9c 991,1023,1145
+  s_d5cc36d9cd8ea6::t_f08bcc294a867f 84-85,131,136-149,154-158,175-190,202-204,206,255,374-379,586-590,1435-1436,1457-1458,1461,1536-1539
+scripts/lib/git-box-refs-lib.sh
+  s_d5cc36d9cd8ea6::t_8abf7837c02897 9-41,49-50,62-64,81,98-99
+  s_d5cc36d9cd8ea6::t_48ce2b4f052bd0 87
+scripts/repair-ai-notes.sh
+  s_d5cc36d9cd8ea6::t_5fd81543b8e9d0 80,182
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_9ce0aa4b903939 238
+  s_d5cc36d9cd8ea6::t_58eaddf476bf59 34-35,225-233,364
+  s_d5cc36d9cd8ea6::t_3ea82b4d1bfb59 122-123,419-421
+tests/git-box-attacks.venom.yml
+  s_d5cc36d9cd8ea6::t_f08bcc294a867f 788
+  s_d5cc36d9cd8ea6::t_7920444979c594 338
+  s_d5cc36d9cd8ea6::t_d8df2346e5cf9a 507-519,522-525,527-536,538-541,543-546,548-638,640-787,789-855
+  s_d5cc36d9cd8ea6::t_86d9fdf12aa8a4 520-521,526,537,547,639
+  s_d5cc36d9cd8ea6::t_5771abc1a9a6fd 542
+scripts/lib/git-box-guest.sh
+  s_d5cc36d9cd8ea6::t_465913b93b1292 23-28,119-156,158-225,258,309-310,319
+  s_d5cc36d9cd8ea6::t_294a4b9c61fab4 106-107,259
+scripts/lib/git-box-snapshot.sh
+  s_d5cc36d9cd8ea6::t_5771abc1a9a6fd 271-272
+  s_d5cc36d9cd8ea6::t_294a4b9c61fab4 290-316,335,348,350,359-361,363,367-371,374-375,427-429
+  s_d5cc36d9cd8ea6::t_465913b93b1292 267-270,273-274
+  s_d5cc36d9cd8ea6::t_d1d76748d57538 399,401,439
+scripts/lib/git-box.sh
+  s_d5cc36d9cd8ea6::t_d1969888f41321 53-54,72-74,115-116,143,147
+  s_d5cc36d9cd8ea6::t_5fd81543b8e9d0 67-70,75-77,97-98,111-114,156-161,210-214,349,351,353-371,377-381,383-384,429-430,437-439,442-459,534,577,597,602-607,646-647,681-684,692,731-746,784-788,813,815
+  s_d5cc36d9cd8ea6::t_7d29e99eef7e72 129-142,144-146,148-152,685-687,690,717-722,747,763,765-766,768-775,789,807,853,884-905,908-910,916
+  s_d5cc36d9cd8ea6::t_b6f2a00f503c8d 436,440-441
+  s_d5cc36d9cd8ea6::t_e7654189574038 748
+libexec/checkpoint.sh
+  s_d5cc36d9cd8ea6::t_edf3082beb5886 972
+  s_d5cc36d9cd8ea6::t_d1d76748d57538 83-84,86-89,368-369,372,374,376,384-385,387,389,393-408,479-482,499,516,528,563,582,588,590-591,593,598-603,613,617,757,802,807,923,945-950,952-953,958,962,965
+  s_d5cc36d9cd8ea6::t_1a6901a1407f4a 914,924,989-1014,1016
+scripts/lib/git-box-reown.sh
+  s_d5cc36d9cd8ea6::t_8abf7837c02897 12-13,21,27-33,45-46,74-75,121,169,176-177,186,191-198
+  s_d5cc36d9cd8ea6::t_5771abc1a9a6fd 19-20,107
+tests/install-hooks.venom.yml
+  s_d5cc36d9cd8ea6::t_6094ecd39f109e 792-808,811-818
+  s_d5cc36d9cd8ea6::t_fb9415c653f45c 809-810
+tests/git-box-parity.venom.yml
+  s_d5cc36d9cd8ea6::t_37ab6898ebb956 554
+  s_d5cc36d9cd8ea6::t_5771abc1a9a6fd 298
+  s_d5cc36d9cd8ea6::t_6094ecd39f109e 415-417,497-516,521-545,550-553,555-686
+  s_d5cc36d9cd8ea6::t_82a9059c93ab6a 304-307
+  s_d5cc36d9cd8ea6::t_fb9415c653f45c 517-520
+  s_d5cc36d9cd8ea6::t_ee8caa09a94fb6 546-549
+scripts/lib/git-box-hooks.sh
+  s_d5cc36d9cd8ea6::t_1a6901a1407f4a 44
+  s_d5cc36d9cd8ea6::t_294a4b9c61fab4 11,25,27-29,40-41
+scripts/lib/git-box-refs.sh
+  s_d5cc36d9cd8ea6::t_b4cf0cd95e61b5 14-15
+  s_d5cc36d9cd8ea6::t_f08bcc294a867f 53-67
+scripts/reown-commits.sh
+  s_d5cc36d9cd8ea6::t_7d29e99eef7e72 595
+  s_d5cc36d9cd8ea6::t_5771abc1a9a6fd 188,232,426,429-430
+  s_d5cc36d9cd8ea6::t_832b8b7ae619b5 427-428
+  s_d5cc36d9cd8ea6::t_8702952b0f2f9c 17-18,49-56,168,189-190,194-220,225,236-239,241,243,271-274,308-322,342-343,445,537-577,580-593,597-607,609-610,612,614-617,627-629,631,655-675,678,685,781-784
+  s_d5cc36d9cd8ea6::t_294a4b9c61fab4 495-497,521-522,578-579,594,596
+  s_d5cc36d9cd8ea6::t_ba64953ef8a6a5 421-422,424
+docs/usage/authorship.md
+  s_d5cc36d9cd8ea6::t_3ea82b4d1bfb59 25,27,33
+  s_d5cc36d9cd8ea6::t_58eaddf476bf59 31-32,54
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_3ea82b4d1bfb59 885-892,895,900-902,907-910,912-913,920-923,1758
+  s_d5cc36d9cd8ea6::t_58eaddf476bf59 855-857,896-897,911,914
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1a75bc1ba9ae423ecffd9ab1891ebd27b57b6412",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
