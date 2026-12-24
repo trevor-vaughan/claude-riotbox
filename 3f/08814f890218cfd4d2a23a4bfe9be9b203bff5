@@ -1,0 +1,28 @@
+scripts/lib/repo-commands.sh
+  s_d5cc36d9cd8ea6::t_d1d76748d57538 10-15,28-35,52,66-70,72,75,83-84,91,132-135,165-193,195-200
+  s_d5cc36d9cd8ea6::t_5771abc1a9a6fd 194
+libexec/launch.sh
+  s_d5cc36d9cd8ea6::t_9621b8f17545db 537,540-541
+  s_d5cc36d9cd8ea6::t_5771abc1a9a6fd 475
+  s_d5cc36d9cd8ea6::t_edf3082beb5886 466,468,471-472,474,476,479-482,485-487,503-506,509-536,538-539,542-554,591-594
+tests/repo-commands.venom.yml
+  s_d5cc36d9cd8ea6::t_82a9059c93ab6a 82-108,110-138,140-162
+  s_d5cc36d9cd8ea6::t_9621b8f17545db 139
+  s_d5cc36d9cd8ea6::t_f08bcc294a867f 109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f08814f890218cfd4d2a23a4bfe9be9b203bff5",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
