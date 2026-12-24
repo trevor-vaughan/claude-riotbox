@@ -1,0 +1,25 @@
+scripts/tokscale-riotbox.sh
+  s_d5cc36d9cd8ea6::t_00c333934ab2af 56-58
+tests/tokscale.venom.yml
+  s_d5cc36d9cd8ea6::t_00c333934ab2af 29-50
+scripts/build.sh
+  s_d5cc36d9cd8ea6::t_1c27a26c7536a3 25-27
+tests/build-idmap.venom.yml
+  s_d5cc36d9cd8ea6::t_678c8b81929058 218-238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8dee2735e2690d236679cea1c6349f578262b66b",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
