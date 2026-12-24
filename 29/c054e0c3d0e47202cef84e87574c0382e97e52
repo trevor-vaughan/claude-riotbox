@@ -1,0 +1,68 @@
+docs/usage/environment-variables.internal
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 14,42
+scripts/overlay.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 781-783,789-790,985,997-998,1175-1180,1182,1184,1186,1188,1191-1193,1195-1213,1215-1284,1288-1308
+docs/dev/mount-projects.md
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 5,262-277,280-282
+docs/usage/overlay.md
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 95-98
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 429,457
+scripts/lib/mount-pins-guest.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 1-50
+libexec/run.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 54
+tests/lib/mount-pins-helpers.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 1-103
+tests/config-protect-e2e.venom.yml
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 1,6-7,40-86
+bin/riotbox
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 465-477,522,529,536,560,574,697
+libexec/launch.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 159-163,209-210,561-569,573,603,605,607-610
+tests/anywhere.venom.yml
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 828,844
+tests/lib/overlay-test-helpers.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 98-123
+tests/lib/wrapper-test-helpers.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 87-88,91-94
+tests/isolation-switches.venom.yml
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 71
+tests/mount-pins.venom.yml
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 1-210
+tests/overlay.venom.yml
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 1858-1974
+scripts/lib/mount-pins.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 1-183
+scripts/mount-projects.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 12-15,48-49,180-181,187,203-204,209-210,216-221,261-283,975-979
+  s_d5cc36d9cd8ea6::t_8d46d092fe7ea6 980
+docs/usage/mounts.md
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 28
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 571-609,646-650,1739-1742,1802
+docs/usage/troubleshooting.md
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 102-111
+tests/extra-args.venom.yml
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 87-101,185-188,262
+docs/usage/runtime-modes.md
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 91
+libexec/extra-args.sh
+  s_d5cc36d9cd8ea6::t_2762d0fd0f49c9 41-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "29c054e0c3d0e47202cef84e87574c0382e97e52",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
