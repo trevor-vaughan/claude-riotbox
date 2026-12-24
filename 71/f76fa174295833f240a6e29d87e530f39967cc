@@ -1,0 +1,31 @@
+tests/repo-commands.venom.yml
+  s_d5cc36d9cd8ea6::t_4c0da857ed12cb 203-207,209-216,258-292
+  s_d5cc36d9cd8ea6::t_f4ebb7a69a3141 113
+  s_d5cc36d9cd8ea6::t_a1b373517224bf 293
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_a5e1f95ac86d80 438,440
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_a5e1f95ac86d80 531,996-997,1008-1016
+scripts/lib/repo-commands.sh
+  s_d5cc36d9cd8ea6::t_917fad41e85735 78
+  s_d5cc36d9cd8ea6::t_a5e1f95ac86d80 27-28
+  s_d5cc36d9cd8ea6::t_f6b5872d524523 30-33,61,77,79-82,91-92,100,107,114-123,125-128,136-137,143-144,146,150,155-161,163-165,168-183,186,188,194,198,243-245,255-259,264,269-272,284,296,300-305,311-313,352,370-372,380-382,386-391,397
+  s_d5cc36d9cd8ea6::t_6605aae17f7da6 124
+  s_d5cc36d9cd8ea6::t_046806c830d906 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "71f76fa174295833f240a6e29d87e530f39967cc",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
