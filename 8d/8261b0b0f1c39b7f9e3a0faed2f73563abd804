@@ -1,0 +1,89 @@
+tests/agents.venom.yml
+  s_d5cc36d9cd8ea6::t_1716b264909eb6 195,210,212,226-228
+docs/usage/mounts.md
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 41,43
+docs/usage/session-state.md
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 12
+cmd/riotbox-core/piauth_test.go
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 1-33
+tests/pi.venom.yml
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 209
+  s_d5cc36d9cd8ea6::t_1716b264909eb6 161,167-208,210-240,243
+internal/piauth/piauth_suite_test.go
+  s_d5cc36d9cd8ea6::t_36a0910b747e75 1-13
+libexec/launch.sh
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 470-481,491-492
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 453
+docs/dev/agent-contract.md
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 26,248-253,311-319
+  s_d5cc36d9cd8ea6::t_fe0fb154e37aa3 320
+tests/opencode.venom.yml
+  s_d5cc36d9cd8ea6::t_1716b264909eb6 1124,1139-1150
+docs/usage/agents.md
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 39,102
+  s_d5cc36d9cd8ea6::t_8160752b4b18f0 95
+agents/pi/manifest.sh
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 112-117,122-124,132
+  s_d5cc36d9cd8ea6::t_e97471030b97b7 109-111,118-121
+agents/opencode/manifest.sh
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 166
+docs/dev/mount-projects.md
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 46
+agents/opencode/sync-settings.sh
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 27-31,154-156,158-166
+internal/piauth/piauth.go
+  s_d5cc36d9cd8ea6::t_f04d5e60d1264a 7-10,62-68,83-85,120,122,124-125,127-152,156,158,160,186,193-197,199,204-205,207-232,236,238,240-245,247-256,265,279,283,311-322,325-330,332-335,353,362-374,382-391,393-394,410-428,479,481,539-543,545,605-618,621-622
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 58-60
+  s_d5cc36d9cd8ea6::t_1fad30da7ef83c 15-16,257-260,375-381,490-492,497-498,500-501,592,600-604
+  s_d5cc36d9cd8ea6::t_fdfa898f8e4d97 14,31,49-50,86-87,93,100,237,267-268,270-273,275-277,291-310,323-324,331,336-345,470-478,482,484-488,494-495,590-591,593-599
+  s_d5cc36d9cd8ea6::t_5528a6c405856c 13
+  s_d5cc36d9cd8ea6::t_8708021d7887a3 45-46,57
+  s_d5cc36d9cd8ea6::t_f6dc7250e3a960 496,499
+  s_d5cc36d9cd8ea6::t_36a0910b747e75 20-21,39
+  s_d5cc36d9cd8ea6::t_38e6feac3b0721 1-6,11-12,17-19,22-30,32-38,40-44,47-48,51-56,61,69-82,88-92,94-99,101-119,121,123,126,153-155,157,159,161-185,187-192,198,200-203,206,233-235,239,246,261-264,266,269,274,278,280-282,284-290,346-352,354-361,392,395-409,429-469,480,483,489,493,502-538,544,546-589,619-620,623-648
+tests/session-state.venom.yml
+  s_d5cc36d9cd8ea6::t_1716b264909eb6 851
+agents/pi/sync-settings.sh
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 26-31,43-44,66-68,125-127
+  s_d5cc36d9cd8ea6::t_da413764f4c30c 123-124
+internal/piauth/export_test.go
+  s_d5cc36d9cd8ea6::t_f04d5e60d1264a 3-7,9-11,13-41
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 1-2,8,12
+THREAT_MODEL.md
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 190,269,604
+  s_d5cc36d9cd8ea6::t_8160752b4b18f0 235
+docs/dev/riotbox-core.md
+  s_d5cc36d9cd8ea6::t_8160752b4b18f0 150
+  s_d5cc36d9cd8ea6::t_fd7bdf2b43df11 52,103,142-149,151
+  s_d5cc36d9cd8ea6::t_ed3e266f7c02fe 152
+cmd/riotbox-core/piauth.go
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 1-37
+bin/riotbox
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 683,688
+cmd/riotbox-core/main.go
+  s_d5cc36d9cd8ea6::t_af8127f9ffdded 168-174,285-286
+internal/piauth/piauth_test.go
+  s_d5cc36d9cd8ea6::t_bca4250a2877f4 203-217,263-281,288-305,521-543
+  s_d5cc36d9cd8ea6::t_e221cff68eb104 101-121,424-441
+  s_d5cc36d9cd8ea6::t_f6dc7250e3a960 282-287
+  s_d5cc36d9cd8ea6::t_1fad30da7ef83c 122,126,135-137,306-317
+  s_d5cc36d9cd8ea6::t_36a0910b747e75 1-4,7-8,10-17,19-100,182-202,218-227,229-262,318-358,368-405,407-408,471,500,514-520,544-547,549-553
+  s_d5cc36d9cd8ea6::t_f04d5e60d1264a 5-6,9,18,123-125,127-134,138-181,228,359-367,406,409-423,442-470,472-499,501-513,548
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d8261b0b0f1c39b7f9e3a0faed2f73563abd804",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
