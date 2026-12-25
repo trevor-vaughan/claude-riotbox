@@ -1,0 +1,21 @@
+docs/usage/mounts.md
+  s_d5cc36d9cd8ea6::t_1442fddc91037c 125,134-144
+docs/usage/safety.md
+  s_d5cc36d9cd8ea6::t_fb3b28f2be51a3 458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0030b118748da61eaa6af0eec40cfc1519308c3e",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
