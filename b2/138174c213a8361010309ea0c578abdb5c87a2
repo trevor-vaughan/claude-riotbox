@@ -1,0 +1,25 @@
+scripts/build.sh
+  s_0a153340f5faf6::t_d4575d5a1ba668 25-27
+scripts/tokscale-riotbox.sh
+  s_0a153340f5faf6::t_4180557579b64d 56-58,85-87
+tests/build-idmap.venom.yml
+  s_0a153340f5faf6::t_118dd7bc27439c 218-238
+tests/tokscale.venom.yml
+  s_0a153340f5faf6::t_fed7deaa235835 7-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b2138174c213a8361010309ea0c578abdb5c87a2",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
