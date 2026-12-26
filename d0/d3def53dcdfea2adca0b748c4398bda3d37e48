@@ -1,0 +1,21 @@
+libexec/checkpoint.sh
+  s_0a153340f5faf6::t_2a5e94e0480524 589-594
+tests/git-box.venom.yml
+  s_0a153340f5faf6::t_5d649b3821c4b2 805-811
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d0d3def53dcdfea2adca0b748c4398bda3d37e48",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
