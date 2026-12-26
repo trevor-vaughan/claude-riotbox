@@ -1,0 +1,21 @@
+scripts/detect-mounts.sh
+  s_0a153340f5faf6::t_e50348185cb0c6 333-337
+tests/mounts-conf.venom.yml
+  s_0a153340f5faf6::t_361bdde5729b2a 251-279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e574cf899d5e6ff6d20a72cdd2688d500b5b297",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
