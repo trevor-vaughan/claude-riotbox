@@ -1,0 +1,89 @@
+THREAT_MODEL.md
+  s_0a153340f5faf6::t_d5c03d65418c3b 571-622,659-664,1803-1806,1847,1866
+agents/claude/sync-settings.sh
+  s_0a153340f5faf6::t_04e0a419d9003e 48-49,82,173
+agents/opencode/sync-settings.sh
+  s_0a153340f5faf6::t_265dfafa656cf0 49-50,149-150,155
+agents/pi/sync-settings.sh
+  s_0a153340f5faf6::t_f1b013f0b7e547 62-63,117,121
+bin/riotbox
+  s_0a153340f5faf6::t_be5ae8932a0e04 465-477,522,529,536,560,574,697
+docs/dev/adding-an-agent.md
+  s_0a153340f5faf6::t_a8e07cd6d0bd6d 137
+docs/dev/agent-contract.md
+  s_0a153340f5faf6::t_1f300647808d59 242-245
+docs/dev/mount-projects.md
+  s_0a153340f5faf6::t_d0697a5813ba89 5,262-288,291-293
+docs/usage/environment-variables.internal
+  s_0a153340f5faf6::t_b0ab938ea56b06 14,42
+docs/usage/mounts.md
+  s_0a153340f5faf6::t_00d57c333afe31 28,91-92,125,174-184
+docs/usage/overlay.md
+  s_0a153340f5faf6::t_dd56a320cf7336 95-98
+docs/usage/runtime-modes.md
+  s_0a153340f5faf6::t_2d2df08910d128 91
+docs/usage/safety.md
+  s_0a153340f5faf6::t_6285d21f70b6f2 448,458,476
+docs/usage/troubleshooting.md
+  s_0a153340f5faf6::t_cd4cf701c2d00d 102-127
+libexec/credfile-vars.sh
+  s_0a153340f5faf6::t_d496ac468876aa 31-33,36,56-58
+libexec/extra-args.sh
+  s_0a153340f5faf6::t_f52d1e2f5574ce 41-45
+libexec/launch.sh
+  s_0a153340f5faf6::t_7da97acb31b528 159-163,209-210,589-597,601,631,633
+libexec/run.sh
+  s_0a153340f5faf6::t_6ea290d4204f34 54
+libexec/socket-vars.sh
+  s_0a153340f5faf6::t_2f6a754ce4d41f 58-60,103-106
+scripts/detect-mounts.sh
+  s_0a153340f5faf6::t_a44aa8c47213fa 60-61,139-140,144,146-149,155
+scripts/lib/mount-flag.sh
+  s_0a153340f5faf6::t_5a3bf29755b502 1-71
+scripts/lib/mount-pins-guest.sh
+  s_0a153340f5faf6::t_429ba3dc202754 1-51
+scripts/lib/mount-pins.sh
+  s_0a153340f5faf6::t_1d56742eac2e9a 1-208
+scripts/mount-projects.sh
+  s_0a153340f5faf6::t_c224dd7814ba7e 12-15,36-39,48-51,182-183,189,205-213,218,224-229,235,269-296,602-610,737-738,741-742,754-755,765-766,769-770,782-783,801,803,811,815-816,824,828-829,834-835,861-862,888-889,906-907,930-932,960-961,1012-1017
+scripts/overlay.sh
+  s_0a153340f5faf6::t_efa3a1c5d85d98 74,79-81,84-86,780-782,788-789,984-986,998-1005,1145-1146,1180-1185,1187,1189,1191,1193,1196-1198,1200-1218,1220-1289,1293-1313
+tests/anywhere.venom.yml
+  s_0a153340f5faf6::t_1e41404b9c5dcb 828,844
+tests/config-protect-e2e.venom.yml
+  s_0a153340f5faf6::t_3fc93aba0153c8 1,6-7,40-86
+tests/engine-args.venom.yml
+  s_0a153340f5faf6::t_c4ea3168cfb735 1-158
+tests/extra-args.venom.yml
+  s_0a153340f5faf6::t_0f30da11df8bf4 87-101,185-188,262
+tests/git-ai.venom.yml
+  s_0a153340f5faf6::t_ab9f9776f32d62 127
+tests/isolation-switches.venom.yml
+  s_0a153340f5faf6::t_818ed6db1cb9e8 71
+tests/lib/mount-pins-helpers.sh
+  s_0a153340f5faf6::t_cbaccb5390f0fa 1-115
+tests/lib/overlay-test-helpers.sh
+  s_0a153340f5faf6::t_c1ac440edd533a 98-123
+tests/lib/wrapper-test-helpers.sh
+  s_0a153340f5faf6::t_5f5b82efa76f2c 87-88,91-94
+tests/mount-pins.venom.yml
+  s_0a153340f5faf6::t_20232d2d443652 1-241
+tests/overlay.venom.yml
+  s_0a153340f5faf6::t_84cd9c060e927d 1858-2015
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ca1316bfc8983e2eca8bb017b2a6cfd6f1f0578d",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
