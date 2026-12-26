@@ -1,0 +1,31 @@
+libexec/checkpoint.sh
+  s_0a153340f5faf6::t_f4421a7c817a42 224-225,230,343-350,988,1070,1082,1101
+libexec/checkpoints.sh
+  s_0a153340f5faf6::t_ebfd66203d8e84 1540-1546
+scripts/lib/git-box.sh
+  s_0a153340f5faf6::t_aa03748981c739 131-132,228,234
+scripts/lib/host-config.sh
+  s_0a153340f5faf6::t_bccce5587d2b34 147-148,150
+tests/git-box.venom.yml
+  s_0a153340f5faf6::t_755ccc26a8e1ee 770-775,797-801,845-868,874-875
+tests/host-config.venom.yml
+  s_0a153340f5faf6::t_b624dff7c6bb77 196-199
+tests/repair-ai-notes.venom.yml
+  s_0a153340f5faf6::t_e4dcbd9864fa54 633-640
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f152d696dda9a22ce302be094828c5035bf6d68c",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
