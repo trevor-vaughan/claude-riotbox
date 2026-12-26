@@ -1,0 +1,23 @@
+tests/git-box-attacks.venom.yml
+  s_0a153340f5faf6::t_3e5371856ebaaf 477-484,486-488,586,590,592,766,1021
+tests/git-box-e2e.venom.yml
+  s_0a153340f5faf6::t_87e8ff4e645ebf 152,290-291,304,308-310
+tests/git-box-parity.venom.yml
+  s_0a153340f5faf6::t_d047e7b403baeb 547-550
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fa3d587e7a1a6ad0582a4dedd30342e779528c0e",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
