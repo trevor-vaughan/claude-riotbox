@@ -1,0 +1,25 @@
+THREAT_MODEL.md
+  s_0a153340f5faf6::t_fd44cb76fe4306 235
+agents/pi/sync-settings.sh
+  s_0a153340f5faf6::t_68cdf626ecb14f 27
+bin/riotbox
+  s_0a153340f5faf6::t_f66070af52a52e 688
+docs/dev/riotbox-core.md
+  s_0a153340f5faf6::t_2c2118c0dd8b22 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "706d3cfdf33d107e8270832d10ce777feabd0f4a",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
