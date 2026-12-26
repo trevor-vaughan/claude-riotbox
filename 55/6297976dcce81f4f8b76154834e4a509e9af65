@@ -1,0 +1,29 @@
+docs/usage/environment-variables.internal
+  s_0a153340f5faf6::t_5fdc17a6e74d66 22
+docs/usage/session-state.md
+  s_0a153340f5faf6::t_ec39627b680cca 44
+scripts/lib/git-box.sh
+  s_0a153340f5faf6::t_b0ad3f1b677b33 412,989
+scripts/lib/repo-commands.sh
+  s_0a153340f5faf6::t_f639245444d327 480
+scripts/mount-projects.sh
+  s_0a153340f5faf6::t_4d3696760ced4e 163-164,178,514
+tests/git-box-attacks.venom.yml
+  s_0a153340f5faf6::t_b0d840c706be2b 294-324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "556297976dcce81f4f8b76154834e4a509e9af65",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
