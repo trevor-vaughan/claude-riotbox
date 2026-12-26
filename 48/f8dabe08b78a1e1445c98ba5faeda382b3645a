@@ -1,0 +1,37 @@
+libexec/checkpoint.sh
+  s_0a153340f5faf6::t_f69a197b717519 169,352,357-358,592,609,613-618,885,980,983-989,1061-1063,1067,1069-1070,1075,1114
+libexec/checkpoints.sh
+  s_0a153340f5faf6::t_fd4e918af9600c 1641
+scripts/lib/git-box-notes.sh
+  s_0a153340f5faf6::t_e059bc197de504 119-124
+scripts/lib/git-box.sh
+  s_0a153340f5faf6::t_9e8ce0dc00f94f 122-135,194,202,213-235,256,259,276-281,283,296-306,308,315,405
+scripts/reown-commits.sh
+  s_0a153340f5faf6::t_493a13e5f860e0 166,168,251-260
+tests/checkpoint-snapshot.venom.yml
+  s_0a153340f5faf6::t_7d32ff54294c26 1485-1491,1493-1494
+tests/git-box-attacks.venom.yml
+  s_0a153340f5faf6::t_fa9f1f9228002b 187,732-759
+tests/git-box.venom.yml
+  s_0a153340f5faf6::t_59ee302b8d70fe 746-841,971,979
+tests/reown-commits.venom.yml
+  s_0a153340f5faf6::t_794bb945a4ea45 1487-1494,1515-1517,1526,1530-1540
+tests/repair-ai-notes.venom.yml
+  s_0a153340f5faf6::t_8ba2f54c4a01c6 609-640,682,691-692,701
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "48f8dabe08b78a1e1445c98ba5faeda382b3645a",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
