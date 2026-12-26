@@ -1,0 +1,21 @@
+docs/usage/environment-variables.md
+  s_0a153340f5faf6::t_73caedc3732eec 17
+docs/usage/safety.md
+  s_0a153340f5faf6::t_c926c9950d1edd 41,279-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "417dfb6467ac540a2120eb94b50ef5de001a1590",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
