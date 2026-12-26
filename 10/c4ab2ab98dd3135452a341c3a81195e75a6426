@@ -1,0 +1,21 @@
+scripts/build.sh
+  s_0a153340f5faf6::t_25e4eb0c019c51 270-272
+tests/build-idmap.venom.yml
+  s_0a153340f5faf6::t_6367b81e1b86a7 239-256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "10c4ab2ab98dd3135452a341c3a81195e75a6426",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
