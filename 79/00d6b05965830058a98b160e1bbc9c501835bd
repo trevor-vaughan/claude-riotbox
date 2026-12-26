@@ -1,0 +1,21 @@
+internal/piauth/piauth.go
+  s_0a153340f5faf6::t_b27079567bdc9b 148-156,161-166,215-217,226-240,386,391-392,401-417
+internal/piauth/piauth_test.go
+  s_0a153340f5faf6::t_d7d1cab25cb481 412-424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7900d6b05965830058a98b160e1bbc9c501835bd",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
