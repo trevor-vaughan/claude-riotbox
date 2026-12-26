@@ -1,0 +1,25 @@
+docs/usage/safety.md
+  s_0a153340f5faf6::t_9f332dd85d98cf 156-158
+libexec/checkpoints.sh
+  s_0a153340f5faf6::t_5faa026341fe9a 787-791,794-795,805,1239,1284-1287
+tests/backup-prune.venom.yml
+  s_0a153340f5faf6::t_81952e31ae0a46 41-43,306-331
+tests/checkpoints-verb.venom.yml
+  s_0a153340f5faf6::t_166f60eaaba94f 1776-1780,1788-1790,1792,1797-1798,1879-1899
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a0510f9a9f842e995c3a63fee048628e57cc4e13",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
