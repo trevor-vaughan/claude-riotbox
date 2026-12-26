@@ -1,0 +1,23 @@
+docs/usage/authorship.md
+  s_0a153340f5faf6::t_247016bf5ce6a0 9,50-51
+libexec/install-hooks.sh
+  s_0a153340f5faf6::t_5d34bfd0e2f008 290-291,299,389,424
+tests/install-hooks.venom.yml
+  s_0a153340f5faf6::t_01003f6d938936 863-864,870-892
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5bffcc84fa7c45b30820bf137890dd5b909623da",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
