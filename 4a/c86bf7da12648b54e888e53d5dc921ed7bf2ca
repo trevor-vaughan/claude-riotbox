@@ -1,0 +1,19 @@
+tests/git-box-attacks.venom.yml
+  s_0a153340f5faf6::t_175f2a9110cfb4 182-212,1235-1250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4ac86bf7da12648b54e888e53d5dc921ed7bf2ca",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
