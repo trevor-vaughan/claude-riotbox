@@ -1,0 +1,23 @@
+scripts/lib/overlay-ignore.sh
+  s_0a153340f5faf6::t_4e40ed5f3a721f 123-124
+scripts/overlay.sh
+  s_0a153340f5faf6::t_7a667b732cbbdb 509,668-669,671
+tests/overlay.venom.yml
+  s_0a153340f5faf6::t_6369c4a5ae9a30 340-362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "37f403d7c32cd0f41cb97d69628f0f9bd95d00e9",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
