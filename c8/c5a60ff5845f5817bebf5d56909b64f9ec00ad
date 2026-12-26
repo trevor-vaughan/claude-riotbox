@@ -1,0 +1,21 @@
+libexec/install-hooks.sh
+  s_0a153340f5faf6::t_57a596b684cfc0 202,204
+tests/install-hooks.venom.yml
+  s_0a153340f5faf6::t_b9af831d11f390 321-332
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8c5a60ff5845f5817bebf5d56909b64f9ec00ad",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
