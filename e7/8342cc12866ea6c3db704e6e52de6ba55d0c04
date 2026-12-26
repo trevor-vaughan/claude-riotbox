@@ -1,0 +1,27 @@
+tests/checkpoints-verb.venom.yml
+  s_0a153340f5faf6::t_8b9536af7f2b87 1828-1871
+tests/git-box-parity.venom.yml
+  s_0a153340f5faf6::t_6671d0c56b6e69 298
+tests/isolation-switches.venom.yml
+  s_0a153340f5faf6::t_aa5f74c1a06f75 26
+tests/mount-pins.venom.yml
+  s_0a153340f5faf6::t_a29b08941e1729 91
+tests/repo-commands.venom.yml
+  s_0a153340f5faf6::t_dcb0203b65d96f 31,43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e78342cc12866ea6c3db704e6e52de6ba55d0c04",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
