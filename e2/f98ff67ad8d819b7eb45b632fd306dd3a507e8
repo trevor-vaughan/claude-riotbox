@@ -1,0 +1,27 @@
+tests/host-git.venom.yml
+  s_0a153340f5faf6::t_d467bc60c94b2e 310,314,321-322
+tests/lib/mount-pins-helpers.sh
+  s_0a153340f5faf6::t_d462d87594d2ba 60
+tests/mount-pins.venom.yml
+  s_0a153340f5faf6::t_5f540f12f4281c 111,210-212,224-226
+tests/repo-commands.venom.yml
+  s_0a153340f5faf6::t_5babee6dd7a501 486-495
+tests/session-state.venom.yml
+  s_0a153340f5faf6::t_29e5473bd46ebf 274-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e2f98ff67ad8d819b7eb45b632fd306dd3a507e8",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
