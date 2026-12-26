@@ -1,0 +1,25 @@
+docs/dev/mount-projects.md
+  s_0a153340f5faf6::t_85699a25a8c97e 255-262
+docs/usage/environment-variables.md
+  s_0a153340f5faf6::t_cbd40388dfc38b 27-29,35
+docs/usage/safety.md
+  s_0a153340f5faf6::t_095e698c45c551 277-280
+libexec/worktree-prompt.sh
+  s_0a153340f5faf6::t_7b19f60bebffb1 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "88cc94789a6208d05fa9793a9b0abfdbc51fe5bc",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
