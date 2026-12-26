@@ -1,0 +1,19 @@
+tests/overlay.venom.yml
+  s_0a153340f5faf6::t_33e0564e1c436a 1880-1883,1919-1925,1962-1998,2036-2044,2056,2059
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d472c6591ba540ccdba2da60bb41f52c25d70211",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
