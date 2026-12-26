@@ -1,0 +1,25 @@
+docs/dev/development.md
+  s_0a153340f5faf6::t_3987585c51c622 51
+docs/usage/environment-variables.internal
+  s_0a153340f5faf6::t_881266d081f3d3 48
+scripts/venom-run.sh
+  s_0a153340f5faf6::t_84e775eb0c606f 70
+tests/Containerfile.test
+  s_0a153340f5faf6::t_074f3a547970db 32,44-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "307f0378fcc705f3cdfae1d55f7c9343adfed7a8",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
