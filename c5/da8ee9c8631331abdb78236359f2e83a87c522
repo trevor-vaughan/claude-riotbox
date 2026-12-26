@@ -1,0 +1,27 @@
+THREAT_MODEL.md
+  s_0a153340f5faf6::t_8ea981d30f6865 93-94,1835
+docs/dev/development.md
+  s_0a153340f5faf6::t_31fa9230edd41a 42
+docs/usage/authorship.md
+  s_0a153340f5faf6::t_8671eb9833d20f 21
+docs/usage/environment-variables.md
+  s_0a153340f5faf6::t_113ea5aa4fd9e7 35
+docs/usage/session-state.md
+  s_0a153340f5faf6::t_80da16fe3d9533 141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c5da8ee9c8631331abdb78236359f2e83a87c522",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
