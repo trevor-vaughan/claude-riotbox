@@ -1,0 +1,23 @@
+docs/dev/host-config.md
+  s_0a153340f5faf6::t_eb78ca4ff7f7fb 16-17,32-38,59-71,111
+scripts/lib/host-config.sh
+  s_0a153340f5faf6::t_3872b2df245e8b 17-20
+tests/host-config.venom.yml
+  s_0a153340f5faf6::t_1a21d34e8b4258 147-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6a73488de727535d616e4c11112ca98688939eb7",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
