@@ -1,0 +1,23 @@
+docs/usage/authorship.md
+  s_0a153340f5faf6::t_0cdca542423732 33
+scripts/reown-commits.sh
+  s_0a153340f5faf6::t_ab0e7612826169 333-334,652-655,670-674,684-687
+tests/reown-commits.venom.yml
+  s_0a153340f5faf6::t_b07b5f0a2054f4 1434-1473,1586-1589,1610-1623,1630-1632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "35ba62b0c45e0299de9a477cb3d234e323739ff2",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
