@@ -1,0 +1,23 @@
+THREAT_MODEL.md
+  s_0a153340f5faf6::t_08a2a02ffd51e5 958-961,993-994
+scripts/lib/git-box.sh
+  s_0a153340f5faf6::t_01688009c2eff5 19-21,76-79,89-92,210-225,230-240,753,793,834-836,838,890-905
+tests/git-box-attacks.venom.yml
+  s_0a153340f5faf6::t_5c162a52412d5a 658-692
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "60f3598ea7f7c991b887dfcdfdb92300e91f334e",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
