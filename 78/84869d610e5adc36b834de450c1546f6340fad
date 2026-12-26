@@ -1,0 +1,23 @@
+agents/pi/sync-settings.sh
+  s_0a153340f5faf6::t_aa40d3a5f47fa5 41-42
+docs/usage/agents.md
+  s_0a153340f5faf6::t_c5fb1f402bc4ea 39,95,98-105,110,114
+docs/usage/session-state.md
+  s_0a153340f5faf6::t_da23c41d3759c1 141,169-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7884869d610e5adc36b834de450c1546f6340fad",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
