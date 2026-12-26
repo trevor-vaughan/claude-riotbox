@@ -1,0 +1,30 @@
+libexec/launch.sh
+  s_d5cc36d9cd8ea6::t_90faead555aafe 44-57
+tests/isolation-switches.venom.yml
+  s_d5cc36d9cd8ea6::t_f00f75fbc79ff0 1-62,64-92
+  s_d5cc36d9cd8ea6::t_a1835b14b977fd 63
+tests/gh-glab-build.venom.yml
+  s_d5cc36d9cd8ea6::t_05bb08c0db7b4a 330-331
+bin/riotbox
+  s_d5cc36d9cd8ea6::t_90faead555aafe 191-192,196-197,201,205-206,213-240
+scripts/lib/host-config.sh
+  s_d5cc36d9cd8ea6::t_90faead555aafe 133-150
+docs/usage/environment-variables.md
+  s_d5cc36d9cd8ea6::t_05bb08c0db7b4a 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b4ecf1c81c2b877f86eea0bda28fa96c226ebf9",
+  "prompts": {},
+  "sessions": {
+    "s_d5cc36d9cd8ea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b1244b-6d00-4330-938e-2fbcd2d7cda8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
