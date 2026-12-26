@@ -1,0 +1,67 @@
+THREAT_MODEL.md
+  s_0a153340f5faf6::t_8651f54f45acf8 190,235,269,604
+agents/opencode/manifest.sh
+  s_0a153340f5faf6::t_8298e5dd2614b7 166
+agents/opencode/sync-settings.sh
+  s_0a153340f5faf6::t_85b6e445726bb4 27-31,154-156,158-166
+agents/pi/manifest.sh
+  s_0a153340f5faf6::t_7c46a40aee49f8 109-124,132
+agents/pi/sync-settings.sh
+  s_0a153340f5faf6::t_df8e730fcfb9f7 26-31,43-44,66-68,123-127
+bin/riotbox
+  s_0a153340f5faf6::t_78631de29de970 683,688
+cmd/riotbox-core/main.go
+  s_0a153340f5faf6::t_e61abc4b9d2d20 168-174,285-286
+cmd/riotbox-core/piauth.go
+  s_0a153340f5faf6::t_5ef045ef25cd65 1-37
+cmd/riotbox-core/piauth_test.go
+  s_0a153340f5faf6::t_49a9135f029cbe 1-33
+docs/dev/agent-contract.md
+  s_0a153340f5faf6::t_bc155e48024389 26,248-253,311-320
+docs/dev/mount-projects.md
+  s_0a153340f5faf6::t_8666e3d786f9b0 46
+docs/dev/riotbox-core.md
+  s_0a153340f5faf6::t_18a2715c2e0d10 52,103,142-152
+docs/usage/agents.md
+  s_0a153340f5faf6::t_d025123dcef836 39,95,102
+docs/usage/mounts.md
+  s_0a153340f5faf6::t_52d216857323ad 41,43
+docs/usage/safety.md
+  s_0a153340f5faf6::t_c69ce6fbc2a475 453
+docs/usage/session-state.md
+  s_0a153340f5faf6::t_ffe22d0b24c146 12
+internal/piauth/export_test.go
+  s_0a153340f5faf6::t_9ff37c2b0126ec 1-41
+internal/piauth/piauth.go
+  s_0a153340f5faf6::t_eb894caf26b066 1-648
+internal/piauth/piauth_suite_test.go
+  s_0a153340f5faf6::t_e2b2ae60373ea6 1-13
+internal/piauth/piauth_test.go
+  s_0a153340f5faf6::t_572c9381152d57 1-553
+libexec/launch.sh
+  s_0a153340f5faf6::t_17f95d92beca28 470-481,491-492
+tests/agents.venom.yml
+  s_0a153340f5faf6::t_d021c164db621e 195,210,212,226-228
+tests/opencode.venom.yml
+  s_0a153340f5faf6::t_c2a21bf1b70bad 1124,1139-1150
+tests/pi.venom.yml
+  s_0a153340f5faf6::t_c912f6479f042c 161,167-240,243
+tests/session-state.venom.yml
+  s_0a153340f5faf6::t_c7a2333b0bc17b 851
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7b23dec706a76e0af63a26cea438bf9189cc3433",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
