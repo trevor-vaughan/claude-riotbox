@@ -1,0 +1,29 @@
+docs/usage/safety.md
+  s_0a153340f5faf6::t_d7142f3e710b11 27
+libexec/checkpoint.sh
+  s_0a153340f5faf6::t_9c360435a05c6d 708,710,824-828,843,1010,1013-1015,1018-1019
+libexec/checkpoints.sh
+  s_0a153340f5faf6::t_a88065c8c5afa2 489-492
+tests/checkpoint-snapshot.venom.yml
+  s_0a153340f5faf6::t_9c3e8a66949c08 1516-1531
+tests/git-box-attacks.venom.yml
+  s_0a153340f5faf6::t_54b29be90943c7 1177-1178
+tests/git-box.venom.yml
+  s_0a153340f5faf6::t_19ebacfdfd8cde 271-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3341f6dd8b551142e74b1863431a750a3a36c091",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
