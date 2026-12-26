@@ -1,0 +1,19 @@
+libexec/checkpoint.sh
+  s_0a153340f5faf6::t_dba29a7b432b0b 338-343,761,765,992
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7645df49e0b81f1c77d37c66be4b03074b7f1fb2",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
