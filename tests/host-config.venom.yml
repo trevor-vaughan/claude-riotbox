@@ -129,7 +129,7 @@ testcases:
         script: |
           set -uo pipefail
           cd "{{.root}}"
-          files="libexec/launch.sh libexec/hub.sh scripts/preflight.sh scripts/mount-projects.sh scripts/detect-mounts.sh"
+          files="libexec/launch.sh libexec/hub.sh scripts/preflight.sh scripts/mount-projects.sh scripts/detect-mounts.sh bin/riotbox"
           rc=0
           grep -nE 'source "\$\{(RIOTBOX_CONFIG_(USER|SYSTEM)|_MPS_CONFIG_(USER|SYSTEM)|_PREFLIGHT_CONFIG_(USER|SYSTEM))\}"' ${files} || rc=$?
           [ "${rc}" -eq 1 ] || { echo "BAD: unvetted config source above (grep rc ${rc})" >&2; exit 1; }
@@ -144,6 +144,59 @@ testcases:
               echo "BAD: ${f}: unvetted source: ${line}" >&2; exit 1
             done < <(grep -E 'source "\$\{[A-Za-z_]+\}"|source .*config"' "${f}")
           done
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  # bin/riotbox takes some settings from the configs before launch.sh runs.
+  - name: bin/riotbox runs nothing of a config that others can write
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.root}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${TMP}"
+          mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p" "${XDG_CONFIG_HOME}/riotbox"
+          printf '#!/bin/sh\nexit 1\n' >"${TMP}/bin/podman"; chmod +x "${TMP}/bin/podman"
+          export HOME="${TMP}/home" PATH="${TMP}/bin:${PATH}"
+          conf="${XDG_CONFIG_HOME}/riotbox/config"; echo "touch '${TMP}/ran'" >"${conf}"
+          for args in "resume ${TMP}/p" "${TMP}/p"; do
+            chmod 602 "${conf}"
+            rc=0; out="$("{{.root}}/bin/riotbox" ${args} 2>&1 </dev/null)" || rc=$?; echo "${out}"
+            [ ! -e "${TMP}/ran" ] || { echo "BAD: ${args}: the config was run" >&2; exit 1; }
+            [ "${rc}" -ne 0 ] || { echo "BAD: ${args}: went on" >&2; exit 1; }
+            [[ "${out}" == *"riotbox will not source ${conf}"* ]] || { echo "BAD: ${args}: no reason given" >&2; exit 1; }
+            # The same config, safe: the marker does appear.
+            chmod 600 "${conf}"; "{{.root}}/bin/riotbox" ${args} >/dev/null 2>&1 </dev/null || :
+            [ -e "${TMP}/ran" ] || { echo "FIXTURE INVALID: the config was not run" >&2; exit 1; }
+            rm "${TMP}/ran"
+          done
+          echo OK
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring OK
+
+  # A session on a project that holds the temporary directory can write there,
+  # so no value goes through a file.
+  - name: bin/riotbox takes the config's values without a temporary file
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.root}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${TMP}"
+          mkdir -p "${TMP}/home" "${TMP}/p" "${XDG_CONFIG_HOME}/riotbox"
+          conf="${XDG_CONFIG_HOME}/riotbox/config"
+          printf 'RIOTBOX_AGENT="no such\nagent"\nRIOTBOX_OTHER=x\n' >"${conf}"; chmod 600 "${conf}"
+          rc=0; out="$(HOME="${TMP}/home" TMPDIR="${TMP}/none" "{{.root}}/bin/riotbox" "${TMP}/p" 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"
+          [ "${rc}" -eq 2 ] && grep -q 'got: no such' <<<"${out}" || { echo "BAD: the config's value did not arrive"; exit 1; }
+          # A config that fails ends the launch.
+          echo 'return 3' >"${conf}"
+          rc=0; out="$(HOME="${TMP}/home" TMPDIR="${TMP}/none" "{{.root}}/bin/riotbox" --agent none "${TMP}/p" 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"
+          [ "${rc}" -eq 1 ] || { echo "BAD: went on after a config that fails"; exit 1; }
           echo OK
         assertions:
           - result.code ShouldEqual 0

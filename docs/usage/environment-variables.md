@@ -23,7 +23,7 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
-| `RIOTBOX_NETWORK` | unset | `none` removes the container's outbound network; any other value leaves it on. | [runtime-modes.md](runtime-modes.md) |
+| `RIOTBOX_NETWORK` | unset | `none` removes the container's outbound network; unset leaves it on, and any other value is an error. | [runtime-modes.md](runtime-modes.md) |
 | `RIOTBOX_NESTED` | unset | `1` lets the agent run podman inside the container and disables SELinux confinement for it. | [runtime-modes.md](runtime-modes.md#nested-mode-podman-in-podman) |
 | `RIOTBOX_SOCKET` | unset | `1` shares the host's podman socket with the container; it cannot be combined with `RIOTBOX_NESTED=1` or `RIOTBOX_EGRESS=1`. | [runtime-modes.md](runtime-modes.md#socket-mode-shared-host-podman-engine) |
 | `RIOTBOX_OVERLAY` | unset | `1` mounts projects through fuse-overlayfs so changes stay in the container until you accept them (podman only). | [overlay.md](overlay.md#overlay-mode-podman-only) |

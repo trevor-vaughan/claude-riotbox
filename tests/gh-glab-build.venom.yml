@@ -327,6 +327,8 @@ testcases:
           # would in production.
           # The brackets are what make the assertions exact: a bare
           # IMAGE_NAME=riotbox would also be satisfied by riotbox-gh-glab.
+          mkdir -p "${TMP}/proj/scripts/lib"
+          cp "{{.root}}/scripts/lib/host-config.sh" "${TMP}/proj/scripts/lib/"
           for helper in ensure-image launch; do
             cat >"${TMP}/proj/libexec/${helper}.sh" <<STUB
           #!/usr/bin/env bash

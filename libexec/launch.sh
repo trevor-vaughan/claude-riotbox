@@ -41,6 +41,20 @@ if [[ "${XDG_CONFIG_HOME:-${HOME:-}/.config}" != "${_riotbox_default_chosen}" ]]
 fi
 unset _riotbox_config_dir_chosen _riotbox_default_chosen
 
+# A value nobody defined must not read as "off": each of these changes what the
+# agent can reach, and a typo in one that tightens the sandbox would open it.
+# shellcheck source=../scripts/lib/env-bool.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/env-bool.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+env_bool_check RIOTBOX_OVERLAY RIOTBOX_READONLY RIOTBOX_NESTED RIOTBOX_SOCKET || exit 1
+case "${RIOTBOX_NETWORK:-}" in
+"" | none) ;;
+*)
+	printf 'ERROR: RIOTBOX_NETWORK must be none, or unset for a network (got %q)\n' "${RIOTBOX_NETWORK}" >&2
+	exit 1
+	;;
+esac
+
 # Mutual-exclusion guard for the two container-runtime delegation modes.
 # Fires before any side-effectful work (mount setup, image lookup, podman
 # invocation) so an obviously-broken env never reaches the run command.

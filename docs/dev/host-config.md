@@ -13,7 +13,8 @@ config is guarded and what each function guarantees.
 `$XDG_CONFIG_HOME/riotbox/config` and `$RIOTBOX_SYSCONF_DIR/config` are bash
 that riotbox sources as the user. The agent also runs as the user, so any
 path where it can write one, or move a name on the way to one, is code
-execution on the host at the next launch. Two gaps, two functions.
+execution on the host at the next launch. Two gaps: a config that others can
+write (`riotbox_config_vet`), and one that the agent can (`config_protect_mounts`).
 
 ## `riotbox_config_dir`
 
@@ -28,11 +29,13 @@ Sets `RIOTBOX_ACTIVE_CONFIG_DIR`, the directory every host-side consumer reads t
 
 ## `riotbox_config_vet`
 
-Called by the five sourcers: `libexec/launch.sh`, `libexec/hub.sh`,
-`scripts/preflight.sh`, `scripts/mount-projects.sh` and
-`scripts/detect-mounts.sh`. `tests/host-config.venom.yml` checks that each calls
-it and sources a config path only through a loop over
-`RIOTBOX_CONFIG_FILES`.
+Called by everything that sources a config: `libexec/launch.sh`,
+`libexec/hub.sh`, `scripts/preflight.sh`, `scripts/mount-projects.sh`,
+`scripts/detect-mounts.sh`, `bin/riotbox` for its `mounts` verb, and
+`riotbox_config_values` (below) for `bin/riotbox` before a launch.
+`tests/host-config.venom.yml` checks that each of the six scripts calls it and
+sources a config path only through a loop over `RIOTBOX_CONFIG_FILES`, and that a
+launch through `bin/riotbox` runs nothing of a config that is refused.
 
 - It sets `RIOTBOX_CONFIG_FILES` to the resolved paths and the **caller**
   sources them. A `source` inside the function would define the config's
@@ -52,6 +55,19 @@ it and sources a config path only through a loop over
   user or root and neither group- nor other-writable, so only they could win it.
 - Ancestors above those directories are not checked (a writable `/home`
   could rename a directory in it). Accepted, and listed in the threat model.
+
+## `riotbox_config_values`
+
+Prints the named variables as they are once the configs are sourced on top of the
+environment. `bin/riotbox` calls it for the commands that launch, because the
+agent and the checkpoint settings are used before `launch.sh` runs. So a launch
+sources each config here first, and `launch.sh` sources it again.
+
+- It calls `riotbox_config_vet` itself and returns 1 when that refuses, before
+  anything is sourced.
+- It sources in a subshell: nothing else that a config sets reaches `bin/riotbox`,
+  and what a config prints goes to stderr. Its side effects do happen.
+- Commands that launch nothing, and `--help`, do not call it.
 
 ## `config_protect_mounts`
 
@@ -92,7 +108,7 @@ are final. It sets `CONFIG_PROTECT_FLAGS`.
 
 ## Tests
 
-- `tests/host-config.venom.yml`: unit cases for both functions.
+- `tests/host-config.venom.yml`: unit cases for these functions.
 - `tests/bind-mounts.venom.yml`: the parser and `mount_unreadable_why`.
 - `tests/config-protect-e2e.venom.yml`: real podman, run by
   `task test:config-e2e`. CI runs it (`.github/workflows/test.yml`).
