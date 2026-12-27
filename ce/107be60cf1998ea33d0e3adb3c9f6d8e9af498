@@ -1,0 +1,23 @@
+libexec/launch.sh
+  s_0a153340f5faf6::t_f0e6b373a19ed1 473,482
+scripts/repair-ai-notes.sh
+  s_0a153340f5faf6::t_c3231732ab1337 4-6
+tests/Containerfile.test
+  s_0a153340f5faf6::t_9b8c15dc6d45b0 31-33,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ce107be60cf1998ea33d0e3adb3c9f6d8e9af498",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
