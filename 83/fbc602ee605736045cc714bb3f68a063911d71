@@ -1,0 +1,134 @@
+docs/usage/README.md
+  s_cde2e22df8b5d3::t_ce1fe28f74a855 9
+docs/usage/getting-started.md
+  s_cde2e22df8b5d3::t_261e2de39f06b9 38
+  s_cde2e22df8b5d3::t_106703a6122559 1-37,39-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9499977150f69c1963906b7da2fc73f4d4257412",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+README.md
+  s_cde2e22df8b5d3::t_ce1fe28f74a855 19-26,59,84,88,96
+docs/dev/how-it-works.md
+  s_cde2e22df8b5d3::t_261e2de39f06b9 1-15
+docs/README.md
+  s_cde2e22df8b5d3::t_ce1fe28f74a855 22,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "47a3fd1f7b40fa7e727afe11851f871847ac1842",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+docs/usage/getting-started.md
+  s_cde2e22df8b5d3::t_7d67a8f84ce158 9,11,13-14,16,27,29,33,36-38,41-42,54,56,74
+docs/usage/safety.md
+  s_cde2e22df8b5d3::t_7d67a8f84ce158 15
+docs/usage/authorship.md
+  s_cde2e22df8b5d3::t_7d67a8f84ce158 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfc91d6500cdf99b942ef837cd961a3dacbb6b53",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+README.md
+  s_cde2e22df8b5d3::t_5f5459ff4444ef 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5bddb9c3e8e50396f1632547005f4eb3f7f09546",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+docs/usage/getting-started.md
+  s_cde2e22df8b5d3::t_c23d55f8b1404b 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6936d4e56dca87d6721adc29173b48743c135bbe",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
+
+docs/usage/installation.md
+  s_cde2e22df8b5d3::t_f95df6db73c1d5 9
+docs/usage/getting-started.md
+  s_cde2e22df8b5d3::t_f95df6db73c1d5 99
+README.md
+  s_cde2e22df8b5d3::t_f95df6db73c1d5 44-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b1e89cc29be65492d9447a1841e98d3f650d2b1",
+  "prompts": {},
+  "sessions": {
+    "s_cde2e22df8b5d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "882bc7ca-df23-482f-ae34-c06e20da3732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
