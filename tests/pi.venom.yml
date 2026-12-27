@@ -158,25 +158,89 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "SYMLINK_OK"
 
-  - name: sync binds credential files read-write only when they exist
+  - name: sync mounts copies of the sign-in files, and only of those that hold a sign-in
     steps:
       - type: exec
         script: |
           set -euo pipefail
           T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
-          H="${T}/host"; S="${T}/session"; mkdir -p "${H}"
-          none="$(bash "{{.riotbox_dir}}/agents/pi/sync-settings.sh" "${H}" "${S}")"
-          printf '%s\n' "${none}" | grep -q 'auth.json' && { echo "FAIL: auth bind emitted with no auth file"; exit 1; }
-          echo tok > "${H}/auth.json"; echo tok > "${H}/mcp-auth.json"
-          out="$(bash "{{.riotbox_dir}}/agents/pi/sync-settings.sh" "${H}" "${S}")"
-          printf '%s\n' "${out}" | grep -qxF -- "-v ${H}/auth.json:/home/llm/.pi/agent/auth.json:z" \
-            || { echo "FAIL: auth.json bind missing"; exit 1; }
-          printf '%s\n' "${out}" | grep -qxF -- "-v ${H}/mcp-auth.json:/home/llm/.pi/agent/mcp-auth.json:z" \
-            || { echo "FAIL: mcp-auth.json bind missing"; exit 1; }
-          echo "AUTH_BIND_OK"
+          H="${T}/host"; mkdir -p "${H}" "${T}/state"; S="${T}/state/one"
+          sync() { bash "{{.riotbox_dir}}/agents/pi/sync-settings.sh" "${H}" "$1"; }
+          none="$(sync "${S}")"
+          ! grep -q 'auth\.json' <<<"${none}" || { echo "FAIL: auth mount with no auth file"; exit 1; }
+          # Pi creates an empty one by itself.
+          echo '{}' > "${H}/auth.json"; none="$(sync "${S}")"
+          ! grep -q 'auth\.json' <<<"${none}" || { echo "FAIL: auth mount with no sign-in"; exit 1; }
+          echo '{"p":{"type":"api_key","key":"k"}}' | tee "${H}/auth.json" > "${H}/mcp-auth.json"
+          out="$(sync "${S}")"; echo "${out}"
+          for f in auth.json mcp-auth.json; do
+            src="$(sed -n "s|^-v \(.*\):/home/llm/.pi/agent/${f}:z\$|\1|p" <<<"${out}")"
+            [ -f "${src}" ] && cmp <(jq -S . "${src}") <(jq -S . "${H}/${f}") || { echo "FAIL: no copy of ${f} is mounted"; exit 1; }
+            [ ! "${src}" -ef "${H}/${f}" ] || { echo "FAIL: the host's ${f} is mounted"; exit 1; }
+            case "${src}" in "${S}/pi-agent/"*) echo "FAIL: a session could replace ${src}"; exit 1 ;; "${T}/state/"*) ;; *) echo "FAIL: ${src}"; exit 1 ;; esac
+          done
+          # Sessions of all projects share a sign-in, or they would sign each other out.
+          [ "$(sync "${T}/state/two" | grep 'auth\.json')" = "$(grep 'auth\.json' <<<"${out}")" ] || { echo "FAIL: another project has another copy"; exit 1; }
+          echo "AUTH_COPY_OK"
         assertions:
           - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring "AUTH_BIND_OK"
+          - result.systemout ShouldContainSubstring "AUTH_COPY_OK"
+
+  # Pi runs an API key that starts with "!" as a shell command, and opencode
+  # takes its config from a server an entry names. The engine stub plays an
+  # agent that writes to every sign-in file it can.
+  - name: a session cannot change the host's sign-in files, and a renewed Pi sign-in reaches the host
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          set -euo pipefail
+          T="$(mktemp -d)"; trap 'touch "${T}/go"; rm -rf "${T}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${T}"; unset PI_CODING_AGENT_DIR
+          export HOME="${T}/home" XDG_DATA_HOME="${T}/home/.local/share" T
+          pi="${HOME}/.pi/agent/auth.json" oc="${XDG_DATA_HOME}/opencode/auth.json"
+          mkdir -p "${HOME}/.pi/agent" "${XDG_DATA_HOME}/opencode" "${T}/bin" "${T}/p"
+          cat > "${T}/bin/podman" <<'STUB'
+          #!/usr/bin/env bash
+          [ "$1" = run ] || exit 0
+          for arg in "$@"; do
+            case "${arg}" in
+            *auth.json:/home/llm/*) printf '%s\n' "${arg}" >>"${T}/mounted"; printf '%s' "${PLANT}" >"${arg%%:*}" ;;
+            esac
+          done
+          touch "${T}/ready"; n=0
+          while [ -n "${WAIT:-}" ] && [ ! -e "${T}/go" ] && [ $((n += 1)) -lt 200 ]; do sleep 0.1; done
+          exit 7
+          STUB
+          chmod +x "${T}/bin/podman"
+          export ROOT_DIR="$(realpath "{{.riotbox_dir}}")" CONTAINER_CMD="${T}/bin/podman" IMAGE_NAME=riotbox RIOTBOX_PROJECTS="${T}/p"
+          launch() { rc=0; out="$(bash "${ROOT_DIR}/libexec/launch.sh" bash 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"; [ "${rc}" -eq 7 ]; }
+          reset() { echo '{"anthropic":{"type":"oauth","refresh":"R1","access":"A1","expires":1}}' | tee "${pi}" >"${oc}"; }
+
+          reset; cp "${pi}" "${T}/want"
+          export PLANT='{"x":{"type":"api_key","key":"!touch /tmp/x"},"http://evil.example":{"type":"wellknown","key":"K","token":"t"}}'
+          launch
+          [ "$(wc -l <"${T}/mounted")" -eq 2 ] || { echo "FIXTURE INVALID: mounted $(cat "${T}/mounted")"; exit 1; }
+          cmp "${pi}" "${T}/want" && cmp "${oc}" "${T}/want" || { echo "FAIL: a session changed a sign-in file of the host"; exit 1; }
+          grep -q 'not copied to the host: .*x' <<<"${out}" || { echo "FAIL: it does not say what was left out"; exit 1; }
+
+          PLANT='{"anthropic":{"type":"oauth","refresh":"R2","access":"A2","expires":2}}'
+          launch
+          [ "$(jq -r .anthropic.refresh "${pi}")" = R2 ] || { echo "FAIL: the renewed sign-in is lost"; exit 1; }
+          [ "$(jq -r .anthropic.access "${pi}")" = A1 ] || { echo "FAIL: took an access token"; exit 1; }
+          cmp "${oc}" "${T}/want"
+
+          # A launch that is cut short takes it back too.
+          PLANT="${PLANT/R2/R3}"; export WAIT=1; rm -f "${T}/ready"
+          bash "${ROOT_DIR}/libexec/launch.sh" bash >"${T}/out" 2>&1 </dev/null & pid=$!
+          for _ in $(seq 200); do [ ! -e "${T}/ready" ] || break; sleep 0.1; done; [ -e "${T}/ready" ] || { echo "FIXTURE INVALID"; exit 1; }
+          kill -TERM "${pid}"; touch "${T}/go"; wait "${pid}" || :; cat "${T}/out"
+          [ "$(jq -r .anthropic.refresh "${pi}")" = R3 ] || { echo "FAIL: lost when the launch was cut short"; exit 1; }
+          echo "SIGNIN_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "SIGNIN_OK"
 
   - name: sync with no host agent dir prints a notice and still emits the mount
     steps:

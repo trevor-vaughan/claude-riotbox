@@ -36,7 +36,7 @@ The image build loads Context Mode, git-ai and headroom into the real OpenCode 2
 
 ### Opencode auth
 
-1. **`opencode auth login` on the host** (recommended) — credentials at `~/.local/share/opencode/auth.json` are bind-mounted RW into the container. OAuth token refreshes write back to the host file.
+1. **`opencode auth login` on the host** (recommended) — each launch gets a copy of `~/.local/share/opencode/auth.json`. Nothing a session does to it reaches your host. OpenCode 2 imports the file into its own database at the project's first launch and does not read it again. So a later `opencode auth login` on the host does not reach a project that has already launched. To sign in again there, run `opencode auth login` in the session (`riotbox shell`). Or delete the session with `riotbox session-reset`, and the next launch imports the file again; this also deletes what [session state](session-state.md) keeps, such as the conversation history and unaccepted overlay changes. A token renewed in a session never comes back to the host. A provider that accepts a refresh token only once can then sign your host, or another project, out; for the host, run `opencode auth login` there again.
 1. **Provider env vars** — direct API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, etc.) and Claude Code routing vars (`CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_VERTEX_PROJECT_ID`, `AWS_PROFILE`, etc.) are passed through automatically when set on the host. See `~/.config/riotbox/config` for the full default list and how to extend it.
 1. **Cloud SDK credential files** — `GOOGLE_APPLICATION_CREDENTIALS` (Vertex), `AWS_SHARED_CREDENTIALS_FILE` (Bedrock), `KUBECONFIG`, and `AWS_CONFIG_FILE` are auto-mounted **read-only** at a fixed in-container path and the env var is rewritten to that path. Configure via `RIOTBOX_CREDFILE_VARS`.
 
@@ -92,18 +92,26 @@ Pi is not wired for [headroom](context-compression.md#headroom-context-compressi
 
 ### Pi auth
 
-1. **Run `pi` on the host and `/login`** — `~/.pi/agent/auth.json` (and `mcp-auth.json` for MCP OAuth) is bind-mounted read-write, so token refreshes write back to the host. Without a host `auth.json` there is no bind: a `/login` inside the container is saved in the session's state directory (`~/.local/share/riotbox-state/<session>/pi-agent/auth.json`), so it lasts for that project set only and never reaches the host. Once a host `auth.json` exists, its bind mount takes precedence over the session copy.
+1. **Run `pi` on the host and `/login`** — sessions get a copy of `~/.pi/agent/auth.json` (and `mcp-auth.json` for MCP OAuth), shared by all your sessions. When a session renews a sign-in that your host has, the new refresh token is copied back when the session ends. Nothing else is: a key or a sign-in added in a session stays off your host, the launch says so when it ends, and it is gone at the next launch. Do not `/login` again in a session for a provider your host is signed in to: with some providers (Anthropic, for one) RiotBox cannot tell the new login from a renewal, so your host then uses that account too. Using Pi on the host while a session runs can sign one of the two out, and so can sessions of two projects that renew at the same moment; sign in again on the host. Without any entry (sign-in or API key) in the host's `auth.json` there is no copy: a `/login` inside the container is saved in the session's state directory (`~/.local/share/riotbox-state/<session>/pi-agent/auth.json`), so it lasts for that project set only and never reaches the host. Once the host's `auth.json` has any entry, its copy takes precedence.
 1. **Provider env vars** — the same eight provider keys as opencode (see `~/.config/riotbox/config`) are forwarded automatically. Pi supports many more providers; forward their keys with `RIOTBOX_PASSTHROUGH_EXTRA_VARS`, e.g. `RIOTBOX_PASSTHROUGH_EXTRA_VARS="NVIDIA_API_KEY"`. They are not forwarded by default because the passthrough list is shared: every key it holds reaches every agent's container.
+
+The shared copies hold refresh tokens and MCP tokens, and they stay on disk when you remove sessions; `riotbox session-remove --all` does not delete them. To delete them, exit every RiotBox session, then run:
+
+```sh
+rm -rf -- "${XDG_DATA_HOME:-$HOME/.local/share}/riotbox-state/.pi-auth"
+```
+
+The next launch makes new copies from the host's files. A renewed token that the end of a session could not write to the host (it prints a warning) exists only in the copy, so deleting it means signing in again on the host. A `/login` saved in one session's state directory is deleted with that session.
 
 ### Pi config
 
 At every launch RiotBox copies these from your host agent directory (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`) into the session: `settings.json`, `models.json`, `mcp.json`, `keybindings.json`, `AGENTS.md`, `SYSTEM.md`, `APPEND_SYSTEM.md`, `skills/`, `prompts/` (Pi's `/` commands), `themes/`, `extensions/`. Symlinks are followed. An entry you delete on the host disappears from the session at the next launch.
 
-Pi's own state in the session — sessions, `trust.json`, the model catalog cache, and a `/login` made when there is no host `auth.json` — is kept between runs and never copied from the host.
+Pi's own state in the session — sessions, `trust.json`, the model catalog cache, and a `/login` made when the host's `auth.json` has no entry — is kept between runs and never copied from the host.
 
 Changes Pi makes inside the container to the synced files (for example a model picked with `/model`, which writes `settings.json`, or edits under `skills/`, `prompts/` or `extensions/`) are replaced at the next launch; edit the host copy instead.
 
-The sync runs on every launch whichever `--agent` you pick, so without a host Pi directory every launch prints one line, `Notice: <dir> not found on host — pi will use the container baseline.` It is harmless. A `PI_CODING_AGENT_DIR` containing whitespace breaks the session's mount flags; keep it to a path without spaces.
+The sync runs on every launch whichever `--agent` you pick, so without a host Pi directory every launch prints one line, `Notice: <dir> not found on host — pi will use the container baseline.` It is harmless.
 
 A host `AGENTS.md` takes the place of RiotBox's autonomy prompt, as it does for opencode; without one the session gets RiotBox's template. A `RIOTBOX_PROMPT` override beats both. The container then forces these `settings.json` keys:
 

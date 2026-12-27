@@ -187,7 +187,7 @@ flowchart LR
 
 opencode uses two host paths:
 
-- **`~/.local/share/opencode/auth.json`** — bind-mounted **read-write** into the container at `/home/llm/.local/share/opencode/auth.json`. Same trust posture as Claude's `.credentials.json`: the container can read and overwrite this file. Refresh tokens that opencode rotates during a session land back on the host so subsequent runs stay authenticated.
+- **`~/.local/share/opencode/auth.json`** — each launch mounts a fresh copy (`riotbox-state/<session>/opencode-auth.json`) at the same path. The container can read the credentials, and nothing it writes reaches the host. An entry of type `wellknown` names a server from which opencode takes config, MCP servers and thus commands included. Up to v0.9.0 the host's own file was mounted read-write, so a session could make the user's next opencode on the host run a command. OpenCode 2 imports the file once, into a database in `opencode-data/`, and does not write to it, so there is no way back to keep.
 - **`~/.config/opencode/`** — copied (not mounted) into the session's state dir (`riotbox-state/<session>/opencode-config`) at launch, and that copy is mounted. The container's writes to its synced copy do not propagate back to the host. Re-copied at every launch so removed or renamed agents and commands do not linger. The host's Context Mode data, `context-mode/` and `memory/` (upstream's default opencode stores and auto-memory), is not copied: it holds tool output and memory from every host project, and would reach every session of every project.
 
 Provider env vars are exposed by name only (`-e VAR`); values come from the calling host environment via the container runtime. The set is the union of every registered agent's `agent_<name>_env_vars` manifest function (`agents/claude/manifest.sh`, `agents/opencode/manifest.sh` and `agents/pi/manifest.sh` today), deduplicated with `sort -u`. The union is forwarded into every container regardless of `--agent`, so adding a provider key to one manifest widens the passthrough surface for all agents; Pi's manifest therefore declares exactly opencode's eight keys. The union covers direct provider keys plus Claude Code routing vars for Vertex and Bedrock (`CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_VERTEX_PROJECT_ID`, `AWS_PROFILE`, etc.).
@@ -232,7 +232,7 @@ The OpenCode install floats to the latest V2 release at build time (`https://ope
 
 ## Pi auth surface
 
-- **`~/.pi/agent/auth.json` and `mcp-auth.json`** — bind-mounted **read-write** when present, same posture as opencode's `auth.json`. Like every agent's `host_sync`, Pi's runs on every launch whichever `--agent` is selected, so these files are mounted into Claude and opencode sessions too. Without a host `auth.json` there is no bind, so a `/login` inside the container leaves the credential in the session's state dir (`riotbox-state/<session>/pi-agent/auth.json`). It stays on disk — shadowed, not removed, once a host file appears and is bind-mounted over it — until `riotbox session-remove`.
+- **`~/.pi/agent/auth.json` and `mcp-auth.json`** — sessions mount copies, never the host's files: Pi runs an API key that starts with `!` as a shell command, and an entry can name the server Pi talks to. Up to v0.9.0 the host's files were mounted read-write, so a session could make the user's next `pi` on the host run a command. All sessions share one copy (`riotbox-state/.pi-auth/`), because many providers accept a refresh token once. Only a refresh token goes back (`internal/piauth`): for a sign-in the host has, when the host has not changed that entry since and the fields that tie it to a login (client, server, account) are the same, and made of token characters only. An access token is not taken, because GitHub Copilot's names the server to use; Pi gets a new one from the provider. Residual: a session can put in the refresh token of another account of the same provider, and Pi on the host then uses that account, or a made-up one, which signs the host out. Sessions can change each other's copy, as they can the package caches: the next launch resets it, except for an access token that names no server, which stays because it may be a renewed one. Like every agent's `host_sync`, Pi's runs on every launch whichever `--agent` is selected, so these files are mounted into Claude and opencode sessions too. Without any entry in the host's `auth.json` there is no mount, so a `/login` inside the container leaves the credential in the session's state dir (`riotbox-state/<session>/pi-agent/auth.json`). It stays on disk — shadowed, not removed, once the host's file has an entry and its copy is mounted over it — until `riotbox session-remove`.
 - **`~/.pi/agent/` (or `$PI_CODING_AGENT_DIR`)** — an allowlist of config files and resource directories ([README § Pi config](docs/usage/agents.md#pi-config) is the list) is copied into the session at launch; nothing flows back. `extensions/` is host-authored code that runs inside Pi, the same trust class as Claude hooks and opencode plugins. `models.json` can run `!command` values at request time and is treated as trusted config for the same reason.
 - **Packages** — RiotBox replaces `settings.json` `packages` with the image's pinned extensions (plus the image's Context Mode package when that feature is on), so neither host paths nor npm or git specs reach the container's Pi.
 - **Approvals and trust** — Pi has no per-tool approvals in RiotBox and `defaultProjectTrust` is forced to `always`: a project's `.pi/` settings, extensions, skills, prompt templates and MCP servers load without a prompt. This matches Claude (`--dangerously-skip-permissions`) and opencode (`permission = "allow"`); the container is the boundary.
@@ -266,7 +266,7 @@ no check inside the scripts could close it.
 Every mount source RiotBox creates for a session now lives in
 `~/.local/share/riotbox-state/<key>/` (root and key dir mode 0700). The
 exceptions are host files bind-mounted in place (`~/.claude/.credentials.json`,
-`~/.claude/plugins/`, opencode's and Pi's `auth.json`), which no container can
+`~/.claude/plugins/`), which no container can
 replace on the host, and the Context Mode ledger in its own
 `riotbox-context-mode/` root. The state dir is never mounted; the container sees
 only the subdirectories that are, and cannot replace a mount source it cannot
@@ -601,7 +601,7 @@ Residual risks:
 - **A link that is there before the command is followed.** A project may be
   named through a link, so RiotBox cannot tell one the user made from one an
   agent put there earlier.
-- **Not compared:** files (credentials, `auth.json`, a file in `mounts.conf`),
+- **Not compared:** files (credentials and their copies, a file in `mounts.conf`),
   named volumes, `RIOTBOX_EXTRA_ARGS` mounts, the podman socket, and the masks
   over the egress data. A credential file is replaced by a rename on every token
   refresh, so its inode proves nothing.

@@ -681,12 +681,12 @@ mounts)
 	echo "  ~/.claude/{skills,agents,commands,output-styles,rules,CLAUDE.md} → session-dir copy"
 	echo "  ~/.claude/plugins/ → ~/.host-plugins (RO bind, when host plugins exist)"
 	echo "  ~/.config/opencode/ → state-dir copy (riotbox-state/<session>/opencode-config)"
-	echo "  ~/.local/share/opencode/auth.json → in-place RW bind (when opencode is registered)"
+	echo "  ~/.local/share/opencode/auth.json → copy made for each launch (riotbox-state/<session>/opencode-auth.json, RW)"
 	echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{settings.json,models.json,mcp.json,"
 	echo "    keybindings.json,AGENTS.md,SYSTEM.md,APPEND_SYSTEM.md,skills,prompts,themes,"
 	echo "    extensions} → state-dir copy (riotbox-state/<session>/pi-agent)"
 	echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{auth.json,mcp-auth.json}"
-	echo "    → in-place RW bind (when present)"
+	echo "    → copy shared by all sessions (riotbox-state/.pi-auth/, RW), when it holds a sign-in or key"
 	;;
 
 *)

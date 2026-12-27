@@ -461,7 +461,7 @@ The warning does not cover a script that a hook or a setting calls. With husky, 
 | Session state (`~/.local/share/riotbox-state/<session>/`) | one bind mount (`:z`) per subdirectory | Never mounted whole, so the container cannot replace a mount source |
 | `~/.claude/.credentials.json`            | nested bind mount (RW)       | OAuth token refreshes must write back to host |
 | `~/.claude.json`                         | file copy into session dir   | Each container gets a writable snapshot       |
-| opencode and Pi auth files (`~/.local/share/opencode/auth.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/mcp-auth.json`) | bind mount (RW), when present | Token refreshes write back; mounted whichever `--agent` runs |
+| opencode and Pi auth files (`~/.local/share/opencode/auth.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/mcp-auth.json`) | file copies (RW) | Readable whichever `--agent` runs. Only a renewed Pi refresh token is copied back; see [Pi auth](agents.md#pi-auth) |
 | Pi config allowlist (`~/.pi/agent/`)     | file copy into state dir     | See [Pi config](agents.md#pi-config); nothing flows back |
 | RiotBox config (`~/.config/riotbox/`)    | per-launch copy (read-only, `:z`) | `plugins.conf`, `config`, `mounts.conf`, `egress.conf`; changes never reach the host |
 | Host plugins (`~/.claude/plugins/`)      | read-only bind mount         | Merged into session at startup                |

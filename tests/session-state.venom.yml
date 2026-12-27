@@ -850,7 +850,7 @@ testcases:
           trap 'rm -rf "${T}"' EXIT
           mkdir -p "${HOME}/.config/opencode" "${HOME}/.local/share/opencode" "${HOME}/.pi/agent" "${HOME}/.claude/plugins"
           echo '{}' > "${HOME}/.local/share/opencode/auth.json"
-          echo '{}' > "${HOME}/.pi/agent/auth.json"
+          echo '{"p":{"type":"api_key","key":"k"}}' > "${HOME}/.pi/agent/auth.json"
           echo '{}' > "${HOME}/.claude/.credentials.json"
           export RIOTBOX_HEADROOM=1 RIOTBOX_OVERLAY=1
           source "{{.riotbox_dir}}/scripts/mount-projects.sh"

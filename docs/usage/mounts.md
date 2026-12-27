@@ -38,9 +38,9 @@ Run `riotbox mounts [project ...]` to print the projected mount set — it lists
 | `~/.claude/plugins/`                                | `~/.host-plugins`             | bind mount (read-only, `:z`)         |
 | `~/.config/opencode/`                               | copied into state dir (`opencode-config/`), mounted at `~/.config/opencode` | file copy (symlinks dereferenced) |
 | `~/.local/share/riotbox-state/<session>/opencode-data/` | `~/.local/share/opencode` | bind mount (`:z`)                    |
-| `~/.local/share/opencode/auth.json`                 | same path in container        | bind mount (rw, when present)        |
+| `~/.local/share/opencode/auth.json`                 | copied into state dir (`opencode-auth.json`), mounted at the same path | file copy, new for each launch |
 | `~/.pi/agent/` allowlist (see [Pi config](agents.md#pi-config)) | copied into state dir (`pi-agent/`), mounted at `~/.pi/agent` | file copy (symlinks dereferenced) |
-| `~/.pi/agent/{auth.json,mcp-auth.json}`             | same path in container        | bind mount (rw, when present)        |
+| `~/.pi/agent/{auth.json,mcp-auth.json}`             | copied into `~/.local/share/riotbox-state/.pi-auth/`, mounted at the same path | file copy, shared by all sessions; see [Pi auth](agents.md#pi-auth) |
 
 RiotBox sessions are isolated from your host `~/.claude` — it is never mounted directly. `.credentials.json` is bind-mounted read-write so OAuth token refreshes write directly back to the host file (rotating refresh tokens require this). `.claude.json` is copied so each container gets a writable snapshot without host contention.
 

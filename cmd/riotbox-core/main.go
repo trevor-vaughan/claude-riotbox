@@ -165,6 +165,13 @@ verbs:
   connect-tunnel --proxy http://<host>:<port> <host> <port>
                          ssh ProxyCommand: tunnel stdin and stdout through
                          the proxy as a CONNECT to <host>:<port>
+  pi-auth-seed --copy-root <dir> <pi-agent-dir>
+                         prepare the copies of Pi's sign-in files that
+                         sessions mount; print the name and path of each
+  pi-auth-back --copy-root <dir> <pi-agent-dir>
+                         copy the refresh tokens a session renewed, and
+                         nothing else, back to the host's files; exit 1
+                         when one could not be
   hub --engine <engine> --state-root <dir> --data-dir <dir> --listen <addr:port>
                          serve the page that lists running riotbox anywhere
                          sessions; prints its link, runs until killed
@@ -275,6 +282,8 @@ var verbs = map[string]verb{
 	"hostlink-relay":    {options: []string{"--socket", "--ports", "--target"}, run: hostlinkRelay},
 	"hostlink-listen":   {options: []string{"--ports", "--proxy"}, run: hostlinkListen},
 	"connect-tunnel":    {options: []string{"--proxy"}, minArgs: 2, maxArgs: 2, run: connectTunnel},
+	"pi-auth-seed":      {options: []string{"--copy-root"}, minArgs: 1, maxArgs: 1, run: piAuthSeed},
+	"pi-auth-back":      {options: []string{"--copy-root"}, minArgs: 1, maxArgs: 1, run: piAuthBack},
 	"hub":               {options: []string{"--engine", "--state-root", "--data-dir", "--listen"}, run: hubServe},
 	"hub-link":          {options: []string{"--data-dir", "--listen"}, run: hubLink},
 	"hub-new-token":     {options: []string{"--data-dir", "--listen"}, run: hubNewToken},

@@ -18,8 +18,10 @@
 #
 # Read-only is the only supported mount mode here. If a tool needs RW
 # access to a host file (OAuth refresh tokens), wire it explicitly like
-# Claude's .credentials.json or opencode's auth.json — those have a
-# different threat model and don't belong in this generic helper.
+# Claude's .credentials.json — that has a different threat model and doesn't
+# belong in this generic helper. A file that can name a command for the host
+# to run must be copied, never mounted read-write, as opencode's and Pi's
+# auth.json are.
 # ─────────────────────────────────────────────────────────────────────────────
 
 RIOTBOX_CREDFILE_VARS_DEFAULT="\

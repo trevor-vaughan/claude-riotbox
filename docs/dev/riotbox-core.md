@@ -43,12 +43,13 @@ its launch gate, start-up glue, teardown trap and command-line parsing are bash
 | `internal/sessionkey/` | `Key`, `Identity`, `SetHash`; `testdata/` holds the golden vectors and their generator |
 | `internal/records/` | `Recorded` (the launch's record in the state dir), `SessionProjects` (the container-written `.projects`), `IsSession`, `SameSet` |
 | `internal/display/` | `Quote` and `QuoteWords`, a port of bash's `printf %q` in the C locale; `CleanLines`, which runs `scripts/lib/terminal-clean.jq` through `jq`; `CleanName`, one name or path cleaned onto one line, with a placeholder when `jq` fails |
-| `internal/lock/` | `Acquire`: the `flock(2)` lock on a `.migrate.lock`, with the wait message |
+| `internal/lock/` | `Acquire`: the `flock(2)` lock on a `.migrate.lock` or the `.pi-auth` lock, with the wait message |
 | `internal/realpath/` | `Canonical` and `Lexical`, ports of GNU `realpath -m` and `realpath -ms` |
 | `internal/engine/` | `Scan` (every live container's read-write mounts), `Reaches`, `Overlaps`, `RefuseIfRunning`, `OverlayUsers` |
 | `internal/hub/` | `riotbox hub`: `Lister` (running `riotbox anywhere` containers by their `riotbox.anywhere.url` label, projects from each state dir) and `Server` (the HTTPS list page, its token and certificate) and the reverse proxy on one hub port per listed session (`proxy.go`: `Origin` and `Sec-Fetch-Site` checks, pinned session certificate, per-session cookie names; the Host and token checks are `guard` in `server.go`) |
 | `internal/egress/policy/`, `envoyconfig/`, `state/`, `pod/` | The egress proxy: the `egress.conf` grammar, groups and resolution, Envoy's JSON, one session's host directory, and the engine side. See [egress.md](egress.md#where-the-code-is) |
 | `internal/migrate/` | `SessionState`, `FailedState`, `AllSessions`, `HeadroomNotice`, `SessionKey`, and the `.migrated` marker. The list of migration pairs, which the bash kept in `SESSION_STATE_MIGRATIONS`, is `entries` in `migrate.go` |
+| `internal/piauth/` | `Seed` and `Back`: the copies of Pi's sign-in files that sessions mount, and the way back for a renewed refresh token |
 | `scripts/build-core.sh` | The one definition of a local build, shared by `task go:build` and `install.sh --build` |
 | `scripts/lib/riotbox-core.sh` | Locates the binary and refuses a missing or mismatched one (`riotbox_core_require`, `riotbox_core_problem`) |
 | `libexec/riotbox-core` | The built binary. Gitignored; produced by `task go:build`, `install.sh` or the packages |
@@ -99,6 +100,7 @@ Every verb parses its arguments the same way (`parseArgs` in
 | `egress-groups` | `--engine`, `--state-root`, `--system-conf`, `--user-conf`, `--os-dir` (optional) | none |
 | `egress-reload` | `--engine`, `--state-root`, `--system-conf`, `--user-conf`, `--session` (optional) | none |
 | `egress-log` | `--engine`, `--state-root`, `--session` (optional), `--would-deny` and `--follow` (flags) | none |
+| `pi-auth-seed`, `pi-auth-back` | `--copy-root` | `<pi-agent-dir>` |
 | `hub` | `--engine`, `--state-root`, `--data-dir`, `--listen` | none |
 | `hub-link` | `--data-dir`, `--listen` | none |
 | `hub-new-token` | `--data-dir`, `--listen` | none |
@@ -136,6 +138,17 @@ A list verb exits 1 when there is no list, just as its bash function returned
 | `riotbox-core session-projects <session-dir>` | Prints the non-empty lines of the first 64 KiB of `<session-dir>/.projects`, read with one `O_NOFOLLOW\|O_NONBLOCK` open and one read; NULs dropped, an unterminated last line kept. Exit 1, quietly, when `.projects` is absent, a link, not a regular file, unreadable or has no non-empty line. The bash discarded `dd`'s message, so this one prints none either. |
 | `riotbox-core is-session <session-dir> <state-dir>` | Prints nothing. Exit 0 when `<session-dir>` is a directory (a link to one counts) that holds a `.projects` regular file (a link to one counts), or whose `<state-dir>` holds the launch's record as a regular file that is not a link; exit 1 otherwise. |
 | `riotbox-core same-project-set <list> <list>` | Prints nothing. Exit 0 when the two newline-separated path lists name the same set (sorted bytewise, repeats dropped), 1 when not. |
+
+### Pi sign-in verbs
+
+Pi can run commands named in its `auth.json`, so sessions mount copies, in
+`<copy-root>/<hash of the agent dir>/`. The package doc in
+`internal/piauth/piauth.go` has the rules.
+
+| Invocation | Behaviour |
+|---|---|
+| `riotbox-core pi-auth-seed --copy-root <dir> <pi-agent-dir>` | Takes back what earlier sessions renewed, makes the copies match the host except for renewed access tokens, and prints `<file name> <path>` for each copy to mount. A host file without an entry gets none. When a file cannot be read or a copy cannot be made, it warns and skips that one. Exit 1 when the directory for the copies cannot be made or locked. |
+| `riotbox-core pi-auth-back --copy-root <dir> <pi-agent-dir>` | Writes each refresh token that was renewed in a copy to the host's file, under Pi's own lock, unless the host changed that entry since. Names on stderr what else a session added or changed. Exit 1 when a renewed token could not be written; it stays in the copy for the next launch. |
 
 ### Migration verbs
 

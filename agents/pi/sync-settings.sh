@@ -23,23 +23,23 @@
 #
 # Volume flags printed to stdout:
 #   -v <state>/pi-agent:/home/llm/.pi/agent:z
-# plus a read-write bind for each credential file present on the host, so
-# OAuth refreshes write back and later runs stay signed in:
-#   -v <host-agent-dir>/auth.json:/home/llm/.pi/agent/auth.json:z
-#   -v <host-agent-dir>/mcp-auth.json:/home/llm/.pi/agent/mcp-auth.json:z
+# plus a read-write bind for a copy of each credential file that holds a
+# sign-in or an API key. Never the host's file: Pi runs an API key that starts with "!" as a
+# shell command. All sessions share the copies, or they would sign each other
+# out; internal/piauth says what goes back to the host.
+#   -v <state-root>/.pi-auth/<hash>/auth.json:/home/llm/.pi/agent/auth.json:z
+#   -v <state-root>/.pi-auth/<hash>/mcp-auth.json:/home/llm/.pi/agent/mcp-auth.json:z
 #
 # Known limitations:
 #   * An unreadable file or a symlink loop under an allowlisted entry aborts
 #     the sync (find/tar fail under pipefail), as in agents/opencode/sync-settings.sh.
 #   * The extract-side tar's stderr is dropped, as in opencode.
-#   * Paths containing whitespace break the printed -v flags, because
-#     scripts/mount-projects.sh word-splits them (see its documented
-#     limitation). This matters for a user-set PI_CODING_AGENT_DIR.
 #
 # Exit codes:
 #   0 — success (including the no-host-config case, which prints a notice)
-#   1 — wrong number of arguments, a non-absolute <state-dir>, or an entry
-#       changed during sync
+#   1 — wrong number of arguments, a non-absolute <state-dir>, an entry
+#       changed during sync, no copies of the credentials could be made, or
+#       a state path that mount_flag refuses (scripts/lib/mount-flag.sh)
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -61,6 +61,9 @@ RIOTBOX_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "${RIOTBOX_ROOT}/scripts/lib/session-state.sh"
 # shellcheck source=scripts/lib/mount-flag.sh
 source "${RIOTBOX_ROOT}/scripts/lib/mount-flag.sh"
+# session-state.sh has sourced riotbox-core.sh.
+# shellcheck disable=SC2310 # it has already said why it failed
+riotbox_core_require || exit 1
 
 CONTAINER_AGENT_DIR="/home/llm/.pi/agent"
 STATE_AGENT_DIR="${STATE_DIR}/pi-agent"
@@ -71,7 +74,6 @@ SYNCED_ENTRIES=(
 	AGENTS.md SYSTEM.md APPEND_SYSTEM.md
 	skills prompts themes extensions
 )
-CREDENTIAL_FILES=(auth.json mcp-auth.json)
 
 # A symlink or file at pi-agent would point the mv/mount below at an
 # arbitrary host directory, so replace it with a real directory first.
@@ -116,8 +118,8 @@ done
 
 mount_flag "${STATE_AGENT_DIR}" "${CONTAINER_AGENT_DIR}" "z"
 
-for file in "${CREDENTIAL_FILES[@]}"; do
-	if [[ -f "${HOST_AGENT_DIR}/${file}" ]]; then
-		mount_flag "${HOST_AGENT_DIR}/${file}" "${CONTAINER_AGENT_DIR}/${file}" "z"
-	fi
-done
+STATE_ROOT="$(dirname "${STATE_DIR}")"
+copies="$("${RIOTBOX_CORE}" pi-auth-seed --copy-root "${STATE_ROOT}/.pi-auth" -- "${HOST_AGENT_DIR}")"
+while read -r file path; do
+	[[ -z "${file}" ]] || mount_flag "${path}" "${CONTAINER_AGENT_DIR}/${file}" "z"
+done <<<"${copies}"

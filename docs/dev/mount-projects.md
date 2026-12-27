@@ -43,7 +43,7 @@ for a session — headroom, git-ai, the Context Mode store, each `overlay/<name>
 and every directory an
 agent's `host_sync` copies — comes from `RIOTBOX_STATE_DIR`
 (`${XDG_DATA_HOME}/riotbox-state/<key>/`), which is never mounted whole. Host
-files bind-mounted in place (credentials, `auth.json`, `~/.claude/plugins/`) and
+files bind-mounted in place (Claude's credentials, `~/.claude/plugins/`), Pi's shared sign-in copies (`.pi-auth/` in the state root) and
 the Context Mode ledger are not session-created and stay where they are.
 
 - Create a source with `ensure_real_dir` (`scripts/lib/session-state.sh`), never
@@ -136,17 +136,24 @@ the session dir itself lies inside the session dir") and the `host_sync` case in
    (`scripts/lib/session-state.sh`), its only caller.
 3. `<state dir>/.sync.lock`, bash: a launch's `host_sync`, taken only after 2
    is released, so the two never nest.
-4. `<state dir>/.overlay-<name>.lock`, bash: one `overlay-accept` or
+4. `<state root>/.pi-auth/<hash>/.lock`, then Pi's own lock, the directory
+   `<file>.lock` beside the host's `auth.json` or `mcp-auth.json`. Go only
+   (`internal/piauth`): `pi-auth-seed` takes them under 3, and `pi-auth-back`
+   takes them at the end of a launch without it. The first is shared by all
+   projects, so one project's launch can wait for another's here. The second
+   is taken only to write a renewed token, and given up after a few seconds.
+   Never take 3 while holding either.
+5. `<state dir>/.overlay-<name>.lock`, bash: one `overlay-accept` or
    `overlay-reject` at a time per overlay (`_overlay_locked` in
    `scripts/overlay.sh`). Taken after `resolve_overlay` has released 1 and 2,
    and never held while taking any other; a second command refuses at once
    rather than waiting. Without it, one command could restore or delete the
    other's live `<name>.rejecting.*` dir or accept snapshot.
 
-Go takes the `.migrate.lock` files with `lock.Acquire` (`internal/lock`), an
-exclusive `flock(2)` lock, the kind `flock(1)` takes on the descriptor
-`_with_migrate_lock` opens, so bash and Go holders of one file exclude each
-other. Both try without blocking first and print the same wait message before
+Go takes the `.migrate.lock` files and the `.pi-auth` lock with `lock.Acquire`
+(`internal/lock`), an exclusive `flock(2)` lock, the kind `flock(1)` takes on
+the descriptor `_with_migrate_lock` opens, so bash and Go holders of one file
+exclude each other. Both try without blocking first and print the same wait message before
 blocking. Go's descriptor is close-on-exec, so a child process such as the `mv`
 it runs cannot keep the lock after `riotbox-core` exits.
 
