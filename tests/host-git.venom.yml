@@ -15,6 +15,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -34,6 +35,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip checkpoint_quiet=true
           init_test_repo_staged_and_unstaged
@@ -66,6 +68,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip submodule_quiet=true
           init_test_repo_staged_and_unstaged
@@ -98,6 +101,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -119,6 +123,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -152,6 +157,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -175,6 +181,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -198,6 +205,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -222,6 +230,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip nolink_ok=true
           init_test_repo_staged_and_unstaged
@@ -252,6 +261,7 @@ testcases:
       - type: exec
         timeout: 90
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip reflog_ok=true
           source_lib="{{.riotbox_dir}}/tests/lib/hostile-repo.sh"
@@ -291,6 +301,7 @@ testcases:
       - type: exec
         timeout: 150
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip exclude_race_ok=true
           init_test_repo_staged_and_unstaged
@@ -336,6 +347,7 @@ testcases:
       - type: exec
         timeout: 90
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip store_links_ok=true
           for where in refs/heads refs/riotbox/checkpoints refs/riotbox refs; do
@@ -363,6 +375,7 @@ testcases:
       - type: exec
         timeout: 90
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -398,6 +411,7 @@ testcases:
       - type: exec
         timeout: 100
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip parts_ok=true
           for part in config objects index packed-refs info HEAD; do
@@ -426,6 +440,7 @@ testcases:
       - type: exec
         timeout: 100
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip swap_ok=true
           init_test_repo_staged_and_unstaged
@@ -461,6 +476,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -490,6 +506,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -513,6 +530,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -555,6 +573,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -581,6 +600,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged

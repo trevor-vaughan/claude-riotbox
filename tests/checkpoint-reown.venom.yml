@@ -11,6 +11,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -41,6 +42,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -71,6 +73,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -102,6 +105,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -135,6 +139,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -159,6 +164,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -177,6 +183,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -203,6 +210,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -223,6 +231,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -244,6 +253,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -260,6 +270,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -304,6 +315,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -363,6 +375,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT

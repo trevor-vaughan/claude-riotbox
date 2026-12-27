@@ -15,6 +15,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           TEST_DIR="$(cd "$(mktemp -d)" && pwd -P)"
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -89,6 +90,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -110,6 +112,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -153,6 +156,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -179,6 +183,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -241,6 +246,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -273,6 +279,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -315,6 +322,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -354,6 +362,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -385,6 +394,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -405,6 +415,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_staged_and_unstaged
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -430,6 +441,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -455,6 +467,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
@@ -475,6 +488,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'chmod -R u+rwX "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
@@ -504,6 +518,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -525,6 +540,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'chmod -R u+w "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
@@ -593,6 +609,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -635,6 +652,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -667,6 +685,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'chmod -R u+rwX "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
@@ -695,6 +714,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT

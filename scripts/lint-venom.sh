@@ -49,6 +49,14 @@ if ((${#all_yml_files[@]} == 0 && ${#executor_files[@]} == 0)); then
 	exit 0
 fi
 
+# The suites a task runs directly on the host. venom's default shell is
+# /bin/sh, which is dash on Debian and Ubuntu: there a script fails at its first
+# `source`, and the lines after it run against the checkout.
+host_suites=""
+if [[ -f "$dir/../.taskfiles/test.yml" ]]; then
+	host_suites="$(sed -n 's|.*scripts/venom-run\.sh \(tests/[^" ]*\.venom\.yml\).*|\1|p' "$dir/../.taskfiles/test.yml")"
+fi
+
 # --- Check each yml file (suite naming + structure) ---
 check_suite() {
 	local file="$1"
@@ -166,6 +174,21 @@ check_suite() {
 		pass "No hardcoded absolute paths in scripts"
 	else
 		fail "No hardcoded absolute paths in scripts" "use vars for paths"
+	fi
+
+	# 9. A suite run on the host names its shell in every script
+	if grep -qxF "tests/$label" <<<"$host_suites"; then
+		local unnamed
+		unnamed="$(awk '
+			in_script { in_script = 0; if ($0 !~ /^[[:space:]]*#!/) n++; next }
+			/^[[:space:]]*(- )?script:/ { if ($0 ~ /script:[[:space:]]*[|>][-+0-9]*[[:space:]]*$/) in_script = 1; else n++ }
+			END { print n + 0 }
+		' "$file")"
+		if ((unnamed == 0)); then
+			pass "Every script of a host suite starts with #!"
+		else
+			fail "Every script of a host suite starts with #!" "$unnamed script(s) would run under /bin/sh"
+		fi
 	fi
 }
 

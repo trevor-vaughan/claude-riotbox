@@ -15,6 +15,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip confined_ok=true
           init_test_repo_staged_and_unstaged
@@ -59,6 +60,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip readonly_ok=true
           init_test_repo_staged_and_unstaged
@@ -87,6 +89,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip protected_ok=true
           init_test_repo_staged_and_unstaged
@@ -139,6 +142,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip linked_hostile_ok=true
           init_test_repo
@@ -175,6 +179,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip lfs_ok=true
           command -v git-lfs >/dev/null || { echo "BAD: git-lfs is needed on the host to build the fixture"; exit 1; }
@@ -218,6 +223,7 @@ testcases:
       - type: exec
         timeout: 90
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip outside_ok=true
           init_test_repo_staged_and_unstaged
@@ -247,6 +253,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip nested_data_ok=true
           init_test_repo_staged_and_unstaged
@@ -270,6 +277,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip unowned_ok=true
           init_test_repo_staged_and_unstaged
@@ -294,6 +302,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_e2e_or_skip interrupt_ok=true
           init_test_repo_staged_and_unstaged
@@ -301,7 +310,7 @@ testcases:
           # It takes minutes to hash, and no space.
           truncate -s 500G big; git add -N big
           rc=0; start="$(date +%s)"
-          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" timeout -k 20 -s INT 5 bash -c 'echo $$ >"$1"; exec bash "$2"' _ "${TEST_DIR}/pid" "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1 </dev/null || rc=$?
+          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" timeout -s INT 5 bash -c 'echo $$ >"$1"; exec bash "$2"' _ "${TEST_DIR}/pid" "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1 </dev/null || rc=$?
           took=$(($(date +%s) - start)); echo "rc=${rc} took=${took}"
           [ "${rc}" -eq 124 ] || { echo "FIXTURE INVALID: the snapshot did not hang"; exit 1; }
           [ "${took}" -lt 15 ] || { echo "BAD: Ctrl-C did not end it"; exit 1; }

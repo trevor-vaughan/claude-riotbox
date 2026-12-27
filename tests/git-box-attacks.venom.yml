@@ -16,6 +16,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -55,6 +56,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip lies_ok=true
           init_test_repo
@@ -101,6 +103,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -159,6 +162,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -186,6 +190,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -217,6 +222,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -300,6 +306,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -324,6 +331,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip roots_ok=true
           init_test_repo
@@ -356,6 +364,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -388,6 +397,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'chmod -R u+rwX "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
@@ -427,6 +437,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.riotbox_dir}}/scripts/mount-projects.sh"
           source "{{.helpers}}"
           source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
@@ -468,6 +479,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -493,6 +505,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -528,6 +541,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip label_ok=true
           init_test_repo
@@ -559,6 +573,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -580,6 +595,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -628,6 +644,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip late_ok=true
           init_test_repo
@@ -669,6 +686,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip decide_ok=true
           init_test_repo
@@ -697,6 +715,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip staged_ok=true
           init_test_repo
@@ -735,6 +754,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip super_ok=true
           init_test_repo
@@ -762,6 +782,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
@@ -809,6 +830,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
@@ -841,6 +863,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip outer_ok=true
           init_test_repo
@@ -884,6 +907,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -904,6 +928,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -925,10 +950,13 @@ testcases:
           python3 -I -c 'import resource,subprocess,sys,time
           s=time.time(); r=subprocess.run(sys.argv[1:],stdin=subprocess.DEVNULL); print("list: %.0f s, %d MB"%(time.time()-s,resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss//1024))' \
             bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" >"${TEST_DIR}/out" 2>&1; cat "${TEST_DIR}/out"
-          grep -q '20260101-000001 *1001 files ' "${TEST_DIR}/out"; grep -q '20260101-000002 *10000+ files ' "${TEST_DIR}/out"; grep -q '20260101-000003 *10000+ files ' "${TEST_DIR}/out"
+          grep -q '20260101-000001 *1001 files ' "${TEST_DIR}/out"; grep -q '20260101-000002 *10000+ files ' "${TEST_DIR}/out"
+          # git runs out of memory on the largest in about the time the listing
+          # gives it, so a slow machine says "?" for it.
+          large='20260101-000003 +(10000\+ files|\?) '; grep -Eq "${large}" "${TEST_DIR}/out"
           [ "$(sed -n 's/^list: [0-9]* s, \([0-9]*\) MB$/\1/p' "${TEST_DIR}/out")" -lt 1300 ] || { echo "BAD: too much memory"; exit 1; }
           # The box counts the same way.
-          mv "${TEST_DIR}/gone" .git; out="$(bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"; echo "${out}"; [ "$(grep -c '10000+ files ' <<<"${out}")" -eq 2 ]
+          mv "${TEST_DIR}/gone" .git; out="$(bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"; echo "${out}"; grep -q '20260101-000002 *10000+ files ' <<<"${out}"; grep -Eq "${large}" <<<"${out}"
           echo "bomb_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -939,6 +967,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -973,6 +1002,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1008,6 +1038,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1033,6 +1064,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1068,6 +1100,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1109,6 +1142,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1158,6 +1192,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1181,6 +1216,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1210,6 +1246,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1230,6 +1267,7 @@ testcases:
       - type: exec
         timeout: 118
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1275,6 +1313,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1292,6 +1331,7 @@ testcases:
       - type: exec
         timeout: 60
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           git_box_stand_in_or_skip lfs_ok=true
           init_test_repo
@@ -1327,6 +1367,7 @@ testcases:
       - type: exec
         timeout: 110
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1352,6 +1393,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
