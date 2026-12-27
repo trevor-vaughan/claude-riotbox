@@ -163,7 +163,7 @@ agent_opencode_container_setup() {
 
 # Host-side config sync. sync-settings.sh copies the host opencode config
 # tree into the state dir ($2) and emits volume flags (including the
-# auth.json RW bind when present). The session dir ($1) is unused.
+# one for a copy of auth.json when present). The session dir ($1) is unused.
 agent_opencode_host_sync() {
 	local state_dir="${2:?host_sync requires a state_dir argument}"
 	"${_AGENT_OPENCODE_DIR}/sync-settings.sh" \

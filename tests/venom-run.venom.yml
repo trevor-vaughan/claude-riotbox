@@ -26,14 +26,16 @@ testcases:
           for v in RIOTBOX_NESTED RIOTBOX_AGENT RIOTBOX_CM_PLUGIN_DIR RIOTBOX_EXTRA_ARGS RIOTBOX_PROJECTS RIOTBOX_STATE_ROOT RIOTBOX_REQUIRE_GIT_AI; do
             echo "${v}=${!v-unset}"
           done
-          echo "RIOTBOX_CONFIG_E2E=${RIOTBOX_CONFIG_E2E-unset}"
+          for v in RIOTBOX_CONFIG_E2E RIOTBOX_GITBOX_E2E RIOTBOX_GITBOX_IMAGE RIOTBOX_REQUIRE_ACL; do
+            echo "${v}=${!v-unset}"
+          done
           echo "XDG_CONFIG_HOME=${XDG_CONFIG_HOME#"${TEST_TMP}"}"
           echo "RIOTBOX_SYSCONF_DIR=${RIOTBOX_SYSCONF_DIR#"${TEST_TMP}"}"
           FAKE
           chmod +x "${tmp}/.taskfiles/scripts/venom-output.sh" "${tmp}/bin/venom"
           TEST_TMP="${tmp}" RIOTBOX_PROJECTS=/p RIOTBOX_STATE_ROOT=/s RIOTBOX_REQUIRE_GIT_AI=1 \
             RIOTBOX_NESTED=1 RIOTBOX_AGENT=x RIOTBOX_CM_PLUGIN_DIR=/x RIOTBOX_EXTRA_ARGS=--x \
-            RIOTBOX_CONFIG_E2E=1 XDG_CONFIG_HOME=/nonexistent RIOTBOX_SYSCONF_DIR=/nonexistent \
+            RIOTBOX_CONFIG_E2E=1 RIOTBOX_GITBOX_E2E=1 RIOTBOX_GITBOX_IMAGE=img RIOTBOX_REQUIRE_ACL=1 XDG_CONFIG_HOME=/nonexistent RIOTBOX_SYSCONF_DIR=/nonexistent \
             PATH="${tmp}/bin:${PATH}" bash "${tmp}/scripts/venom-run.sh" 2>&1
         assertions:
           - result.code ShouldEqual 0
@@ -42,9 +44,45 @@ testcases:
           - result.systemout ShouldContainSubstring "RIOTBOX_CM_PLUGIN_DIR=unset"
           - result.systemout ShouldContainSubstring "RIOTBOX_EXTRA_ARGS=unset"
           - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_E2E=1"
+          - result.systemout ShouldContainSubstring "RIOTBOX_GITBOX_E2E=1"
+          - result.systemout ShouldContainSubstring "RIOTBOX_GITBOX_IMAGE=img"
+          - result.systemout ShouldContainSubstring "RIOTBOX_REQUIRE_ACL=1"
           - result.systemout ShouldContainSubstring "XDG_CONFIG_HOME=/.test-output/empty-config"
           - result.systemout ShouldContainSubstring "RIOTBOX_SYSCONF_DIR=/.test-output/empty-config"
           - result.systemout ShouldContainSubstring "RIOTBOX_PROJECTS=unset"
           - result.systemout ShouldContainSubstring "RIOTBOX_STATE_ROOT=unset"
           - result.systemout ShouldContainSubstring "RIOTBOX_REQUIRE_GIT_AI=1"
           - result.systemout ShouldNotContainSubstring "/nonexistent"
+
+  # podman finds its image store through containers/storage.conf there. Without
+  # it, a suite on real podman looks in another store than the one the image
+  # was built in.
+  - name: the caller's podman configuration still applies, and nothing else of its config
+    steps:
+      - type: exec
+        script: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "${tmp}"' EXIT
+          mkdir -p "${tmp}/scripts" "${tmp}/.taskfiles/scripts" "${tmp}/bin" "${tmp}/none" "${tmp}/home/.config/containers" "${tmp}/conf/containers" "${tmp}/conf/riotbox"
+          cp "{{.riotbox_dir}}/scripts/venom-run.sh" "${tmp}/scripts/"
+          echo 0.0.0 > "${tmp}/VERSION"
+          echo from-xdg > "${tmp}/conf/containers/storage.conf"
+          echo from-home > "${tmp}/home/.config/containers/storage.conf"
+          printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "${tmp}/.taskfiles/scripts/venom-output.sh"
+          cat > "${tmp}/bin/venom" <<'FAKE'
+          #!/usr/bin/env bash
+          echo "${CASE}: $(cat "${XDG_CONFIG_HOME}/containers/storage.conf" 2>/dev/null || echo absent) [$(ls "${XDG_CONFIG_HOME}" | xargs)]"
+          if [ "${CASE}" = outer ]; then CASE=nested bash "${RUNNER}"; fi
+          FAKE
+          chmod +x "${tmp}/.taskfiles/scripts/venom-output.sh" "${tmp}/bin/venom"
+          export RUNNER="${tmp}/scripts/venom-run.sh" PATH="${tmp}/bin:${PATH}" HOME="${tmp}/home"
+          CASE=xdg XDG_CONFIG_HOME="${tmp}/conf" bash "${RUNNER}"
+          CASE=none XDG_CONFIG_HOME="${tmp}/none" bash "${RUNNER}"
+          unset XDG_CONFIG_HOME
+          CASE=outer bash "${RUNNER}"
+        assertions:
+          - result.code ShouldEqual 0
+          - "result.systemout ShouldContainSubstring \"xdg: from-xdg [containers]\""
+          - "result.systemout ShouldContainSubstring \"none: absent []\""
+          - "result.systemout ShouldContainSubstring \"outer: from-home [containers]\""
+          - "result.systemout ShouldContainSubstring \"nested: from-home [containers]\""

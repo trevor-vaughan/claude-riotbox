@@ -33,7 +33,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 | `riotbox overlay-diff [project...]`   | Show overlay changes vs host project(s); name every project of a multi-project session ([see](overlay.md#overlay-mode-podman-only))                   |
 | `riotbox overlay-accept [project...]` | Apply overlay changes to host project(s)                                                                                                    |
 | `riotbox overlay-reject [project...]` | Discard overlay changes                                                                                                                     |
-| `riotbox checkpoints [dir...]`        | List the pre-session snapshots RiotBox holds for a project (read-only; defaults to the current directory) — see [Recovery](safety.md#recovery)       |
+| `riotbox checkpoints [dir...]`        | List the pre-session snapshots RiotBox holds for a project, also those that are only in its backup store; marks those it has no record of making (read-only; defaults to the current directory) — see [Recovery](safety.md#recovery)       |
 | `riotbox checkpoint-tag <ts> [dir]`   | Promote snapshot `<ts>` to a real tag `riotbox-snapshot/<ts>` that ordinary git commands can see                                            |
 | `riotbox checkpoint-prune [dir...] <selector> [--force]` | Delete snapshot refs; needs one selector: `--keep <N>`, `--older-than <N>d`, or `--legacy` (old `riotbox-checkpoint/*` tags); `--force` (`-f`) skips the confirmation |
 | `riotbox backups`                     | List checkpoint backup stores, largest first, with snapshot counts and whether each project still exists                                    |

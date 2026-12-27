@@ -7,6 +7,12 @@
 #   1. Sourced (existing taskfile scripts). Sets these variables:
 #        PROJECT_DIRS         — bash array of resolved host paths, each once
 #        PROJECT_DIRS_GIVEN   — the same, as given: repeats kept
+#        PROJECT_NAMED        — for each of PROJECT_DIRS, the absolute path it
+#                               was given by, links kept
+#        PROJECT_PINS         — for each of PROJECT_DIRS, the "<device>:<inode>"
+#                               it had when it was resolved
+#        MOUNT_PINS           — the same for every mount that must not be
+#                               replaced (see scripts/lib/mount-pins.sh)
 #        PROJECT_VOLUME_FLAGS — -v flags for podman/docker run (includes
 #                               riotbox session mount)
 #        PROJECT_SUMMARY      — human-readable list for status output
@@ -27,10 +33,10 @@
 # Multiple projects: each mounted at /workspace/<dirname>
 # No projects:     current directory mounted at /workspace
 #
-# LIMITATION: Project paths must not contain spaces. Volume flags are
-# accumulated as a flat string and word-split at the container run call.
-# This is a deliberate tradeoff for simplicity — paths with spaces are
-# extremely uncommon for development project directories.
+# LIMITATION: Volume flags are accumulated as a flat string and word-split at
+# the container run call. This is a deliberate tradeoff for simplicity, and
+# safe only because every flag is made by mount_flag (scripts/lib/mount-flag.sh),
+# which refuses a path with whitespace, a control character or : , * ? [ \.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # shellcheck source=scripts/lib/session-state.sh
@@ -39,6 +45,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/session-state.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/overlay-ignore.sh"
 # shellcheck source=scripts/lib/riotbox-core.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/riotbox-core.sh"
+# shellcheck source=scripts/lib/mount-flag.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/mount-flag.sh"
+# shellcheck source=scripts/lib/mount-pins.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/mount-pins.sh"
 
 # compute_multi_project_identity <dir>...
 #   Print a set's first_seg, n_more and hash, one per line, for the container
@@ -150,6 +160,8 @@ generate_container_name() {
 #   RIOTBOX_TRACE_ROOT  one dir per RIOTBOX_EXEC_TRACE launch (libexec/trace-lib.sh)
 # plus the Context Mode ledger root shared by every session:
 #   RIOTBOX_LEDGER_ROOT $RIOTBOX_CONTEXT_LEDGER, else beside the others
+# and RIOTBOX_DATA_ROOTS, an array of all of them, for whoever guards them: a new
+# root belongs in it too.
 # The one place any of them is spelled out for the launch and the session
 # commands, which call this rather than deriving the paths again
 # (scripts/ctx-stats.sh does not source this file and keeps its own ledger
@@ -163,17 +175,21 @@ resolve_data_roots() {
 	# shellcheck disable=SC2034  # used by caller after sourcing
 	RIOTBOX_TRACE_ROOT="${data_home}/riotbox-trace"
 	RIOTBOX_LEDGER_ROOT="${RIOTBOX_CONTEXT_LEDGER:-${data_home}/riotbox-context-mode}"
+	RIOTBOX_DATA_ROOTS=("${RIOTBOX_DATA_DIR}" "${RIOTBOX_STATE_ROOT}" "${RIOTBOX_EGRESS_ROOT}" "${RIOTBOX_TRACE_ROOT}" "${RIOTBOX_LEDGER_ROOT}")
 }
 
 # Lightweight resolver: populates PROJECT_DIRS (each project once), PROJECT_DIRS_GIVEN, PROJECT_SUMMARY,
 # RIOTBOX_SESSION_DIR and RIOTBOX_STATE_DIR (plus the four roots from
 # resolve_data_roots) without creating dirs, copying files, or spawning
 # container commands. Used by recipes that only need the session path.
+# With RIOTBOX_PROJECT_PINS set (pin_projects), refuses a project that is not
+# one of the directories recorded there.
 resolve_projects() {
 	local raw_projects="$1"
 	local -A _seen=()
 	PROJECT_DIRS=()
 	PROJECT_DIRS_GIVEN=()
+	declare -gA PROJECT_NAMED=() PROJECT_PINS=()
 	PROJECT_SUMMARY=""
 
 	# Default to current directory if no projects specified
@@ -189,21 +205,37 @@ resolve_projects() {
 	_old_glob="$(shopt -po noglob 2>/dev/null || true)"
 	set -f
 	for p in ${raw_projects}; do
-		local resolved
-		if ! resolved="$(cd "${p}" 2>/dev/null && pwd -P)"; then
+		# All three of the directory that was entered: a second look at the
+		# path could find another one there. The kernel names it, because the
+		# shell's own pwd resolves the path it remembers.
+		local resolved identity
+		local -a entered=()
+		# shellcheck disable=SC2312  # a failure leaves fewer than three
+		mapfile -d '' -t entered < <(cd "${p}" 2>/dev/null && printf '%s\0' "${PWD}" &&
+			readlink -z /proc/self/cwd && stat --printf='%d:%i\0' .)
+		if [[ "${#entered[@]}" -ne 3 ]]; then
 			eval "${_old_glob}"
 			echo "ERROR: project path does not exist or is not a directory: ${p}" >&2
 			return 1
 		fi
+		resolved="${entered[1]}" identity="${entered[2]}"
 		if [[ "${resolved}" -ef / ]]; then
 			eval "${_old_glob}"
 			echo "riotbox: refusing to use / as a project: its session dir would be the RiotBox data dir itself" >&2
 			return 1
 		fi
+		if [[ -n "${RIOTBOX_PROJECT_PINS:-}" && $'\n'"${RIOTBOX_PROJECT_PINS}"$'\n' != *$'\n'"${identity}"$'\t'"${resolved}"$'\n'* ]]; then
+			eval "${_old_glob}"
+			project_replaced "${p}"
+			return 1
+		fi
+		PROJECT_PINS["${resolved}"]="${identity}"
 		# A project named twice, directly or through a link, is one project:
 		# mounted once, counted once, keyed once. PROJECT_DIRS_GIVEN keeps
 		# the list as given, which older releases keyed (legacy_session_key).
 		PROJECT_DIRS_GIVEN+=("${resolved}")
+		# shellcheck disable=SC2034  # used by caller after sourcing
+		PROJECT_NAMED["${resolved}"]="${entered[0]}"
 		if [[ -z "${_seen["${resolved}"]:-}" ]]; then
 			_seen["${resolved}"]=1
 			PROJECT_DIRS+=("${resolved}")
@@ -235,6 +267,34 @@ resolve_projects() {
 	session_key="$(session_key "${PROJECT_DIRS[@]}")" || return 1
 	RIOTBOX_SESSION_DIR="${RIOTBOX_DATA_DIR}/${session_key}"
 	RIOTBOX_STATE_DIR="${RIOTBOX_STATE_ROOT}/${session_key}"
+}
+
+# pin_projects <projects>
+#   resolve_projects, then export RIOTBOX_PROJECT_PINS, "<device>:<inode>" and
+#   path per line. One command resolves its projects several times, in several
+#   processes (checkpoint, run, launch), and each would follow a link another
+#   session put there meanwhile. Call it once, before the first of them.
+#   Refuses a project that cannot be mounted (mount_path_check), so that a
+#   launch stops before its checkpoint; a path with a newline would also make
+#   two records of one.
+pin_projects() {
+	local dir pins=""
+	# shellcheck disable=SC2310 # it has already said why it failed
+	resolve_projects "$1" || return 1
+	for dir in "${PROJECT_DIRS[@]}"; do
+		# shellcheck disable=SC2310 # it has already said why it refused
+		mount_path_check "${dir}" || return 1
+		pins+="${PROJECT_PINS["${dir}"]}"$'\t'"${dir}"$'\n'
+	done
+	export RIOTBOX_PROJECT_PINS="${pins%$'\n'}"
+}
+
+# project_replaced <path> [<outcome>]
+#   Say, on stderr, that <path> no longer leads to the directory this command
+#   resolved, and what that stopped (default: "Nothing was started.").
+project_replaced() {
+	echo "ERROR: $1 is not the directory it was when this command started. Another session" >&2
+	echo "       that can write its parent directory may have replaced it. ${2:-Nothing was started.}" >&2
 }
 
 # record_projects <previous .projects>
@@ -451,7 +511,7 @@ warn_projects_containing_data() {
 	local root path ancestor real label proj hits i k warned=0
 	local -a chain labels=() anc_paths=() anc_roots=()
 	local seen=$'\n'
-	for root in "${RIOTBOX_DATA_DIR}" "${RIOTBOX_STATE_ROOT}" "${RIOTBOX_LEDGER_ROOT}"; do
+	for root in "${RIOTBOX_DATA_ROOTS[@]}"; do
 		path="${root}"
 		[[ "${path}" == /* ]] || path="${PWD}/${path}"
 		while [[ "${path}" == *//* ]]; do
@@ -540,6 +600,15 @@ _mount_path_is_unowned() {
 		[[ ":${RIOTBOX_FORCE_UNOWNED_MOUNTS}:" == *":${p}:"* ]]
 		;;
 	esac
+}
+
+# _add_mount <source> <container path> [options]
+#   Add a mount to PROJECT_VOLUME_FLAGS, or fail (mount_flag).
+_add_mount() {
+	local flag
+	# shellcheck disable=SC2310 # it has already said why it refused
+	flag="$(mount_flag "$@")" || return 1
+	PROJECT_VOLUME_FLAGS+="${PROJECT_VOLUME_FLAGS:+ }${flag}"
 }
 
 setup_projects() {
@@ -668,10 +737,12 @@ setup_projects() {
 			_name="${OVERLAY_NAMES[0]}"
 			# shellcheck disable=SC2310 # _mount_path_is_unowned is designed to be tested in if-conditions
 			if _mount_path_is_unowned "${PROJECT_DIRS[0]}"; then
-				PROJECT_VOLUME_FLAGS="-v ${PROJECT_DIRS[0]}:${_lower_path}:O"
+				# shellcheck disable=SC2310 # it has already said why it refused
+				_add_mount "${PROJECT_DIRS[0]}" "${_lower_path}" "O" || return 1
 				_unowned_for_warn="${PROJECT_DIRS[0]}"$'\n'
 			else
-				PROJECT_VOLUME_FLAGS="-v ${PROJECT_DIRS[0]}:${_lower_path}:ro,z"
+				# shellcheck disable=SC2310 # it has already said why it refused
+				_add_mount "${PROJECT_DIRS[0]}" "${_lower_path}" "ro,z" || return 1
 				_overlay_dir="${RIOTBOX_STATE_DIR}/overlay/${_name}"
 				if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
 					# shellcheck disable=SC2310 # ensure_real_dir has already said why it failed
@@ -683,7 +754,8 @@ setup_projects() {
 					# shellcheck disable=SC2310 # require_overlay_dir has already said why it refused
 					require_overlay_dir "${_overlay_dir}/work" || return 1
 				fi
-				PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${_overlay_dir}:${_overlay_path}:z"
+				# shellcheck disable=SC2310 # it has already said why it refused
+				_add_mount "${_overlay_dir}" "${_overlay_path}" "z" || return 1
 			fi
 		else
 			for _i in "${!PROJECT_DIRS[@]}"; do
@@ -693,10 +765,12 @@ setup_projects() {
 				_overlay_path="/mnt/overlay/${_name}"
 				# shellcheck disable=SC2310 # _mount_path_is_unowned is designed to be tested in if-conditions
 				if _mount_path_is_unowned "${dir}"; then
-					PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${dir}:${_lower_path}:O"
+					# shellcheck disable=SC2310 # it has already said why it refused
+					_add_mount "${dir}" "${_lower_path}" "O" || return 1
 					_unowned_for_warn="${_unowned_for_warn}${dir}"$'\n'
 				else
-					PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${dir}:${_lower_path}:ro,z"
+					# shellcheck disable=SC2310 # it has already said why it refused
+					_add_mount "${dir}" "${_lower_path}" "ro,z" || return 1
 					_overlay_dir="${RIOTBOX_STATE_DIR}/overlay/${_name}"
 					if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
 						# shellcheck disable=SC2310 # ensure_real_dir has already said why it failed
@@ -708,7 +782,8 @@ setup_projects() {
 						# shellcheck disable=SC2310 # require_overlay_dir has already said why it refused
 						require_overlay_dir "${_overlay_dir}/work" || return 1
 					fi
-					PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${_overlay_dir}:${_overlay_path}:z"
+					# shellcheck disable=SC2310 # it has already said why it refused
+					_add_mount "${_overlay_dir}" "${_overlay_path}" "z" || return 1
 				fi
 			done
 		fi
@@ -726,9 +801,9 @@ setup_projects() {
 		#   owned + RIOTBOX_READONLY=1   → :ro,z
 		#   owned + default              → :z
 		#   not owned (either)           → :O    (podman overlay; ephemeral writes)
-		local _ro_suffix=":z"
+		local _ro_suffix="z"
 		if [[ "${RIOTBOX_READONLY:-}" = "1" ]]; then
-			_ro_suffix=":ro,z"
+			_ro_suffix="ro,z"
 		fi
 
 		local _suffix _container_path
@@ -736,11 +811,12 @@ setup_projects() {
 			_container_path="/workspace"
 			# shellcheck disable=SC2310 # _mount_path_is_unowned is designed to be tested in if-conditions
 			if _mount_path_is_unowned "${PROJECT_DIRS[0]}"; then
-				_suffix=":O"
+				_suffix="O"
 			else
 				_suffix="${_ro_suffix}"
 			fi
-			PROJECT_VOLUME_FLAGS="-v ${PROJECT_DIRS[0]}:${_container_path}${_suffix}"
+			# shellcheck disable=SC2310 # it has already said why it refused
+			_add_mount "${PROJECT_DIRS[0]}" "${_container_path}" "${_suffix}" || return 1
 		else
 			for dir in "${PROJECT_DIRS[@]}"; do
 				local name
@@ -748,16 +824,18 @@ setup_projects() {
 				_container_path="/workspace/${name}"
 				# shellcheck disable=SC2310 # _mount_path_is_unowned is designed to be tested in if-conditions
 				if _mount_path_is_unowned "${dir}"; then
-					_suffix=":O"
+					_suffix="O"
 				else
 					_suffix="${_ro_suffix}"
 				fi
-				PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${dir}:${_container_path}${_suffix}"
+				# shellcheck disable=SC2310 # it has already said why it refused
+				_add_mount "${dir}" "${_container_path}" "${_suffix}" || return 1
 			done
 		fi
 	fi
 
-	PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${riotbox_session_dir}:/home/llm/.claude:z"
+	# shellcheck disable=SC2310 # it has already said why it refused
+	_add_mount "${riotbox_session_dir}" "/home/llm/.claude" "z" || return 1
 
 	# ── Headroom state (opt-in) ─────────────────────────────────────────
 	# Proxy logs, the CCR cache and headroom's other state live under
@@ -783,7 +861,8 @@ setup_projects() {
 				fi
 			fi
 		fi
-		PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${RIOTBOX_STATE_DIR}/headroom:/home/llm/.headroom:z"
+		# shellcheck disable=SC2310 # it has already said why it refused
+		_add_mount "${RIOTBOX_STATE_DIR}/headroom" "/home/llm/.headroom" "z" || return 1
 	fi
 
 	# ── git-ai store (on by default) ────────────────────────────────────
@@ -809,7 +888,8 @@ setup_projects() {
 			# shellcheck disable=SC2310 # ensure_real_dir has already said why it failed
 			ensure_real_dir "${RIOTBOX_STATE_DIR}/git-ai" || return 1
 		fi
-		PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${RIOTBOX_STATE_DIR}/git-ai:/home/llm/.git-ai:z"
+		# shellcheck disable=SC2310 # it has already said why it refused
+		_add_mount "${RIOTBOX_STATE_DIR}/git-ai" "/home/llm/.git-ai" "z" || return 1
 	fi
 
 	# ── Context Mode store (always) ─────────────────────────────────────
@@ -826,7 +906,8 @@ setup_projects() {
 		# shellcheck disable=SC2310 # ensure_real_dir has already said why it failed
 		ensure_real_dir "${RIOTBOX_STATE_DIR}/context-mode" || return 1
 	fi
-	PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${RIOTBOX_STATE_DIR}/context-mode:/home/llm/.context-mode:z"
+	# shellcheck disable=SC2310 # it has already said why it refused
+	_add_mount "${RIOTBOX_STATE_DIR}/context-mode" "/home/llm/.context-mode" "z" || return 1
 
 	# ── Yep Anywhere data (riotbox anywhere only) ───────────────────────
 	# The server's password hash, its self-signed certificate and its
@@ -849,7 +930,9 @@ setup_projects() {
 			# shellcheck disable=SC2310 # anywhere_password has already said why it failed
 			_with_migrate_lock "${RIOTBOX_STATE_DIR}" anywhere_password "${RIOTBOX_STATE_DIR}" || return 1
 		fi
-		PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${RIOTBOX_STATE_DIR}/yep-anywhere:/home/llm/.yep-anywhere:z -e RIOTBOX_ANYWHERE_PASSWORD -e RIOTBOX_ANYWHERE_PASSWORD_NEW"
+		# shellcheck disable=SC2310 # it has already said why it refused
+		_add_mount "${RIOTBOX_STATE_DIR}/yep-anywhere" "/home/llm/.yep-anywhere" "z" || return 1
+		PROJECT_VOLUME_FLAGS+=" -e RIOTBOX_ANYWHERE_PASSWORD -e RIOTBOX_ANYWHERE_PASSWORD_NEW"
 	fi
 
 	# ── Context Mode ledger (opt-in) ────────────────────────────────────
@@ -865,19 +948,18 @@ setup_projects() {
 	# can read it can enumerate every other project set by filename. An
 	# untrusted repo does not get that.
 	#
-	# Deliberately `-z` here, not `= "1"` like the RIOTBOX_READONLY check
-	# a few lines above: any non-empty value withholds the ledger, because
-	# failing closed on an ambiguous value is correct for a boundary whose
-	# failure mode is leaking every project set you work on, and only
-	# libexec/audit.sh ever sets this variable.
-	if [[ "${RIOTBOX_CONTEXT_MODE:-0}" = "1" ]] && [[ -z "${RIOTBOX_READONLY:-}" ]]; then
+	# Deliberately not `!= "1"`: any value but 0 withholds the ledger,
+	# because failing closed on an ambiguous value is correct for a boundary
+	# whose failure mode is leaking every project set you work on.
+	if [[ "${RIOTBOX_CONTEXT_MODE:-0}" = "1" ]] && [[ "${RIOTBOX_READONLY:-0}" = "0" ]]; then
 		local cm_ledger
 		cm_ledger="${RIOTBOX_LEDGER_ROOT}/runs"
 		if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
 			mkdir -p "${cm_ledger}"
 			chmod 0700 "${cm_ledger}"
 		fi
-		PROJECT_VOLUME_FLAGS="${PROJECT_VOLUME_FLAGS} -v ${cm_ledger}:/home/llm/.riotbox-ledger:z"
+		# shellcheck disable=SC2310 # it has already said why it refused
+		_add_mount "${cm_ledger}" "/home/llm/.riotbox-ledger" "z" || return 1
 	fi
 
 	# ── Sync each registered agent's host config ──────────────────────
@@ -927,6 +1009,12 @@ setup_projects() {
 		exec {_sync_lock_fd}>&-
 		unset _agent _sync_flags _sync_lock_fd
 	fi
+
+	# ── Pins ──────────────────────────────────────────────────────────
+	# Each directory mounted so far must be the same one in the container.
+	MOUNT_PINS=()
+	# shellcheck disable=SC2310 # stat has already said why it failed
+	pin_mounts "${PROJECT_VOLUME_FLAGS}" || return 1
 
 	# ── Container name ────────────────────────────────────────────────
 	# shellcheck disable=SC2310 # failure is propagated explicitly; it has already said why

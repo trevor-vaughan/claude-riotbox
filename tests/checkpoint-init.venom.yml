@@ -11,6 +11,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo            # creates repo with NO commits (unborn HEAD)
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -32,6 +33,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo            # unborn HEAD
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -58,6 +60,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir         # plain dir, NOT a git repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -86,6 +89,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir         # empty, NOT a git repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -111,6 +115,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -133,6 +138,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -157,6 +163,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -208,6 +215,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -236,6 +244,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -258,6 +267,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -287,6 +297,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -322,6 +333,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -344,6 +356,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -369,6 +382,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -392,6 +406,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -419,6 +434,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -444,6 +460,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -468,6 +485,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -489,6 +507,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo_with_subdir
           trap 'rm -rf "${TEST_DIR}"' EXIT

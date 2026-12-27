@@ -9,7 +9,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 A session owns two directories on your host:
 
 - `~/.local/share/riotbox/<session>/`, the **session directory**, mounted read-write at `~/.claude`. It holds Claude Code's files and `.projects`, the project list `riotbox session-list` shows.
-- `~/.local/share/riotbox-state/<session>/`, the **state directory** (mode 0700). It holds every other directory RiotBox creates for the session to mount, one subdirectory each: `headroom/`, `git-ai/`, `overlay/<name>/`, `opencode-config/`, `opencode-data/` and `pi-agent/`. Host files mounted in place (`.credentials.json`, the opencode and Pi `auth.json` files, `~/.claude/plugins/`) and the [Context Mode ledger](context-compression.md#context-mode-opt-in) are not in it.
+- `~/.local/share/riotbox-state/<session>/`, the **state directory** (mode 0700). It holds every other directory RiotBox creates for the session to mount, one subdirectory each: `headroom/`, `git-ai/`, `overlay/<name>/`, `opencode-config/`, `opencode-data/` and `pi-agent/`, and the session's copy of opencode's `auth.json`. Pi's sign-in copies, which all sessions share (`~/.local/share/riotbox-state/.pi-auth/`), host files mounted in place (`.credentials.json`, `~/.claude/plugins/`) and the [Context Mode ledger](context-compression.md#context-mode-opt-in) are not in it.
 
 `<session>` is the session key `riotbox session-list` shows: a readable part, then `-` and 16 hex characters that are a hash of the project set's real paths. For one project the readable part is its path with each `/` turned into `-` (`/home/you/src/app` → `home-you-src-app-ccf7e90bf413702b`); for several it is the first project's directory name and how many more there are (`app-2more-…`).
 
@@ -41,7 +41,7 @@ Some sessions are skipped, and the skips are listed by reason before the prompt:
 
 The prompt can wait, so RiotBox asks again about a running container and pending overlay changes for each session just before it removes it, and skips any that changed; a short window remains between that check and the removal. If a session entry is a symlink, only the link is removed, the target stays, and a note says so. If a removal fails, the run stops, prints what remains and a command to finish by hand, and reports how many sessions were removed; the session that failed can be found by `session-reset` again. `riotbox session-list` and the removal summary show "last used" as the time of the newest file in the session and state directories.
 
-**Avoid using a directory that contains your RiotBox data as a project**, such as `$HOME` or `~/.local`. The project is mounted read-write, and with it `~/.local/share/riotbox/`, `~/.local/share/riotbox-state/` and the Context Mode ledger: every session's files, the git backups and, on a rootless install, the RiotBox scripts that run on your host. RiotBox refuses only `/` as a project. For any other project that contains one of these directories, every launch and `riotbox mounts` print `WARN: project <dir> contains RiotBox data:` on stderr, list the directories it contains, and carry on.
+**Avoid using a directory that contains your RiotBox data as a project**, such as `$HOME` or `~/.local`. The project is mounted read-write, and with it `~/.local/share/riotbox/`, `~/.local/share/riotbox-state/`, `riotbox-egress/` and `riotbox-trace/` beside them, and the Context Mode ledger: every session's files, the git backups and, on a rootless install, the RiotBox scripts that run on your host. RiotBox refuses only `/` as a project. For any other project that contains one of these directories, every launch and `riotbox mounts` print `WARN: project <dir> contains RiotBox data:` on stderr, list the directories it contains, and carry on.
 
 The check uses real paths, so a data directory you symlinked to another disk is caught when the project contains the link or its target. A project inside the data directory gets no warning.
 
@@ -138,7 +138,7 @@ for ST in "$data"/riotbox-state/*/; do
 			mv -T "$ST/${pair%%:*}" "$S/${pair#*:}" || echo "NOT MOVED: $ST/${pair%%:*}" >&2
 		fi
 	done
-	rm -f "$ST/.migrated" "$ST/.migrate.lock" "$ST/.sync.lock" "$ST/projects"
+	rm -f "$ST/.migrated" "$ST/.migrate.lock" "$ST/.sync.lock" "$ST/projects" "$ST/opencode-auth.json" "$ST"/.overlay-*.lock
 	rmdir "$ST" || echo "NOT EMPTY: $ST" >&2
 	if [ -n "$K" ] && [ "$S" != "$data/riotbox/$K" ]; then
 		if ! mv -T "$S" "$data/riotbox/$K"; then
@@ -165,6 +165,8 @@ Check the output:
 - `NO SESSION DIR` names a state directory whose session directory is already gone; nothing can move back into it, so look through it and delete it.
 - `NO RECORD` names a session under a new key that no launch of this release has recorded its projects for (an overlay command moved it); launch it once with this release, exit, and run the script again.
 - `NOT RENAMED` means a session directory already exists under the older key, which happens when two project sets shared it; the older release can only use one of them, so keep the one you want under that key.
+
+The script leaves `riotbox-state/.pi-auth/`, the [shared copies of Pi's sign-ins](agents.md#pi-auth). An older release does not use it, so you can delete it.
 
 Running this release again moves everything forward again.
 

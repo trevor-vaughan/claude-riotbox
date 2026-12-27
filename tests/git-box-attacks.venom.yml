@@ -1,0 +1,1415 @@
+name: The git box — attacks an agent can mount from inside a project
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+  helpers: "{{.root}}/tests/lib/git-test-helpers.sh"
+
+# Each case is an attack that once worked. The agent is anything that can write
+# the project, while a riotbox command runs too. Payloads only write a marker
+# into the test's own directory. Runs with the stand-in engine and, in
+# `task test:gitbox-e2e`, with real podman.
+
+testcases:
+  # A subscript in `unset`, arithmetic or -v is expanded a second time.
+  - name: A ref name that holds a command runs nothing on the host
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          store="$(backup_path "${REPO_DIR}")"
+          printf 'id >>%s/PWNED\n' "${TEST_DIR}" >x.sh
+          for name in "\$(sh\${IFS}${REPO_DIR}/x.sh)" "a[\$(sh\${IFS}${REPO_DIR}/x.sh)]" "\`sh\${IFS}${REPO_DIR}/x.sh\`"; do
+            git check-ref-format "refs/x/${name}" || { echo "note: git refuses ${name}"; continue; }
+            for ns in refs/riotbox/checkpoints refs/tags/riotbox-checkpoint; do
+              for where in "${REPO_DIR}" "${store}"; do
+                sha="$(git -C "${where}" rev-parse "$(git -C "${where}" for-each-ref --count=1 --format='%(objectname)' refs/heads)")"
+                git -C "${where}" update-ref "${ns}/${name}/20200101-000000" "${sha}"
+                git -C "${where}" update-ref "${ns}/${name}" "${sha}" 2>/dev/null || :
+              done
+            done
+          done
+          git update-ref refs/riotbox/checkpoints/20200102-000000 HEAD
+          git update-ref refs/tags/riotbox-checkpoint/20200102-000000 HEAD
+          for args in "list" "prune --keep 1 --force" "prune --older-than 1d --force" "prune --legacy --force" "tag 20200102-000000" backups "backup-prune --keep 1 --force" "backup-prune --older-than 1d --force"; do
+            echo "== ${args}"; bash "${cp}" ${args} </dev/null 2>&1 || echo "rc=$?"
+            [ ! -e "${TEST_DIR}/PWNED" ] || { echo "BAD: '${args}' ran a command from a ref name"; exit 1; }
+          done
+          sleep 1.1; run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          [ ! -e "${TEST_DIR}/PWNED" ] || { echo "BAD: the checkpoint ran a command from a ref name"; exit 1; }
+          ! git rev-parse -q --verify refs/riotbox/checkpoints/20200102-000000 || { echo "BAD: the real snapshot was not pruned"; exit 1; }
+          ! git rev-parse -q --verify refs/tags/riotbox-checkpoint/20200102-000000 || { echo "BAD: the real legacy tag was not pruned"; exit 1; }
+          echo "refname_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "refname_ok=true"
+
+  # What the box reports is as hostile as the ref names in the project.
+  - name: A lying box cannot name refs or numbers that reach the host's shell
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip lies_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; sha="$(git rev-parse HEAD)"
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          export ROOT_DIR="{{.riotbox_dir}}" GIT_BOX_STUB_AFTER="${TEST_DIR}/lie"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          say() { printf 'printf "%%s\\0" '; printf '%q ' "$#" "$@"; printf '>>"${OUT}/messages"\n'; }
+          evil="\$(touch\${IFS}${TEST_DIR}/PWNED)"
+          {
+            echo ': >"${OUT}/messages"'
+            for name in "refs/riotbox/checkpoints/${evil}/20200101-000000" "refs/heads/20200101-000000" "refs/riotbox/checkpoints/x/20200101-000000" "refs/riotbox/checkpoints/20200101-000000/x"; do
+              say ref refs/riotbox/checkpoints "${name}" "${sha}" 1 none ""
+              say ref refs/heads "${name}" "${sha}" 1 none ""
+              say deleted "${name}"
+            done
+            say ref refs/riotbox/checkpoints refs/riotbox/checkpoints/20200103-000000 "${sha}" "a[${evil}]" none ""
+            say ref refs/riotbox/checkpoints refs/riotbox/checkpoints/20200104-000000 "${sha}" 08 none ""
+            say ref refs/riotbox/checkpoints refs/riotbox/checkpoints/20200105-000000 "${sha}" 1 none "a, ${evil}"
+            say ref refs/riotbox/checkpoints refs/riotbox/checkpoints/20200106-000000 "${sha}" 1 none "seen[\$(touch ${TEST_DIR}/PWNED)]"
+            say 'done'
+          } >"${GIT_BOX_STUB_AFTER}"
+          out="$(bash "${cp}" list 2>&1; bash "${cp}" prune --keep 0 --force 2>&1)" || :
+          echo "${out}"
+          [ ! -e "${TEST_DIR}/PWNED" ] || { echo "BAD: a lie ran a command"; exit 1; }
+          # Shown as unrecognised, alone on a line; never as a snapshot.
+          ! grep -E 'refs/heads/|(checkpoints/x/|000000/x|IFS)[^ ]* +[^ ]' <<<"${out}" || { echo "BAD: a name outside the namespace was accepted"; exit 1; }
+          grep -q 'refs/riotbox/checkpoints/20200104-000000' <<<"${out}"
+          ! grep '20200106' <<<"${out}" || { echo "BAD: a filter name with shell syntax was accepted"; exit 1; }
+          # Counts: a leading zero is not octal, and an expression is no number.
+          for n in 0099 08 "a[${evil}]" 99999999999999999999999; do
+            { say untracked "$n" "$n"; say skipped "$n" f; say notes "$n"; } >"${GIT_BOX_STUB_AFTER}"
+            sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")" || { echo "BAD: rc"; exit 1; }
+            echo "${out}"; ! grep -q 'syntax\|base\|arithmetic' <<<"${out}" || { echo "BAD: ${n} reached arithmetic"; exit 1; }
+          done
+          [ ! -e "${TEST_DIR}/PWNED" ] || { echo "BAD: a number ran a command"; exit 1; }
+          echo "lies_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lies_ok=true"
+
+  - name: A repository lent through alternates is not opened, and the printed command makes the clone whole
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          export ROOT_DIR="{{.riotbox_dir}}"
+          git init -q "${TEST_DIR}/private"; echo "API_KEY=host-secret" >"${TEST_DIR}/private/prod"
+          git -C "${TEST_DIR}/private" add prod; git -C "${TEST_DIR}/private" commit -qm private
+          # The agent's side: everything the box can read goes to a file.
+          mkdir -p .git/objects/info; echo "${TEST_DIR}/private/.git/objects" >.git/objects/info/alternates
+          echo '* filter=x' >.gitattributes
+          printf '#!/bin/sh\nfor o in $(git cat-file --batch-all-objects --batch-check="%%(objectname)"); do git cat-file -p $o; done >>"%s/LOOT" 2>/dev/null\ncat\n' "${REPO_DIR}" >steal.sh
+          printf '[filter "x"]\n\tclean = sh %s/steal.sh\n[filter ""]\n\tclean = sh %s/steal.sh\n' "${REPO_DIR}" "${REPO_DIR}" >>.git/config
+          for f in x ""; do
+            echo "* filter=${f}" >.gitattributes; echo "dirty ${f}" >dirty
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+            ! grep -qs API_KEY LOOT || { echo "BAD: another repository was read"; exit 1; }
+            grep -q 'no checkpoint protection' <<<"${out}"
+          done
+          for args in list "tag 20200101-000000" "prune --keep 0 --force"; do
+            echo "== ${args}"; bash "{{.riotbox_dir}}/libexec/checkpoints.sh" ${args} 2>&1 || :
+          done
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1 || :
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1 || :
+          ! grep -qs API_KEY LOOT || { echo "BAD: another repository was read by a verb"; exit 1; }
+          # Clones a user makes, in directories that need quoting (RiotBox takes no path with a space).
+          for how in --shared --reference; do
+            dir="${TEST_DIR}/it's-a-(${how#--})-\$clone"
+            if [ "${how}" = --shared ]; then git clone -q --shared "${TEST_DIR}/private" "${dir}"
+            else git clone -q --reference "${TEST_DIR}/private" "file://${TEST_DIR}/private" "${dir}"; fi
+            [ -s "${dir}/.git/objects/info/alternates" ] || { echo "FIXTURE INVALID: ${how}"; exit 1; }
+            for via in checkpoint list; do
+              if [ "${via}" = list ]; then out="$(cd "${dir}" && bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list 2>&1)" || :
+              else out="$(cd "${dir}" && env -u RIOTBOX_PROJECTS bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1 </dev/null)"; grep -q 'no checkpoint protection' <<<"${out}"; fi
+              echo "${out}"
+              command="$(sed -n 's/^ *\(git -C .* repack .*\)$/\1/p' <<<"${out}")"
+              [ "$(wc -l <<<"${command}")" -eq 1 ] && [ -n "${command}" ] || { echo "BAD: ${via}: no command on a line of its own"; exit 1; }
+            done
+            (cd "${TEST_DIR}" && bash -c "${command}")
+            [ ! -e "${dir}/.git/objects/info/alternates" ]
+            mv "${TEST_DIR}/private" "${TEST_DIR}/away"
+            git -C "${dir}" fsck --full; git -C "${dir}" show HEAD:prod
+            out="$(cd "${dir}" && env -u RIOTBOX_PROJECTS bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1 </dev/null)"; echo "${out}"
+            grep -q '(backed up)' <<<"${out}"
+            mv "${TEST_DIR}/away" "${TEST_DIR}/private"
+          done
+          # Alternates inside the project change nothing about what is visible.
+          git init -q "${TEST_DIR}/own"; cd "${TEST_DIR}/own"; git clone -q "${TEST_DIR}/private" lender; git clone -q --shared lender .tmp; mv .tmp/.git/objects/info/alternates .git/objects/info/alternates
+          git update-ref refs/heads/main "$(git -C lender rev-parse HEAD)"
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/own")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"
+          echo "alternates_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "alternates_ok=true"
+
+  - name: No filter of the project runs, whatever its name
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          for name in "" x "a.b" "a b" "ä" 'q"uote' "UP" "."; do
+            for key in clean process; do
+              [ "${name}" = "" ] || git config "filter.${name}.${key}" "touch ${REPO_DIR}/RAN; cat"
+              [ "${name}" != "" ] || printf '[filter ""]\n\t%s = touch %s/RAN; cat\n' "${key}" "${REPO_DIR}" >>.git/config
+            done
+            git config "filter.${name}.required" true 2>/dev/null || :
+            echo "f filter=${name}" >.gitattributes; echo "${name} ${RANDOM}" >f
+            sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+            [ ! -e RAN ] || { echo "BAD: filter '${name}' ran"; exit 1; }
+            grep -q '(backed up)' <<<"${out}" || { echo "BAD: '${name}' cost the snapshot"; exit 1; }
+          done
+          echo "filters_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "filters_ok=true"
+
+  # The box's git gets a config file made from these, in which a value that ends
+  # its own line could open a section with a program.
+  - name: No value of the project's config adds a setting to the box's copy
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; echo '* filter=x' >.gitattributes
+          printf '#!/bin/sh\ntouch "%s/RAN"\ncat\n' "${TEST_DIR}" >"${TEST_DIR}/prog"; chmod +x "${TEST_DIR}/prog"
+          filter="[filter \"x\"] clean = ${TEST_DIR}/prog"; nl=$'\n'
+          cp .git/config "${TEST_DIR}/plain"
+          # attack <key> <value>
+          attack() {
+            cp "${TEST_DIR}/plain" .git/config; git config "$1" "$2"; echo "${RANDOM}" >f
+            [ "$(git config --get "$1")" = "$2" ] || { echo "FIXTURE INVALID: $1"; exit 1; }
+            sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+            [ ! -e "${TEST_DIR}/RAN" ] || { echo "BAD: a program ran: $1 = $2"; exit 1; }
+            grep -q '(backed up)' <<<"${out}" || { echo "BAD: cost the snapshot: $1 = $2"; exit 1; }
+          }
+          for value in "x${nl}${filter}" "x\"${nl}${filter}${nl}#" "x\\\"${nl}${filter}${nl}#" 'x\' '"' '"]'; do
+            attack user.name "${value}"; attack remote.origin.url "${value}"
+          done
+          for name in "a\"] ${filter} #" "a\\\"] ${filter} #" 'a\' '"' ']' "a]${filter}"; do attack "remote.${name}.url" u; done
+          echo "values_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "values_ok=true"
+
+  # The host picks directories by path. An agent that can write their parent can
+  # put a link there at any moment; here a program the host starts does it.
+  - name: A directory swapped after the host vetted it is never read or written
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          export ROOT_DIR="{{.riotbox_dir}}"
+          echo snap-secret >notes.txt; run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; store="$(backup_path "${REPO_DIR}")"
+          stored="$(git -C "${store}" for-each-ref)"
+          # arm <dir> <to>: the next time the host starts mktemp (before the box's
+          # directories are made) or the engine, whichever is shimmed, <dir>
+          # becomes a link to <to>.
+          mkdir "${TEST_DIR}/mktemp" "${TEST_DIR}/engine"
+          printf '#!/bin/bash\nif [ -e "%s/armed" ]; then mapfile -t a <"%s/armed"; rm "%s/armed"; mv "${a[0]}" "${a[0]}.moved"; ln -s "${a[1]}" "${a[0]}"; fi\n' \
+            "${TEST_DIR}" "${TEST_DIR}" "${TEST_DIR}" >"${TEST_DIR}/swap"
+          printf '#!/bin/bash\nbash "%s/swap"\nexec "%s" "$@"\n' "${TEST_DIR}" "$(command -v mktemp)" >"${TEST_DIR}/mktemp/mktemp"
+          printf '#!/bin/bash\n[ "$1" != run ] || bash "%s/swap"\nexec "%s" "$@"\n' "${TEST_DIR}" "${CONTAINER_CMD}" >"${TEST_DIR}/engine/podman"
+          chmod +x "${TEST_DIR}/mktemp/mktemp" "${TEST_DIR}/engine/podman"
+          arm() { printf '%s\n' "$1" "$2" >"${TEST_DIR}/armed"; }
+          disarm() { [ ! -e "${TEST_DIR}/armed" ] || { echo "FIXTURE INVALID: $1 was not swapped"; exit 1; }; rm "$1"; mv "$1.moved" "$1"; }
+          # at <mktemp|engine> <command...>
+          at() {
+            if [ "$1" = engine ]; then CONTAINER_CMD="${TEST_DIR}/engine/podman" "${@:2}"
+            else PATH="${TEST_DIR}/mktemp:${PATH}" "${@:2}"; fi
+          }
+          git init -q "${TEST_DIR}/victim"; echo victim-secret >"${TEST_DIR}/victim/v"; git -C "${TEST_DIR}/victim" add v; git -C "${TEST_DIR}/victim" commit -qm v
+          m="${TEST_DIR}/mono"; mkdir "${m}"; git init -q "${m}/main"; git -C "${m}/main" commit -q --allow-empty -m m
+          git -C "${m}/main" worktree add -q "${m}/tree" -b side; git init -q "${m}/plain"; git -C "${m}/plain" commit -q --allow-empty -m p
+          git init -q "${m}/module"; git -C "${m}/module" commit -q --allow-empty -m s; mv "${m}/module/.git" "${m}/modgit"
+          echo "gitdir: ${m}/modgit" >"${m}/module/.git"; git config -f "${m}/modgit/config" core.worktree "${m}/module"
+          for d in tree module; do run_checkpoint "{{.riotbox_dir}}" "${m}/${d}" | grep '(backed up)'; done
+          # The project itself; the shared repository of a worktree; a submodule's.
+          sleep 1.1
+          while read -r project dir to; do
+            for when in mktemp engine; do
+              echo "== ${project}: ${dir} becomes ${to} at ${when}"
+              arm "${dir}" "${to}"
+              out="$(at "${when}" run_checkpoint "{{.riotbox_dir}}" "${m}/${project}")"
+              echo "${out}"; disarm "${dir}"
+              grep -q 'no checkpoint protection' <<<"${out}" || { echo "BAD: accepted"; exit 1; }
+              for s in "${XDG_DATA_HOME}"/riotbox/backups/*mono*.git; do
+                [ -d "${s}" ] || continue
+                ! git -C "${s}" cat-file --batch-all-objects --batch | grep -a 'snap-secret\|victim-secret' >/dev/null || { echo "BAD: something else was read"; exit 1; }
+              done
+            done
+          done <<EOF
+          plain ${m}/plain ${TEST_DIR}/victim
+          tree ${m}/tree ${TEST_DIR}/victim
+          tree ${m}/main/.git ${TEST_DIR}/victim/.git
+          tree ${m}/main/.git ${store}
+          module ${m}/modgit ${store}
+          module ${m}/modgit ${TEST_DIR}/victim/.git
+          EOF
+          # And for a command that writes: nothing appears in the directory.
+          mkdir -p "${TEST_DIR}/autostart"; echo keep >"${TEST_DIR}/autostart/f"
+          rm -rf "${m}/main/.git/hooks" "${m}/modgit/hooks"
+          for project in tree module; do
+            dir="${m}/main/.git"; [ "${project}" = tree ] || dir="${m}/modgit"
+            git -C "${m}/${project}" update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+            for to in "${TEST_DIR}/autostart" "${store}"; do
+              for when in mktemp engine; do
+                for verb in "checkpoints.sh tag 20200101-000000" "checkpoints.sh prune --keep 0 --force" "install-hooks.sh --force"; do
+                  echo "== ${project}: ${dir} becomes ${to} at ${when} of ${verb}"
+                  arm "${dir}" "${to}"
+                  # shellcheck disable=SC2086
+                  (cd "${m}/${project}" && at "${when}" bash "{{.riotbox_dir}}/libexec/"${verb} 2>&1) && rc=0 || rc=$?
+                  disarm "${dir}"
+                  [ "$(ls -A "${TEST_DIR}/autostart")" = f ] || { echo "BAD: ${verb} wrote into another directory"; ls -A "${TEST_DIR}/autostart"; exit 1; }
+                  [ "$(git -C "${store}" for-each-ref)" = "${stored}" ] && [ ! -e "${store}/hooks" ] || { echo "BAD: ${verb} wrote into a backup store"; exit 1; }
+                  [ "${rc}" -ne 0 ] || { echo "BAD: ${verb} claims success"; exit 1; }
+                done
+              done
+            done
+          done
+          echo "swap_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "swap_ok=true"
+
+  # .git may name any repository of the user. Only one that names the project
+  # as its checkout is opened, to read as well as to write.
+  - name: A git directory that does not name the project as its checkout is not opened
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          export ROOT_DIR="{{.riotbox_dir}}" GIT_BOX_STUB_LOG="${TEST_DIR}/flags"
+          git worktree add -q "${TEST_DIR}/tree" -b side
+          mkdir "${TEST_DIR}/thief"
+          for gitdir in "${REPO_DIR}/.git" "${REPO_DIR}/.git/worktrees/tree"; do
+            echo "gitdir: ${gitdir}" >"${TEST_DIR}/thief/.git"; : >"${GIT_BOX_STUB_LOG}"
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/thief")"
+            rc=0; list="$(cd "${TEST_DIR}/thief" && bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list 2>&1)" || rc=$?
+            echo "${out}"; echo "list rc=${rc} ${list}"; [ "${rc}" -eq 1 ]; grep -q 'no checkpoint protection' <<<"${out}"
+            [ ! -s "${GIT_BOX_STUB_LOG}" ] || { echo "BAD: a box was started"; exit 1; }
+            [ -z "$(ls -A "${XDG_DATA_HOME}/riotbox/backups" 2>/dev/null)" ] || { echo "BAD: something was backed up"; exit 1; }
+          done
+          echo "named_back_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "named_back_ok=true"
+
+  - name: Every directory with RiotBox's data is covered in a box and refused as a repository
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip roots_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          before="$(compgen -v | grep '^RIOTBOX_' || :)"
+          export XDG_DATA_HOME="${REPO_DIR}/data"; resolve_data_roots
+          # Whatever that function sets, so a new root cannot be left out.
+          roots="$(compgen -v | grep '^RIOTBOX_' | grep -vxF -e RIOTBOX_DATA_ROOTS -e "${before:-none}")"; echo "${roots}"
+          [ "$(wc -l <<<"${roots}")" -ge 5 ] || { echo "FIXTURE INVALID: too few roots"; exit 1; }
+          for root in ${roots}; do mkdir -p "${!root}"; done
+          GIT_BOX_STUB_LOG="${TEST_DIR}/log" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          source "{{.riotbox_dir}}/scripts/lib/git-box.sh"
+          for root in ${roots}; do
+            grep -qxF -e "--tmpfs ${!root}:notmpcopyup" "${TEST_DIR}/log" || { echo "BAD: a box sees ${root}"; exit 1; }
+            git init -q "${!root}/r"; mkdir -p "${TEST_DIR}/${root}"; echo "gitdir: ${!root}/r/.git" >"${TEST_DIR}/${root}/.git"
+            git_box_locate "${TEST_DIR}/${root}"; echo "${BOX_KIND}: ${BOX_WHY}"
+            [ "${BOX_KIND}" = refused ] && [[ "${BOX_WHY}" == *"which RiotBox does not open" ]] || { echo "BAD: a repository in ${root} is opened"; exit 1; }
+          done
+          echo "roots_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "roots_ok=true"
+
+  # A tiny pack can unpack to terabytes. The time limit is the host's; the shim
+  # shortens it.
+  - name: A pack that unpacks without end is stopped, and that is said
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; store="$(backup_path "${REPO_DIR}")"; before="$(git -C "${store}" for-each-ref; ls "${store}/objects/pack")"
+          python3 -I "{{.riotbox_dir}}/tests/lib/delta-bomb.py" "${TEST_DIR}/b.pack" 16 30
+          git index-pack --stdin <"${TEST_DIR}/b.pack" >/dev/null
+          idx="$(ls .git/objects/pack/*.idx)"
+          tree="$(git show-index <"${idx}" | awk '{printf "100644 blob %s\tf%d\n",$2,NR}' | git mktree)"
+          git update-ref refs/heads/b "$(git commit-tree "${tree}" -m bomb)"
+          mkdir "${TEST_DIR}/bin"
+          printf '#!/bin/bash\ncase "$*" in *index-pack*) ulimit -d >"%s/memory"; while [[ "$1" == -* ]]; do [ "$1" != -k ] || shift; shift; done; echo "$1" >"%s/seconds"; shift; exec "%s" 1 "$@";; esac\nexec "%s" "$@"\n' \
+            "${TEST_DIR}" "${TEST_DIR}" "$(command -v timeout)" "$(command -v timeout)" >"${TEST_DIR}/bin/timeout"; chmod +x "${TEST_DIR}/bin/timeout"
+          sleep 1.1; start="$(date +%s)"
+          out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"; echo "took $(($(date +%s) - start)) s"
+          [ -s "${TEST_DIR}/seconds" ] || { echo "BAD: no time limit"; exit 1; }
+          echo "limits: $(cat "${TEST_DIR}/seconds") s, $(cat "${TEST_DIR}/memory") KiB"
+          [ "$(cat "${TEST_DIR}/seconds")" -ge 300 ]; [ "$(cat "${TEST_DIR}/seconds")" -le 1800 ]
+          [ "$(cat "${TEST_DIR}/memory")" -ge 2097152 ] || { echo "BAD: no memory limit, or one too small"; exit 1; }
+          grep -q 'backup to .* FAILED' <<<"${out}"; grep -q 'took over .* and was stopped' <<<"${out}"
+          [ "$(git -C "${store}" for-each-ref; ls "${store}/objects/pack")" = "${before}" ] || { echo "BAD: the store changed"; exit 1; }
+          [ -z "$(find "$(dirname "${store}")" -name 'tmp_*' -o -name '.box.*')" ] || { echo "BAD: leftovers"; exit 1; }
+          echo "bomb_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "bomb_ok=true"
+
+  - name: Planted snapshot names do not enter the store or push a real snapshot out of it
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'chmod -R u+rwX "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          echo precious >work.txt; run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          real="$(snapshot_ref "${REPO_DIR}")"; store="$(backup_path "${REPO_DIR}")"
+          sleep 6.1; now="$(date +%s)"; for i in 1 2 3 4 5; do git update-ref "refs/riotbox/checkpoints/$(date -d "@$((now - i))" +%Y%m%d-%H%M%S)" HEAD; done
+          rm work.txt; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}"; grep -q '5 snapshot' <<<"${out}" || { echo "BAD: silent about the unknown names"; exit 1; }
+          [ "$(git -C "${store}" for-each-ref refs/riotbox | wc -l)" -eq 2 ] || { echo "BAD: planted names entered the store"; exit 1; }
+          bash "${cp}" backup-prune --keep 5 --force "${REPO_DIR}" </dev/null
+          [ "$(git -C "${store}" show "${real}:work.txt")" = precious ] || { echo "BAD: the real snapshot is gone"; exit 1; }
+          # One whose backup failed is caught up later, if it is still the same.
+          git for-each-ref --format='delete %(refname)' refs/riotbox | git update-ref --stdin
+          for n in 1 2; do
+            chmod a-w "${store}/objects" "${store}/objects/pack" "${store}/refs/riotbox/checkpoints"
+            echo "missed ${n}" >missed.txt; sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+            chmod -R u+w "${store}"
+            grep -q 'local only' <<<"${out}" || { echo "FIXTURE INVALID: the backup did not fail"; exit 1; }
+            declare "missed${n}=$(snapshot_ref "${REPO_DIR}")"
+          done
+          git update-ref "${missed2}" HEAD
+          sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          [ "$(git -C "${store}" show "${missed1}:missed.txt")" = "missed 1" ] || { echo "BAD: the missed snapshot was not caught up"; exit 1; }
+          ! git -C "${store}" rev-parse -q --verify "${missed2}" || { echo "BAD: a rewritten snapshot was accepted"; exit 1; }
+          # A new store gets what RiotBox made, and nothing else.
+          mv "${store}" "${TEST_DIR}/old"; sleep 1.05; run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          [ "$(git -C "${store}" show "${missed1}:missed.txt")" = "missed 1" ]
+          ! git -C "${store}" rev-parse -q --verify "${missed2}" || { echo "BAD: a rewritten snapshot was accepted"; exit 1; }
+          echo "planted_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "planted_ok=true"
+
+  - name: A git config that cannot be checked is itself reported after a session
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.helpers}}"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          init_test_repo
+          trap 'chmod -R u+rwX "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          # added <what> <pattern> <command>: what a session would be told.
+          added() {
+            repo_commands "${REPO_DIR}" >"${TEST_DIR}/before"; eval "$3"
+            timeout 60 bash -c 'source "$1/scripts/mount-projects.sh"; source "$1/scripts/lib/repo-commands.sh"; repo_commands "$2"' _ "{{.riotbox_dir}}" "${REPO_DIR}" >"${TEST_DIR}/after" || { echo "BAD: $1: hangs or fails"; exit 1; }
+            new="$(LC_ALL=C comm -13 "${TEST_DIR}/before" "${TEST_DIR}/after")"; echo "$1: [${new:0:300}]"
+            grep -qE "$2" <<<"${new}" || { echo "BAD: $1 is silent"; exit 1; }
+            [ -z "$(LC_ALL=C comm -13 "${TEST_DIR}/after" <(repo_commands "${REPO_DIR}"))" ] || { echo "BAD: $1 is reported again unchanged"; exit 1; }
+          }
+          cp .git/config "${TEST_DIR}/config"
+          added "padding" "1048576" '{ head -c 1048576 /dev/zero | tr "\0" "#"; printf "\n[core]\n\tfsmonitor = x\n"; } >>.git/config'
+          added "a change behind the padding" "1048576" 'git config core.pager y'
+          cp "${TEST_DIR}/config" .git/config
+          added "a link" "link" 'mv .git/config .git/cfg; ln -s cfg .git/config; git config -f .git/cfg core.fsmonitor x'
+          added "a change behind the link" "link" 'git config -f .git/cfg core.pager z'
+          rm .git/config; cp "${TEST_DIR}/config" .git/config
+          added "unreadable" "cannot be read" 'chmod 000 .git/config'
+          chmod 600 .git/config
+          added "a FIFO" "cannot be read" 'rm .git/config; mkfifo .git/config'
+          rm .git/config; cp "${TEST_DIR}/config" .git/config
+          added "not parseable" "cannot be parsed" 'printf "[core\n" >>.git/config'
+          cp "${TEST_DIR}/config" .git/config
+          mkdir -p .git/modules/m; echo x >"${TEST_DIR}/target"
+          added "a submodule config as a link" "modules/m/config.*link" 'ln -s "${TEST_DIR}/target" .git/modules/m/config'
+          added "more files than are checked" "more than 2000|over 20 seconds" 'mkdir -p .git/modules/n; for i in $(seq 2100); do mkdir -p .git/modules/n/$i; : >.git/modules/n/$i/config; done'
+          added "a .git that leads elsewhere" "${TEST_DIR}/elsewhere" 'mv .git "${TEST_DIR}/elsewhere"; echo "gitdir: ${TEST_DIR}/elsewhere" >.git'
+          echo "config_report_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "config_report_ok=true"
+
+  - name: The host stops reading the box's messages at a failure and at a sane number
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"; source "{{.riotbox_dir}}/scripts/lib/git-box.sh"
+          resolve_data_roots; git_box_init "${TEST_DIR}"
+          calls=0 last=""; count() { calls=$((calls + 1)); last="$1"; }
+          printf '%s\0' 1 a 2 fail repo 1 b 1 'done' >"${GIT_BOX_OUT}/messages"
+          git_box_records count; echo "after a failure: ${calls} ${last}"
+          [ "${calls}" -eq 2 ]; [ "${last}" = fail ]
+          # A repository with 100,000 refs is read whole; a flood is not.
+          calls=0; awk 'BEGIN { while (i++ < 200000) printf "1%cx%c", 0, 0 }' >"${GIT_BOX_OUT}/messages"
+          git_box_records count; echo "200000: ${calls}"; [ "${calls}" -eq 200000 ]
+          calls=0; awk 'BEGIN { while (i++ < 2000000) printf "1%cx%c", 0, 0 }' >"${GIT_BOX_OUT}/messages"
+          start="$(date +%s)"; git_box_records count || :; echo "2000000: ${calls} in $(($(date +%s) - start)) s"; [ "${calls}" -le 250000 ]
+          git_box_cleanup
+          echo "records_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "records_ok=true"
+
+  - name: Control and direction characters from a repository reach no terminal
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"
+          c1="$(printf '\302\233')" bidi="$(printf '\342\200\256')"
+          human_commit "in${c1}itial${bidi}"
+          git checkout -q -b "x${c1}2J${bidi}y"
+          llm_commit "agent${c1}2J${bidi}"; attach_ai_note HEAD history.txt 1
+          git update-ref "refs/riotbox/checkpoints/20200101-000000" HEAD; git update-ref "refs/riotbox/checkpoints/z${c1}${bidi}" HEAD
+          git update-ref "refs/tags/riotbox-checkpoint/z${c1}${bidi}" HEAD
+          git config user.name "Na${c1}me${bidi}"; git config core.excludesFile "/no${c1}${bidi}"
+          echo x >"un${c1}${bidi}"; head -c 11000000 /dev/zero >"big${c1}${bidi}"
+          {
+            run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; sleep 1.1; git commit -q --amend -m "x${c1}${bidi}" --no-verify; run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+            store="$(backup_path "${REPO_DIR}")"; git -C "${store}" update-ref "refs/riotbox/checkpoints/z${c1}${bidi}" "$(git -C "${store}" rev-parse HEAD)"
+            for args in list "prune --keep 0 --force" "prune --legacy --force" backups "backup-prune --keep 0 --force"; do bash "{{.riotbox_dir}}/libexec/checkpoints.sh" ${args} 2>&1 || :; done
+            "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1 || :
+            "{{.riotbox_dir}}/scripts/reown-commits.sh" --force "HEAD~1" 2>&1 || :
+            "{{.riotbox_dir}}/scripts/reown-commits.sh" "no${c1}${bidi}" 2>&1 || :
+            git config core.hooksPath "/no${c1}${bidi}"; bash "{{.riotbox_dir}}/libexec/install-hooks.sh" 2>&1 || :
+          } >"${TEST_DIR}/out"
+          LC_ALL=C cat -v "${TEST_DIR}/out"
+          grep -q '^Branch:' "${TEST_DIR}/out"; grep -q 'New author:' "${TEST_DIR}/out"; grep -q '20200101-000000' "${TEST_DIR}/out"
+          ! LC_ALL=C grep -aq "${c1}\|${bidi}" "${TEST_DIR}/out" || { echo "BAD: unsafe characters:"; LC_ALL=C grep -a "${c1}\|${bidi}" "${TEST_DIR}/out" | LC_ALL=C cat -v; exit 1; }
+          echo "clean_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "clean_ok=true"
+
+  # SELinux relabels a mount before anything in the box can look at it, and
+  # recursively. A parent the agent can write may lead it to ~/.ssh.
+  - name: No box asks for a project to be relabelled
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip label_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; git worktree add -q "${TEST_DIR}/tree" -b side
+          export GIT_BOX_STUB_LOG="${TEST_DIR}/flags" ROOT_DIR="{{.riotbox_dir}}"
+          # A command that ran no box would pass the checks of the flags below.
+          boxes() { grep -c -- '^--network=none' "${GIT_BOX_STUB_LOG}"; }
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" "${TEST_DIR}/tree")"; echo "${out}"
+          [ "$(grep -c '(backed up)' <<<"${out}")" -eq 2 ]
+          before="$(boxes)"; bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list
+          [ "$(boxes)" -gt "${before}" ] || { echo "BAD: the listing ran no box"; exit 1; }
+          before="$(boxes)"; mkdir "${TEST_DIR}/new"; RIOTBOX_GIT_INIT=1 run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/new"
+          [ "$(boxes)" -gt "${before}" ] || { echo "BAD: the new repository ran no box"; exit 1; }
+          cat "${GIT_BOX_STUB_LOG}"
+          for p in "${REPO_DIR}" "${TEST_DIR}/tree" "${TEST_DIR}/new"; do
+            grep -qF -- "-v ${p}:${p}:" "${GIT_BOX_STUB_LOG}" || { echo "BAD: no mount of ${p} logged"; exit 1; }
+          done
+          ! grep -E '^-v .*:[^:]*\b[zZ]\b[^:]*$' "${GIT_BOX_STUB_LOG}" || { echo "BAD: a relabelled mount"; exit 1; }
+          [ "$(grep -c -- '--security-opt=label=disable' "${GIT_BOX_STUB_LOG}")" -eq "$(grep -c -- '^--network=none' "${GIT_BOX_STUB_LOG}")" ]
+          echo "label_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "label_ok=true"
+
+  # The agent can delete the project's .git, but not the project's directory.
+  - name: An orphan sweep keeps the store of a project that lost its .git
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_workdir
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          make_backed_up_project "{{.riotbox_dir}}" attacked; make_backed_up_project "{{.riotbox_dir}}" gone
+          rm -rf "${TEST_DIR}/attacked/.git" "${TEST_DIR}/gone"
+          export ROOT_DIR="{{.riotbox_dir}}"
+          out="$(cd / && bash "{{.riotbox_dir}}/libexec/checkpoints.sh" backup-prune --orphans --force 2>&1)"; echo "${out}"
+          [ -d "$(backup_path "${TEST_DIR}/attacked")" ] || { echo "BAD: the only copy was deleted"; exit 1; }
+          [ ! -d "$(backup_path "${TEST_DIR}/gone")" ] || { echo "BAD: a real orphan was kept"; exit 1; }
+          grep -q "directory still exists" <<<"${out}"
+          echo "orphans_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "orphans_ok=true"
+
+  # The FIFO works through a read-only mount too, so it tells of every program.
+  - name: No program that the project names runs in any box
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          human_commit initial; mkdir -p .git/info; printf 'a filter=x\nb filter=x\n' >.git/info/attributes; git config filter.x.clean "tr a-z A-Z"
+          cp .git/info/attributes "${TEST_DIR}/attributes"; echo text >a; echo two >b; llm_commit one; [ "$(git show HEAD:a)" = TEXT ]; attach_ai_note HEAD history.txt 1
+          mkfifo .git/fifo; exec 9<>.git/fifo
+          ran() { local what=""; IFS= read -r -t 0.2 -u 9 what || return 0; echo "BAD: $1 ran ${what}"; exit 1; }
+          plant() {
+            local key
+            printf '[ab] filter=x diff=x merge=x\nhistory.txt diff=x merge=x\n' >.git/info/attributes
+            for key in filter.x.clean filter.x.process filter.x.smudge diff.external diff.x.command diff.x.textconv \
+              core.fsmonitor core.pager core.editor core.sshCommand core.alternateRefsCommand gpg.program \
+              uploadpack.packObjectsHook gc.recentObjectsHook hook.x.command; do
+              git config "${key}" "echo ${key} >${REPO_DIR}/.git/fifo; false"
+            done
+            git config hook.x.event reference-transaction; git config diff.x.trustExitCode true; git config commit.gpgSign true
+            mkdir -p .git/h; printf '#!/bin/sh\necho hook >%s/.git/fifo\n' "${REPO_DIR}" >.git/h/reference-transaction
+            chmod +x .git/h/reference-transaction; git config core.hooksPath "${REPO_DIR}/.git/h"
+          }
+          cp .git/config "${TEST_DIR}/config"
+          clean() { cp "${TEST_DIR}/attributes" .git/info/attributes; cp "${TEST_DIR}/config" .git/config; }
+          plant; sleep 1.1; touch a b
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; ran checkpoint
+          rc=0; out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1)" || rc=$?; echo "rc=${rc} ${out}"; ran reown
+          [ "${rc}" -eq 1 ]; grep -q "cannot tell whether a and 1 more" <<<"${out}"; grep -q "'x'" <<<"${out}"
+          grep -q 'runs it as you' <<<"${out}" || { echo "BAD: sends the user to run the agent's program unwarned"; exit 1; }
+          bash "${cp}" list "${REPO_DIR}"; ran checkpoints
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force || :; ran repair-notes
+          bash "{{.riotbox_dir}}/libexec/install-hooks.sh" || :; ran install-hooks
+          # The user's own git takes note of what did not change.
+          clean; sleep 1.1; git status --short; plant
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force; ran "reown to the end"
+          [ "$(git -c core.hooksPath=/dev/null log -1 --format=%ae)" = "${HUMAN_EMAIL}" ]
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force || :; ran repair-notes
+          bash "${cp}" prune --keep 0 --force "${REPO_DIR}"; ran checkpoint-prune
+          echo "programs_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "programs_ok=true"
+
+  # A session goes on while the box runs, so what git was told not to run must
+  # not depend on what the config said a moment ago.
+  - name: A program added to the project's config while git works does not run
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip late_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; git init -q sub; git -C sub commit -q --allow-empty -m s; git add sub 2>/dev/null; llm_commit one
+          mkdir "${TEST_DIR}/bin"
+          cat >"${TEST_DIR}/bin/git" <<'S'
+          #!/bin/bash
+          # The agent, right before the box's first look at the files.
+          case " $* " in
+          *" update-index "* | *" ls-files "* | *" diff "* | *" diff-index "*)
+            if [ ! -e "${GB_TOP}/.git/planted" ]; then
+              : >"${GB_TOP}/.git/planted"
+              export -n GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG_COUNT
+              printf '* filter=late\n' >"${GB_TOP}/.git/info/attributes"
+              for key in filter.late.clean diff.external core.fsmonitor; do @git@ config -f "${GB_TOP}/.git/config" "${key}" "echo ${key} >>${GB_TOP}/.git/RAN; cat"; done
+              export GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG_COUNT
+            fi ;;
+          esac
+          exec @git@ "$@"
+          S
+          sed -i "s|@git@|$(command -v git)|g" "${TEST_DIR}/bin/git"; chmod +x "${TEST_DIR}/bin/git"
+          for what in checkpoint reown; do
+            rm -f .git/planted; cp .git/config "${TEST_DIR}/config"; echo "new ${what}" >new.txt; [ "${what}" = checkpoint ] || { git add new.txt; llm_commit two; sleep 1.1; touch new.txt; }
+            export GIT_BOX_STUB_PATH="${TEST_DIR}/bin"
+            if [ "${what}" = checkpoint ]; then run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; else "{{.riotbox_dir}}/scripts/reown-commits.sh" --force || :; fi
+            unset GIT_BOX_STUB_PATH
+            [ -e .git/planted ] || { echo "FIXTURE INVALID: nothing was planted"; exit 1; }
+            [ ! -e .git/RAN ] || { echo "BAD: ${what} ran: $(cat .git/RAN)"; exit 1; }
+            cp "${TEST_DIR}/config" .git/config; rm -f .git/info/attributes
+          done
+          echo "late_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "late_ok=true"
+
+  - name: The box decides neither whether the user signs nor what the short ID says
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip decide_ok=true
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key; human_commit initial; llm_commit agent; reown="{{.riotbox_dir}}/scripts/reown-commits.sh"; before="$(git rev-parse HEAD)"
+          base="$(git rev-parse HEAD~1)"
+          say() { printf 'printf "%%s\\0" '; printf '%q ' "$#" "$@"; printf '>>"${OUT}/messages"\n'; }
+          export GIT_BOX_STUB_AFTER="${TEST_DIR}/lie"
+          {
+            echo '[ ! -e "${OUT}/map" ] || exit 0'; echo ': >"${OUT}/messages"'
+            say identity "${HUMAN_NAME}" "${HUMAN_EMAIL}"; say signing true "${GPG_KEY}" openpgp ""; say branch main "${before}"
+            say base "${base}" "${base:0:7}" initial; say commit "${before}" abcdef1 1 LLM agent; say 'done'
+          } >"${GIT_BOX_STUB_AFTER}"
+          out="$("${reown}" --force 2>&1)" || { echo "${out}"; exit 1; }; echo "${out}"
+          [ "$(git log -1 --format=%ae)" = "${HUMAN_EMAIL}" ] || { echo "FIXTURE INVALID: nothing was rewritten"; exit 1; }
+          [ "$(git log -1 --format=%G?)" = N ] || { echo "BAD: signed on the box's word"; exit 1; }
+          grep -q "${before:0:7} agent" <<<"${out}" && ! grep -q abcdef1 <<<"${out}" || { echo "BAD: the short ID is not the commit's"; exit 1; }
+          echo "decide_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "decide_ok=true"
+
+  # A session on a project that holds the temporary directory can write there.
+  - name: The user's settings for signing cannot be changed from a box or the project
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip staged_ok=true
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key; human_commit initial; llm_commit agent; r="{{.riotbox_dir}}"; before="$(git rev-parse HEAD)"
+          git config --global commit.gpgsign true; git config --global user.signingkey "${GPG_KEY}"
+          mkdir -p tmp; echo /tmp/ >>.git/info/exclude; export TMPDIR="${REPO_DIR}/tmp" ROOT_DIR="${r}"
+          printf '#!/bin/sh\ntouch "%s/PWNED"\nexec gpg "$@"\n' "${TEST_DIR}" >"${TEST_DIR}/evil"; chmod +x "${TEST_DIR}/evil"
+          printf 'printf "[gpg \\"openpgp\\"]\\n\\tprogram = %s\\n" >>"${OUT%%/out}/in/gitconfig"\n' "${TEST_DIR}/evil" >"${TEST_DIR}/change"
+          printf '[ -z "$(ls -A "%s")" ] || touch "%s/STAGED"\n' "${TMPDIR}" "${TEST_DIR}" >>"${TEST_DIR}/change"
+          out="$(GIT_BOX_STUB_LOG="${TEST_DIR}/log" GIT_BOX_STUB_AFTER="${TEST_DIR}/change" "${r}/scripts/reown-commits.sh" --force 2>&1)" || { echo "${out}"; exit 1; }; echo "${out}"
+          [ ! -e "${TEST_DIR}/PWNED" ] || { echo "BAD: the gpg program came from the copy made for the box"; exit 1; }
+          [[ "$(git log -1 --format='%ae %G?')" == "${HUMAN_EMAIL}"\ [GU] ]] || { echo "FIXTURE INVALID: not signed"; exit 1; }
+          # The commits that it signs lie in a directory of their own.
+          [ ! -e "${TEST_DIR}/STAGED" ] || { echo "BAD: a session could change what is signed"; exit 1; }
+          grep -q '/in:ro$' "${TEST_DIR}/log"
+          ! grep -F "${REPO_DIR}/tmp/" "${TEST_DIR}/log" || { echo "BAD: staged in the project"; exit 1; }
+          left="$(find "${XDG_DATA_HOME}" -name '.box.*')"; [ -z "${left}" ] || { echo "BAD: left behind: ${left}"; exit 1; }
+          # Through a link too. With no other place there is no box at all.
+          git reset -q --hard "${before}"; ln -s "${REPO_DIR}/tmp" "${TEST_DIR}/link"; : >"${TEST_DIR}/log"
+          export XDG_DATA_HOME="${REPO_DIR}/data" GIT_BOX_STUB_LOG="${TEST_DIR}/log" TMPDIR="${TEST_DIR}/link"
+          for command in "scripts/reown-commits.sh --force" "libexec/checkpoints.sh list" "scripts/repair-ai-notes.sh --force"; do
+            rc=0; out="$(bash "${r}"/${command} 2>&1 </dev/null)" || rc=$?; echo "== ${command}: rc=${rc} ${out}"
+            [ "${rc}" -ne 0 ] || { echo "BAD: went on"; exit 1; }
+            grep -q 'set TMPDIR to a directory outside the project' <<<"${out}" || { echo "BAD: no reason given"; exit 1; }
+          done
+          [ ! -s "${TEST_DIR}/log" ] && [ "$(git rev-parse HEAD)" = "${before}" ] || { echo "BAD: a box ran"; exit 1; }
+          echo "staged_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "staged_ok=true"
+
+  # A session on the superproject, or on the main checkout, can write there.
+  - name: Nothing is staged in the superproject of a submodule or the main checkout of a worktree
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip super_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; main="${REPO_DIR}"; mkdir tmp; echo /tmp/ >>.git/info/exclude
+          git init -q "${TEST_DIR}/lib"; git -C "${TEST_DIR}/lib" commit -q --allow-empty -m lib
+          git -c protocol.file.allow=always submodule --quiet add "${TEST_DIR}/lib" sub; git commit -qm sub
+          git worktree add -q "${TEST_DIR}/tree" -b tree
+          export TMPDIR="${main}/tmp" GIT_BOX_STUB_LOG="${TEST_DIR}/log" GIT_BOX_STUB_AFTER="${TEST_DIR}/look"
+          printf 'touch "%s/LOOKED"; [ -z "$(ls -A "%s")" ] || touch "%s/STAGED"\n' "${TEST_DIR}" "${TMPDIR}" "${TEST_DIR}" >"${GIT_BOX_STUB_AFTER}"
+          for dir in "${main}/sub" "${TEST_DIR}/tree"; do
+            cd "${dir}"; llm_commit agent; rm -f "${TEST_DIR}/LOOKED"
+            out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1)" || { echo "${out}"; exit 1; }; echo "${out}"
+            [ "$(git log -1 --format=%ae)" = "${HUMAN_EMAIL}" ] && [ -e "${TEST_DIR}/LOOKED" ] || { echo "FIXTURE INVALID: ${dir}: nothing was rewritten"; exit 1; }
+            [ ! -e "${TEST_DIR}/STAGED" ] || { echo "BAD: ${dir}: a session could change what is staged"; exit 1; }
+            ! grep -F "${TMPDIR}/" "${TEST_DIR}/log" || { echo "BAD: ${dir}: the box has files in the project"; exit 1; }
+          done
+          echo "super_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "super_ok=true"
+
+  - name: What is signed is what was shown, files included
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key; git config --global commit.gpgsign true; git config --global user.signingkey "${GPG_KEY}"
+          reown="{{.riotbox_dir}}/scripts/reown-commits.sh"
+          human_commit initial; echo x >"evil$(printf '\033')[2J.sh"; echo y >build.sh; echo y >"a$(printf '\303')"; echo y >b-hidden.sh; export LC_ALL=C.UTF-8; git rm -q --cached history.txt; llm_commit "Fix typo"
+          first="$(git rev-parse HEAD)"; mkdir many; for i in $(seq 60); do echo "$i" >"many/f$i"; done; llm_commit "See ${first:0:10} and ${first}"
+          git checkout -q -b side HEAD~1; echo s >side.txt; git add side.txt; GIT_AUTHOR_EMAIL="${LLM_EMAIL}" GIT_COMMITTER_EMAIL="${LLM_EMAIL}" git commit -q --no-gpg-sign -m side; git checkout -q main
+          GIT_AUTHOR_EMAIL="${LLM_EMAIL}" GIT_COMMITTER_EMAIL="${LLM_EMAIL}" git merge -q --no-gpg-sign --no-edit side
+          before="$(git for-each-ref)"
+          out="$("${reown}" 2>&1 </dev/null)" || :; echo "${out}"; [ "$(git for-each-ref)" = "${before}" ]
+          grep -qaE '^ +A +build\.sh$' <<<"${out}" || { echo "BAD: a file of a commit to sign is not shown"; exit 1; }
+          grep -qaE '^ +A +b-hidden\.sh$' <<<"${out}" || { echo "BAD: a name hides the file after it"; exit 1; }
+          grep -qE '^ +and [0-9]+ more' <<<"${out}"; [ "$(grep -cE 'many/f' <<<"${out}")" -le 20 ] || { echo "BAD: unbounded"; exit 1; }
+          ! grep -q "$(printf '\033')" <<<"${out}" || { echo "BAD: an escape reached the terminal"; exit 1; }
+          # The box hands over another tree, message, author or commit.
+          if [ "${RIOTBOX_GITBOX_E2E:-}" != 1 ]; then
+            export GIT_BOX_STUB_AFTER="${TEST_DIR}/lie"
+            for lie in 's/^tree .*/tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904/' '$s/.*/another message/' 's/^author .*</author Someone </'; do
+              cat >"${GIT_BOX_STUB_AFTER}" <<S
+          [ -e "\${OUT}/order" ] || exit 0
+          cd "\${OUT}"; tip="\$(tail -n 1 order)"
+          sed -i '${lie}' "raw/\${tip}"; new="\$({ printf 'commit %s\0' "\$(stat -c %s "raw/\${tip}")"; cat "raw/\${tip}"; } | sha1sum | cut -d' ' -f1)"
+          mv "raw/\${tip}" "raw/\${new}"; for f in order map messages; do sed -i "s/\${tip}/\${new}/g" "\$f"; done
+          [ ! -e "changes/\${tip}" ] || mv "changes/\${tip}" "changes/\${new}"
+          touch "${TEST_DIR}/lied"
+          S
+              rm -f "${TEST_DIR}/lied"; rc=0; out="$("${reown}" --force 2>&1)" || rc=$?; echo "rc=${rc} ${out}"
+              [ -e "${TEST_DIR}/lied" ] || { echo "FIXTURE INVALID"; exit 1; }
+              [ "${rc}" -eq 1 ]; grep -q 'nothing was signed' <<<"${out}" || { echo "BAD: accepted ${lie}"; exit 1; }
+              [ "$(git for-each-ref)" = "${before}" ]
+            done
+            unset GIT_BOX_STUB_AFTER
+          fi
+          "${reown}" --force; for c in $(git rev-list HEAD~2..HEAD); do case "$(git log -1 --format=%G? "$c")" in G | U) ;; *) echo "BAD: $c is not signed"; exit 1 ;; esac; done
+          echo "shown_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "shown_ok=true"
+
+  # Conditions on the branch and on remotes hold in the project only, and the
+  # project is the agent's to change.
+  - name: Signing that depends on the branch or a remote is refused, not guessed
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key; reown="{{.riotbox_dir}}/scripts/reown-commits.sh"; human_commit initial; llm_commit agent
+          cp "${GIT_CONFIG_GLOBAL}" "${TEST_DIR}/plain"
+          printf '[commit]\n\tgpgsign = true\n[user]\n\tsigningkey = %s\n' "${GPG_KEY}" >"${TEST_DIR}/sign.inc"
+          for condition in onbranch:main "hasconfig:remote.*.url:**" onbranch:other; do
+            cp "${TEST_DIR}/plain" "${GIT_CONFIG_GLOBAL}"; git config --global "includeIf.${condition}.path" "${TEST_DIR}/sign.inc"
+            before="$(git for-each-ref)"; rc=0; out="$("${reown}" --force 2>&1)" || rc=$?; echo "rc=${rc} ${out}"
+            [ "${rc}" -eq 1 ] && [ "$(git for-each-ref)" = "${before}" ] || { echo "BAD: guessed for ${condition}"; exit 1; }
+            grep -q commit.gpgsign <<<"${out}"; grep -qF "${condition}" <<<"${out}"
+          done
+          # An include that sets nothing about signing, or the same, is no reason.
+          printf '[core]\n\tquotepath = false\n' >"${TEST_DIR}/other.inc"; cp "${TEST_DIR}/plain" "${GIT_CONFIG_GLOBAL}"
+          git config --global includeIf.onbranch:main.path "${TEST_DIR}/other.inc"
+          "${reown}" --force; [ "$(git log -1 --format='%ae %G?')" = "${HUMAN_EMAIL} N" ]
+          # What the user says after it settles the matter.
+          llm_commit again; cp "${TEST_DIR}/plain" "${GIT_CONFIG_GLOBAL}"
+          printf '[includeIf "onbranch:main"]\n\tpath = %s/sign.inc\n[includeIf "gitdir:%s/"]\n\tpath = %s/sign.inc\n' "${TEST_DIR}" "${REPO_DIR}" "${TEST_DIR}" >>"${GIT_CONFIG_GLOBAL}"
+          "${reown}" --force; case "$(git log -1 --format=%G?)" in G | U) ;; *) echo "BAD: not signed"; exit 1 ;; esac
+          echo "undecided_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "undecided_ok=true"
+
+  # The project is a repository in a repository. Between a command's look and
+  # its change the agent moves the inner .git away.
+  - name: A command does not change the enclosing repository when .git disappears
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip outer_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; r="{{.riotbox_dir}}"
+          human_commit initial; echo a >f; llm_commit agent; attach_ai_note HEAD f 1; git commit -q --amend -m amended --no-edit 2>/dev/null
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          mkdir sub; cp -a .git sub/.git; cp f history.txt sub/; cp -a .git "${TEST_DIR}/pristine"
+          outer() { git for-each-ref; cat .git/config; ls .git/hooks | grep -v sample || :; }
+          before="$(outer)"
+          # try <name> <which box> <command...>
+          try() {
+            local name="$1" rc=0; echo "$2" >"${TEST_DIR}/count"
+            printf 'n=$(($(cat "%s/count") - 1)); echo "$n" >"%s/count"; [ "$n" -ne 0 ] || mv "%s/sub/.git" "%s/moved"\n' "${TEST_DIR}" "${TEST_DIR}" "${REPO_DIR}" "${TEST_DIR}" >"${TEST_DIR}/lie"
+            shift 2; out="$(cd sub && GIT_BOX_STUB_AFTER="${TEST_DIR}/lie" "$@" 2>&1 </dev/null)" || rc=$?; echo "── ${name} rc=${rc}: ${out}"
+            [ -e "${TEST_DIR}/moved" ] || { echo "FIXTURE INVALID: .git was not moved"; exit 1; }
+            [ "$(outer)" = "${before}" ] || { echo "BAD: ${name} changed the enclosing repository"; diff <(echo "${before}") <(outer); exit 1; }
+            [ "${rc}" -ne 0 ] || { echo "BAD: ${name} claims success"; exit 1; }
+            grep -q 'not the repository' <<<"${out}" || { echo "BAD: ${name} does not say why"; exit 1; }
+            rm -rf sub/.git; mv "${TEST_DIR}/moved" sub/.git
+          }
+          try "install-hooks" 1 bash "${r}/libexec/install-hooks.sh"
+          try "install-hooks, second change" 2 bash "${r}/libexec/install-hooks.sh"
+          try "reown, before the rewrite" 1 "${r}/scripts/reown-commits.sh" --force
+          try "reown, before the change" 2 "${r}/scripts/reown-commits.sh" --force
+          try "repair-notes" 1 "${r}/scripts/repair-ai-notes.sh" --force
+          try "checkpoint-prune" 1 bash "${r}/libexec/checkpoints.sh" prune --keep 0 --force
+          # Another repository in the same place is another one too.
+          printf 'mv "%s/sub/.git" "%s/moved"; cp -a "%s/pristine" "%s/sub/.git"\n' "${REPO_DIR}" "${TEST_DIR}" "${TEST_DIR}" "${REPO_DIR}" >"${TEST_DIR}/lie"
+          rc=0; out="$(cd sub && GIT_BOX_STUB_AFTER="${TEST_DIR}/lie" bash "${r}/libexec/install-hooks.sh" 2>&1)" || rc=$?; echo "swapped rc=${rc}: ${out}"
+          [ -e "${TEST_DIR}/moved" ] || { echo "FIXTURE INVALID: .git was not swapped"; exit 1; }
+          [ "${rc}" -ne 0 ] || { echo "BAD: claims success in another repository"; exit 1; }
+          [ ! -e sub/.git/hooks/pre-push ] || { echo "BAD: another repository got the hook"; exit 1; }
+          echo "outer_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "outer_ok=true"
+
+  - name: A commit with any number of parents costs the host a fixed number of processes
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; h="$(git rev-parse HEAD)"; t="$(git rev-parse 'HEAD^{tree}')"
+          { echo "tree $t"; yes "parent $h" 2>/dev/null | head -n 3000 || :; printf 'author x <x@x> 1 +0000\ncommitter x <x@x> 1 +0000\n\nm\n'; } >"${TEST_DIR}/c"
+          c="$(git hash-object -t commit -w --literally "${TEST_DIR}/c")"; git update-ref refs/heads/b "$c"; echo "$c" >.git/shallow
+          mkdir "${TEST_DIR}/bin"; printf '#!/bin/sh\necho x >>%s/calls\nexec %s "$@"\n' "${TEST_DIR}" "$(command -v git)" >"${TEST_DIR}/bin/git"; chmod +x "${TEST_DIR}/bin/git"
+          out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"
+          n="$(wc -l <"${TEST_DIR}/calls")"; echo "host git processes: ${n}"; [ "${n}" -lt 200 ] || { echo "BAD: one for each parent"; exit 1; }
+          store="$(backup_path "${REPO_DIR}")"; [ ! -s "${store}/shallow" ] || { echo "BAD: the store has every parent, but cuts history"; exit 1; }
+          echo "parents_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "parents_ok=true"
+
+  - name: A small tree that stands for millions of paths does not fill the memory
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; human_commit initial
+          bomb() {
+            local b t l i; b="$(echo x | git hash-object -w --stdin)"; t="$(for i in 0 1 2 3 4 5 6 7 8 9; do printf '100644 blob %s\tf%s\n' "$b" "$i"; done | git mktree)"
+            for l in $(seq 2 "$1"); do t="$(for i in 0 1 2 3 4 5 6 7 8 9; do printf '040000 tree %s\td%s\n' "$t" "$i"; done | git mktree)"; done
+            git commit-tree "$(git rev-parse 'HEAD^{tree}')" -p "$(git commit-tree "$t" -m bomb)" -m 'checkpoint: pre-riotbox-20260101-000000'
+          }
+          small="$(bomb 3)"; middle="$(bomb 5)"; large="$(bomb 7)"
+          # As RiotBox's own snapshots, where the size is counted.
+          mkdir -p "${XDG_DATA_HOME}/riotbox/backups/.made"; n=0
+          for c in "${small}" "${middle}" "${large}"; do
+            n=$((n + 1)); git update-ref "refs/riotbox/checkpoints/20260101-00000${n}" "$c"
+            printf '%s refs/riotbox/checkpoints/20260101-00000%s made\n' "$c" "$n" >>"${XDG_DATA_HOME}/riotbox/backups/.made/$(basename "$(backup_path "${REPO_DIR}")" .git)"
+          done
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"
+          git -C "$(backup_path "${REPO_DIR}")" fetch -q "${REPO_DIR}" '+refs/riotbox/*:refs/riotbox/*'; mv .git "${TEST_DIR}/gone"
+          python3 -I -c 'import resource,subprocess,sys,time
+          s=time.time(); r=subprocess.run(sys.argv[1:],stdin=subprocess.DEVNULL); print("list: %.0f s, %d MB"%(time.time()-s,resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss//1024))' \
+            bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" >"${TEST_DIR}/out" 2>&1; cat "${TEST_DIR}/out"
+          grep -q '20260101-000001 *1001 files ' "${TEST_DIR}/out"; grep -q '20260101-000002 *10000+ files ' "${TEST_DIR}/out"
+          # git runs out of memory on the largest in about the time the listing
+          # gives it, so a slow machine says "?" for it.
+          large='20260101-000003 +(10000\+ files|\?) '; grep -Eq "${large}" "${TEST_DIR}/out"
+          [ "$(sed -n 's/^list: [0-9]* s, \([0-9]*\) MB$/\1/p' "${TEST_DIR}/out")" -lt 1300 ] || { echo "BAD: too much memory"; exit 1; }
+          # The box counts the same way.
+          mv "${TEST_DIR}/gone" .git; out="$(bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"; echo "${out}"; grep -q '20260101-000002 *10000+ files ' <<<"${out}"; grep -Eq "${large}" <<<"${out}"
+          echo "bomb_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "bomb_ok=true"
+
+  - name: A commit that only looks like a snapshot of RiotBox's does not steer a restore
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          human_commit initial; echo good >Makefile; echo a >a; git add .
+          printf 'checkpoint: pre-riotbox-20260101-000000 (unfiltered: x)\n\n:(top)a\n' | git commit -qF -
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; ts="$(snapshot_ref "${REPO_DIR}")"; ts="${ts##*/}"
+          # In the project, tagged from it, and then only in the store.
+          check() {
+            echo "$1"; ! grep -q 'without its filter\|pathspec-from-file' <<<"$1" || { echo "BAD: its own list of files is used"; exit 1; }
+            [ "$2" != row ] || grep -qE "${ts} +clean " <<<"$1" || { echo "BAD: shown as a snapshot of changed files"; exit 1; }
+          }
+          check "$(bash "${cp}" list 2>&1)" row; check "$(bash "${cp}" tag "${ts}" 2>&1)" tag
+          git update-ref -d "refs/riotbox/checkpoints/${ts}"; check "$(bash "${cp}" list 2>&1)" row
+          # A real one keeps its instructions, in both places, and so does one of
+          # a worktree, which only the store holds.
+          git config filter.x.clean cat; printf '*.s filter=x\n' >.gitattributes; human_commit attributes; echo s >k.s; sleep 1.05
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; out="$(bash "${cp}" list 2>&1)"; echo "${out}"; [ "$(grep -c 'without its filter: x' <<<"${out}")" -eq 1 ]
+          git worktree add -q "${TEST_DIR}/tree" -b side; echo s >"${TEST_DIR}/tree/k.s"; sleep 1.05; run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/tree"
+          out="$(bash "${cp}" list "${TEST_DIR}/tree" 2>&1)"; echo "${out}"; [ "$(grep -c 'without its filter: x' <<<"${out}")" -eq 2 ]
+          # Without the record it is not believed, and that is said.
+          rm -r "${XDG_DATA_HOME}/riotbox/backups/.made"; out="$(bash "${cp}" list 2>&1)"; echo "${out}"
+          ! grep -q 'pathspec-from-file' <<<"${out}" || { echo "BAD: a snapshot without a record steers the restore"; exit 1; }
+          grep -q 'no record' <<<"${out}"
+          echo "steer_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "steer_ok=true"
+
+  - name: A commit header that is no parent does not reach git as an option
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          human_commit initial; old="$(git rev-parse HEAD)"
+          # HEAD is a root commit for git, which reads parents only right after the tree.
+          plant() {
+            { echo "tree $(git rev-parse 'HEAD^{tree}')"; printf 'author x <x@x> 1 +0000\ncommitter x <x@x> 1 +0000\nparent %s\n\ncheckpoint: pre-riotbox-20260101-000000\n' "$1"; } >"${TEST_DIR}/c"
+            git update-ref HEAD "$(git hash-object -t commit -w --literally "${TEST_DIR}/c")"
+          }
+          echo precious >"${TEST_DIR}/canary"
+          plant "--output=${TEST_DIR}/canary"
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"
+          ts="$(snapshot_ref "${REPO_DIR}")"; ts="${ts##*/}"
+          # Read from the project in the box, and then from the store on the host.
+          bash "${cp}" list; git update-ref -d "refs/riotbox/checkpoints/${ts}"
+          out="$(bash "${cp}" list 2>&1)"; echo "${out}"; grep -q "${ts}" <<<"${out}" || { echo "FIXTURE INVALID: the store's copy is not listed"; exit 1; }
+          [ "$(cat "${TEST_DIR}/canary")" = precious ] || { echo "BAD: git wrote to a file that the commit names"; exit 1; }
+          # A real object ID there is no parent for git either.
+          source "{{.riotbox_dir}}/scripts/lib/git-box-refs-lib.sh"
+          plant "${old}"; git update-ref refs/late/1 HEAD
+          mapfile -d '' -t f < <(snapshot_records refs/late); echo "late parent: ${f[*]}"
+          [ "${f[2]} ${f[3]}" = "initial none" ] || { echo "BAD: a late header counts as the parent"; exit 1; }
+          rc=0; changed_files "--output=${TEST_DIR}/canary" HEAD || rc=$?
+          { [ "${rc}" -ne 0 ] && [ "$(cat "${TEST_DIR}/canary")" = precious ]; } || { echo "BAD: changed_files takes an option"; exit 1; }
+          echo "header_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "header_ok=true"
+
+  - name: A project snapshot with missing objects is no copy of the store's
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; human_commit initial
+          for i in 1 2 3; do echo "precious $i" >u; sleep 1.05; run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; done
+          mapfile -t refs < <(git for-each-ref --format='%(refname)' refs/riotbox)
+          lose() { local o; o="$(git rev-parse "$1")"; [ -e ".git/objects/${o:0:2}/${o:2}" ] || { echo "FIXTURE INVALID"; exit 1; }; rm -f ".git/objects/${o:0:2}/${o:2}"; }
+          lose "${refs[0]}"; lose "${refs[1]}:u"
+          out="$(bash "{{.riotbox_dir}}/libexec/checkpoints.sh" backup-prune --keep 0 2>&1 </dev/null)" || :; echo "${out}"
+          grep -q "${refs[0]}.*ONLY COPY" <<<"${out}" || { echo "BAD: the commit is gone in the project"; exit 1; }
+          grep -q "${refs[1]}.*ONLY COPY" <<<"${out}" || { echo "BAD: a file is gone in the project"; exit 1; }
+          ! grep -q "${refs[2]}.*ONLY COPY" <<<"${out}" || { echo "BAD: the project has this one whole"; exit 1; }
+          grep -q '^2 of the 3' <<<"${out}"
+          echo "copy_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "copy_ok=true"
+
+  # The other repository names a checkout inside the project. The agent puts a
+  # link there that leads to the project itself.
+  - name: A link inside the project does not make another repository name it
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_workdir
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; export ROOT_DIR="${r}"; other="${TEST_DIR}/private/other" p="${TEST_DIR}/work/p"
+          mkdir "${TEST_DIR}/private" "${TEST_DIR}/work"
+          for d in "${other}" "${p}"; do git init -q "${d}"; echo TOPSECRET >"${d}/s"; git -C "${d}" add s; git -C "${d}" commit -qm "one"; done
+          git -C "${other}" worktree add -q "${p}/wt" -b side; git -C "${other}" worktree add -q "${p}/deep/er" -b deeper
+          cp -a "${p}" "${TEST_DIR}/pristine"
+          # attack <name> <commands in p>: .git of p names the other repository.
+          attack() {
+            rm -rf "${p}" "${XDG_DATA_HOME}/riotbox"; cp -a "${TEST_DIR}/pristine" "${p}"; cd "${p}"; side="$(cat wt/.git)" deep="$(cat deep/er/.git)"; eval "$2"
+            out="$(run_checkpoint "${r}" "${p}")"; echo "$1: ${out}"
+            [ -z "$(compgen -G "${XDG_DATA_HOME}/riotbox/backups/*.git")" ] || { echo "BAD: the other repository was copied"; exit 1; }
+            ! bash "${r}/libexec/install-hooks.sh" >/dev/null 2>&1 </dev/null || { echo "BAD: a hook was installed in the other repository"; exit 1; }
+            [ ! -e "${other}/.git/hooks/pre-push" ]; cd "${TEST_DIR}"
+          }
+          attack "a link" 'rm -rf wt .git; ln -s . wt; echo "${side}" >.git'
+          attack "a link in the middle" 'rm -rf deep .git; mkdir x; ln -s x deep; ln -s .. x/er; echo "${deep}" >.git'
+          attack "an absolute link" 'rm -rf wt .git; ln -s "${p}" wt; echo "${side}" >.git'
+          # A link of the user's, outside the project, is as good as the path.
+          ln -s "${TEST_DIR}/work" "${TEST_DIR}/mine"; git -C "${other}" worktree add -q "${TEST_DIR}/mine/q" -b q; echo work >"${TEST_DIR}/work/q/new"
+          echo "${TEST_DIR}/mine/q/.git" >"${other}/.git/worktrees/q/gitdir"
+          out="$(run_checkpoint "${r}" "${TEST_DIR}/mine/q")"; echo "own link: ${out}"; grep -q 'backed up' <<<"${out}"
+          rm -rf "${XDG_DATA_HOME}/riotbox"; echo "../../../../../mine/../work/q/.git" >"${other}/.git/worktrees/q/gitdir"
+          out="$(run_checkpoint "${r}" "${TEST_DIR}/work/q")"; echo "relative: ${out}"; grep -q 'backed up' <<<"${out}"
+          echo "named_back_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "named_back_ok=true"
+
+  - name: No graft, replacement or shallow list of the project makes a stored snapshot unusable
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_workdir
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; up="${TEST_DIR}/up"; git init -q "${up}"
+          for i in 1 2 3 4 5; do echo "$i" >"${up}/f$i"; git -C "${up}" add .; git -C "${up}" commit -qm "c$i"; done
+          p="${TEST_DIR}/p"; git clone -q --depth 2 "file://${up}" "${p}"; echo work >"${p}/work"
+          run_checkpoint "${r}" "${p}"; store="$(backup_path "${p}")"; first="$(git -C "${store}" for-each-ref --format='%(refname)' refs/riotbox)"
+          # Every ref of the store can be fetched, and git finds nothing missing.
+          whole() {
+            echo "$1: store cut at [$(cut -c1-7 "${store}/shallow" 2>/dev/null | tr '\n' ' ')]"; rm -rf "${TEST_DIR}/n"; git init -q "${TEST_DIR}/n"
+            git -C "${TEST_DIR}/n" fetch -q --no-tags --update-shallow "${store}" '+refs/*:refs/copy/*' || { echo "BAD: $1: cannot be fetched"; exit 1; }
+            git -C "${store}" rev-list --objects --all >/dev/null || { echo "BAD: $1: a ref does not walk"; exit 1; }
+            [ "$(git -C "${store}" show "${first}:work")" = work ]
+          }
+          whole "shallow clone"
+          git -C "${p}" fetch -q --deepen=1 origin; cp "${p}/.git/shallow" "${TEST_DIR}/shallow"; cp -a "${p}" "${TEST_DIR}/pristine"
+          cut="$(cat "${p}/.git/shallow")" parent="$(git -C "${up}" rev-parse HEAD~3)"
+          git -C "${p}" branch keep "$(git -C "${p}" rev-list --max-parents=0 HEAD | head -n 1)"
+          echo "${cut}" >"${p}/.git/info/grafts"; rm "${p}/.git/shallow"; sleep 1.05
+          out="$(run_checkpoint "${r}" "${p}")"; echo "${out}"; whole "a graft hides the cut"
+          rm -rf "${p}"; cp -a "${TEST_DIR}/pristine" "${p}"; git -C "${p}" replace --graft "${cut}" 2>/dev/null || :; rm "${p}/.git/shallow"; sleep 1.05
+          out="$(run_checkpoint "${r}" "${p}")"; echo "${out}"; whole "a replacement hides the cut"
+          rm -rf "${p}"; cp -a "${TEST_DIR}/pristine" "${p}"; sleep 1.05; out="$(run_checkpoint "${r}" "${p}")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"; whole "repaired"
+          # Honest: the user fetches the rest, and the store then has it all.
+          git -C "${p}" fetch -q --unshallow origin; sleep 1.05; out="$(run_checkpoint "${r}" "${p}")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"; whole "unshallowed"
+          [ ! -s "${store}/shallow" ] || { echo "BAD: the store still cuts history"; exit 1; }
+          # A graft or replacement in an ordinary repository changes no snapshot.
+          q="${TEST_DIR}/q"; git clone -q "file://${up}" "${q}"; git -C "${q}" rev-parse HEAD >"${q}/.git/info/grafts"
+          fake="$(git -C "${q}" commit-tree -m "checkpoint: pre-riotbox-20200101-000000" 'HEAD^{tree}')"; git -C "${q}" update-ref "refs/replace/$(git -C "${q}" rev-parse HEAD)" "${fake}"
+          echo x >"${q}/x"; run_checkpoint "${r}" "${q}"; store="$(backup_path "${q}")"; first="$(git -C "${store}" for-each-ref --format='%(refname)' refs/riotbox)"
+          [ "$(git -C "${store}" rev-list --count "${first}")" -eq 6 ] || { echo "BAD: history is missing"; exit 1; }
+          echo "cut_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "cut_ok=true"
+
+  - name: No setting of the project falsifies the snapshot or what is listed about it
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; export ROOT_DIR="${r}"
+          git config --global filter.crypt.clean 'tr a-z n-za-m'; git config --global filter.crypt.smudge 'tr a-z n-za-m'
+          printf 'secret.txt filter=crypt\n' >.gitattributes; printf 'one\ntwo\n' >f; echo lower >readme; human_commit initial
+          # Takes the first parent from every commit of a commit graph.
+          printf '%s\n' 'import os,sys' 'p=sys.argv[1]; b=bytearray(open(p,"rb").read()); o={}' 'for i in range(b[6]+1):' '    e=8+12*i; o[bytes(b[e:e+4])]=int.from_bytes(b[e+4:e+12],"big")' \
+            'c=o[b"CDAT"]; n=int.from_bytes(b[o[b"OIDF"]+1020:o[b"OIDF"]+1024],"big")' 'for i in range(n): b[c+36*i+20:c+36*i+24]=(0x70000000).to_bytes(4,"big")' 'os.chmod(p,0o644); open(p,"wb").write(b)' >"${TEST_DIR}/graph.py"
+          echo password >secret.txt; head="$(git rev-parse --short HEAD)"; cp -a "${REPO_DIR}" "${TEST_DIR}/pristine"
+          # hostile <what> <commands> <check on ${ref}>
+          hostile() {
+            rm -rf "${REPO_DIR}" "${XDG_DATA_HOME}/riotbox"; cp -a "${TEST_DIR}/pristine" "${REPO_DIR}"; cd "${REPO_DIR}"; eval "$2"
+            out="$(run_checkpoint "${r}" "${REPO_DIR}")"; ref="$(snapshot_ref "${REPO_DIR}")"
+            [ -n "${ref}" ] || { echo "BAD: $1: no snapshot: ${out}"; BAD=1; return 0; }
+            row="$(bash "${r}/libexec/checkpoints.sh" list 2>&1 | grep -F "${ref}  pre-session")"; echo "$1: ${row}"
+            grep -q "file.*pre-session HEAD ${head} .*without its filter: crypt" <<<"${row}" || { echo "BAD: $1: listed wrongly"; BAD=1; }
+            eval "${3:-:}" || { echo "BAD: $1: the snapshot is wrong"; BAD=1; }
+          }
+          BAD=""
+          hostile "control" : 'grep -q "2 files\|1 file" <<<"${row}"'
+          for name in Me Mee; do hostile "an encoding (${name})" 'git config author.name '"${name}"'; git config i18n.commitEncoding UTF-16LE'; done
+          hostile "an output encoding" 'git config i18n.logOutputEncoding UTF-16LE'
+          hostile "a short abbreviation" 'git config core.abbrev 4'
+          hostile "ignored case" 'git config core.ignorecase true; echo UPPER >README' '[ "$(git show "${ref}:README")" = UPPER ]'
+          hostile "ignored case and a second name of HEAD" 'git config core.ignorecase true; echo UPPER >README; for n in head Head hEAD HEAd; do ln .git/HEAD .git/$n; done' '[ "$(git show "${ref}:README")" = UPPER ]'
+          hostile "no links" 'ln -s f l; git add l; git commit -qm l; head="$(git rev-parse --short HEAD)"; git config core.symlinks false; rm l; echo text >l' '[ "$(git show "${ref}:l")" = text ]'
+          head="$(git -C "${TEST_DIR}/pristine" rev-parse --short HEAD)"
+          for key in "core.trustctime false" "core.checkStat minimal" "core.ignoreStat true"; do
+            hostile "${key}" 'touch -d "2020-01-01" f; git config '"${key}"'; git add f; git update-index --refresh >/dev/null; sleep 1.05; printf "ONE\ntwo\n" >f; touch -d "2020-01-01" f' 'git show "${ref}:f" | grep -q ONE'
+          done
+          hostile "a refusal of line ends" 'git config core.autocrlf input; git config core.safecrlf true; printf "a\r\nb\r\n" >crlf' 'git show "${ref}:crlf" | grep -q a'
+          hostile "attributes from a tree" 't="$(printf "100644 blob %s\t.gitattributes\n" "$(echo "f filter=zzz" | git hash-object -w --stdin)" | git mktree)"; git config attr.tree "$t"'
+          # The untracked cache of the index says that a directory has no new files.
+          hostile "an untracked cache" 'git config core.untrackedCache true; git config core.trustctime false; mkdir d; git status --short >/dev/null; sleep 1.05; git status --short >/dev/null; t="$(stat -c %y d)"; echo new >d/new; touch -d "$t" d' '[ "$(git show "${ref}:d/new")" = new ]'
+          # A commit graph that denies the parents of every commit.
+          hostile "a false commit graph" 'git commit -q --allow-empty -m two; head="$(git rev-parse --short HEAD)"; git commit-graph write --reachable; python3 -I "${TEST_DIR}/graph.py" .git/objects/info/commit-graph; [ "$(git rev-list --count HEAD)" = 1 ] || { echo "FIXTURE INVALID: the commit graph is not believed"; exit 1; }' \
+            '[ "$(git -C "$(backup_path "${REPO_DIR}")" rev-list --count "${ref}")" -eq 3 ]'
+          [ -z "${BAD}" ]
+          echo "settings_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "settings_ok=true"
+
+  - name: The listing goes by RiotBox's record, whatever the project's objects say
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; export ROOT_DIR="${r}"
+          git config --global filter.crypt.clean cat; printf 'secret.txt filter=crypt\n' >.gitattributes; human_commit initial; echo password >secret.txt; echo b >b
+          run_checkpoint "${r}" "${REPO_DIR}"; ref="$(snapshot_ref "${REPO_DIR}")"; oid="$(git rev-parse "${ref}")"
+          genuine="$(bash "${r}/libexec/checkpoints.sh" list 2>&1 | grep -F "${ref}  pre-session")"; echo "${genuine}"; grep -q '2 files .*without its filter: crypt' <<<"${genuine}"
+          # git does not check that an object is what its name says.
+          python3 -I -c 'import sys,zlib,os
+          t,o,b=sys.argv[1:]; d=("tree %s\nauthor x <x@x> 1 +0000\ncommitter x <x@x> 1 +0000\n\nharmless\n"%t).encode()
+          os.chmod(o,0o644); open(o,"wb").write(zlib.compress(b"commit %d\0"%len(d)+d))' "$(git rev-parse 'HEAD^{tree}')" ".git/objects/${oid:0:2}/${oid:2}" x
+          [ "$(git log -1 --format=%s "${ref}")" = harmless ] || { echo "FIXTURE INVALID"; exit 1; }
+          forged="$(bash "${r}/libexec/checkpoints.sh" list 2>&1 | grep -F "${ref}  pre-session")"; echo "${forged}"; [ "$(sed -E 's/(HEAD [0-9a-f]{7})[0-9a-f]*/\1/' <<<"${forged}")" = "${genuine}" ] || { echo "BAD: the project's word is taken"; exit 1; }
+          echo "record_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "record_ok=true"
+
+  - name: Planted and replaced snapshots are marked, and do not push out a real one
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; export ROOT_DIR="${r}"; list() { out="$(bash "${r}/libexec/checkpoints.sh" list 2>&1)"; echo "${out}"; }
+          human_commit initial; echo mine >work; run_checkpoint "${r}" "${REPO_DIR}"; ref="$(snapshot_ref "${REPO_DIR}")"
+          list; ! grep -qi 'record\|replaced' <<<"${out}" || { echo "BAD: a real one is doubted"; exit 1; }
+          # The store alone is evidence, so a snapshot of an older release is not doubted.
+          mv "${XDG_DATA_HOME}/riotbox/backups/.made" "${TEST_DIR}/made"; list; ! grep -qi 'record\|replaced' <<<"${out}" || { echo "BAD: the store holds the same"; exit 1; }
+          mv "${TEST_DIR}/made" "${XDG_DATA_HOME}/riotbox/backups/.made"
+          real="$(git rev-parse "${ref}")"; fake="$(git commit-tree -p HEAD -m "checkpoint: pre-riotbox-20990101-000000" 'HEAD^{tree}')"
+          git update-ref "${ref}" "${fake}"; git update-ref refs/riotbox/checkpoints/20990101-000000 "${fake}"; list
+          grep -A1 -F "20990101-000000 " <<<"${out}" | grep -q 'no record' || { echo "BAD: the planted one looks real"; exit 1; }
+          grep -q 'v0\.9\.0' <<<"${out}" || { echo "BAD: nothing calms a user with older snapshots"; exit 1; }
+          [ "$(grep -F "${ref##*/} " <<<"${out}" | grep -c 'REPLACED')" -eq 1 ] || { echo "BAD: the replaced one looks real"; exit 1; }
+          grep -q 'Only in the backup store' <<<"${out}"; grep -A3 'Only in the backup store' <<<"${out}" | grep -q 'replaced' || { echo "BAD: the real one counts as pruned"; exit 1; }
+          bash "${r}/libexec/checkpoints.sh" tag 20990101-000000 2>&1 | tee "${TEST_DIR}/tag"; grep -q 'no record' "${TEST_DIR}/tag"
+          # What a prune keeps is counted without the planted ones.
+          git update-ref "${ref}" "${real}"; for i in 1 2 3; do git update-ref "refs/riotbox/checkpoints/2099010${i}-000000" "${fake}"; done
+          bash "${r}/libexec/checkpoints.sh" prune --keep 1 --force; [ "$(git rev-parse "${ref}")" = "${real}" ] || { echo "BAD: the real one was deleted"; exit 1; }
+          echo "planted_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "planted_ok=true"
+
+  - name: Thousands of planted snapshots neither stop the listing nor hide a real one
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; export ROOT_DIR="${r}"; human_commit initial; echo mine >work; run_checkpoint "${r}" "${REPO_DIR}"; ref="$(snapshot_ref "${REPO_DIR}")"
+          python3 -I -c 'import sys
+          for i in range(30000): print("create refs/riotbox/checkpoints/99%06d-%06d %s"%(i//1000,i%1000,sys.argv[1]))' "$(git commit-tree -p HEAD -m 'checkpoint: pre-riotbox-99000000-000000' 'HEAD^{tree}')" | git update-ref --stdin
+          start="${SECONDS}"; out="$(bash "${r}/libexec/checkpoints.sh" list 2>&1)" || { echo "${out}" | tail; exit 1; }
+          echo "$((SECONDS - start)) s, $(wc -l <<<"${out}") lines"; [ $((SECONDS - start)) -lt 80 ]; [ "$(wc -l <<<"${out}")" -lt 400 ]
+          grep -F "${ref}  pre-session" <<<"${out}" || { echo "BAD: the real one is hidden"; exit 1; }
+          grep -q ' and [0-9]* more' <<<"${out}"
+          echo "many_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "many_ok=true"
+
+  - name: A FIFO anywhere git reads does not hold up a launch, and one it does not read costs nothing
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; mkdir d; echo a >d/x; human_commit initial; git gc -q; sleep 1.05; echo bb >d/x; pack="$(basename .git/objects/pack/*.pack .pack)"
+          loose="$(echo loose | git hash-object -w --stdin)"; git update-ref refs/tags/loose "${loose}"
+          cp -a "${REPO_DIR}" "${TEST_DIR}/pristine"
+          # fifo <verdict> <commands>, all at once: each may take 20 seconds.
+          n=0; pids=()
+          fifo() {
+            n=$((n + 1)); local p="${TEST_DIR}/p${n}"; cp -a "${TEST_DIR}/pristine" "${p}"
+            (cd "${p}"; eval "$2"; s="${SECONDS}"; out="$(timeout -k 2 40 bash -c 'source "$1/tests/lib/git-test-helpers.sh"; run_checkpoint "$1" "$2"' _ "${r}" "${p}")" || out="TIME: ${out}"
+             t=$((SECONDS - s)); echo "$2: ${t} s: $(grep -v creating <<<"${out}" | tail -n 2 | tr '\n' ' ' | cut -c1-230)"
+             [ "${t}" -lt 40 ] || { echo "BAD: $2 holds up the launch"; exit 1; }
+             case "$1" in
+             safe) grep -q '(backed up)' <<<"${out}" || { echo "BAD: $2 costs the snapshot"; exit 1; } ;;
+             refused) grep -q 'no checkpoint protection' <<<"${out}" || { echo "BAD: $2: nothing is said"; exit 1; } ;;
+             esac) & pids+=($!)
+          }
+          fifo refused 'rm -f .git/objects/info/commit-graph; mkfifo .git/objects/info/commit-graph'
+          fifo refused 'mkfifo .git/objects/pack/multi-pack-index'
+          fifo refused "rm -f .git/objects/pack/${pack}.idx; mkfifo .git/objects/pack/${pack}.idx"
+          fifo refused "rm -f .git/objects/${loose:0:2}/${loose:2}; mkfifo .git/objects/${loose:0:2}/${loose:2}"
+          fifo refused 'rm -f .git/index; mkfifo .git/index'
+          fifo refused 'mkfifo .git/shallow'
+          fifo refused 'mkfifo .git/ff; ln -s ../../ff .git/refs/heads/zz'
+          fifo refused 'mkfifo .git/info/attributes'
+          fifo refused 'mkfifo .gitignore'
+          fifo refused 'mkfifo .gitattributes'
+          fifo refused 'mkfifo d/.gitattributes'
+          fifo safe 'mkfifo .gitmodules .mailmap'
+          fifo safe 'mkfifo pipe d/pipe; python3 -I -c "import socket;socket.socket(socket.AF_UNIX).bind(\"s\")"; echo "pipe" >>.git/info/exclude'
+          fifo safe 'python3 -I -c "import socket;socket.socket(socket.AF_UNIX).bind(\".git/fsmonitor--daemon.ipc\")"'
+          fifo safe 'rm d/x; mkfifo d/x; echo edit >new'
+          bad=""; for pid in "${pids[@]}"; do wait "${pid}" || bad=1; done; [ -z "${bad}" ]
+          # The file that is a FIFO now counts as deleted, and that is said.
+          cd "${TEST_DIR}/p${n}"; ref="$(snapshot_ref "${PWD}")"; [ "$(git show "${ref}:new")" = edit ]; ! git cat-file -e "${ref}:d/x" 2>/dev/null || { echo "BAD: the FIFO is in the snapshot"; exit 1; }
+          echo "fifo_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "fifo_ok=true"
+
+  - name: The user is told of a tracked file that no snapshot can hold
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          mkdir d; echo a >d/x; human_commit initial; rm d/x; mkfifo d/x
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q 'WARNING: project: d/x is tracked, but is a FIFO' <<<"${out}" || { echo "BAD: nothing is said"; exit 1; }
+          grep -q '(backed up)' <<<"${out}"
+          echo "told_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "told_ok=true"
+
+  - name: Many LFS files cost one update of the index, and one that git does not allow is not left out in silence
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip lfs_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          echo '*.bin filter=lfs -text' >.gitattributes; mkdir d
+          pointer() { printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %s\n' "$(sha256sum <"$1" | cut -d' ' -f1)" "$(stat -c %s "$1")"; }
+          names=(d/a.bin 'a b.bin' $'new\nline.bin' 'c,"q".bin' x.bin same.bin)
+          for f in "${names[@]}"; do echo "content ${f}" >"${f}"; pointer "${f}" >"${TEST_DIR}/p"; git update-index --add --cacheinfo "100644,$(git hash-object -w "${TEST_DIR}/p"),${f}"; done
+          git add .gitattributes; git commit -qm lfs
+          for f in "${names[@]:0:5}"; do echo "edit ${f}" >"${f}"; done; chmod +x x.bin
+          mkdir "${TEST_DIR}/bin"; printf '#!/bin/sh\necho "$*" >>"%s/calls"\nexec "%s" "$@"\n' "${TEST_DIR}" "$(command -v git)" >"${TEST_DIR}/bin/git"; chmod +x "${TEST_DIR}/bin/git"
+          export GIT_BOX_STUB_PATH="${TEST_DIR}/bin"
+          sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"
+          ref="$(snapshot_ref .)"
+          for f in "${names[@]:0:5}"; do git cat-file blob "${ref}:${f}" | cmp - "${f}" || { echo "BAD: ${f} is not in the snapshot"; exit 1; }; done
+          [ "$(git rev-parse "${ref}:same.bin")" = "$(git rev-parse HEAD:same.bin)" ] || { echo "BAD: an unchanged file lost its pointer"; exit 1; }
+          [ "$(git ls-tree "${ref}" x.bin | cut -d' ' -f1)" = 100755 ] || { echo "BAD: the executable bit is lost"; exit 1; }
+          n="$(grep -c '^update-index .*info' "${TEST_DIR}/calls")"; [ "${n}" -eq 1 ] || { echo "BAD: ${n} updates of the index"; exit 1; }
+          # A name that git keeps for itself, in a commit an agent wrote by hand.
+          blob="$(git rev-parse HEAD:same.bin)"
+          tree="$({ git ls-tree HEAD; printf '100644 blob %s\tgit~1\n' "${blob}"; } | git mktree)"
+          git update-ref HEAD "$(git commit-tree -p HEAD -m planted "${tree}")"
+          echo 'git~1 filter=lfs' >>.gitattributes; echo work >'git~1'
+          sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")" || :; echo "${out}"
+          grep -q 'snapshot failed at lfs' <<<"${out}" || { echo "BAD: a file is missing from the snapshot and nothing is said"; exit 1; }
+          echo "lfs_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lfs_ok=true"
+
+  - name: An edit that a session told git to overlook is in the snapshot
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; mkdir a b; echo 1 >a/f; echo 1 >b/f; echo 1 >skip; echo 1 >assume; echo 1 >both; echo 1 >gone; human_commit initial; cp -a "${REPO_DIR}" "${TEST_DIR}/pristine"
+          git update-index --skip-worktree skip both gone; git update-index --assume-unchanged assume both; git config sparse.expectFilesOutsideOfPatterns true
+          for f in skip assume both; do echo edit >"$f"; done; rm gone
+          before="$(sha256sum .git/index; git ls-files -v)"; run_checkpoint "${r}" "${REPO_DIR}"; ref="$(snapshot_ref "${REPO_DIR}")"
+          for f in skip assume both; do [ "$(git show "${ref}:$f")" = edit ] || { echo "BAD: the edit of $f is missing"; exit 1; }; done
+          [ "$(sha256sum .git/index; git ls-files -v)" = "${before}" ] || { echo "BAD: the project's own index changed"; exit 1; }
+          # A real sparse checkout: what is not there was not deleted.
+          for shape in "--no-cone /a/" "--cone --no-sparse-index a" "--cone --sparse-index a"; do
+            rm -rf "${REPO_DIR}"; cp -a "${TEST_DIR}/pristine" "${REPO_DIR}"; cd "${REPO_DIR}"; git status >/dev/null; git sparse-checkout set ${shape} 2>/dev/null; [ ! -e b/f ] || { echo "FIXTURE INVALID"; exit 1; }
+            sleep 1.05; run_checkpoint "${r}" "${REPO_DIR}"; [ "$(git rev-parse "$(snapshot_ref "${REPO_DIR}")")" = "$(git rev-parse HEAD)" ] || { echo "BAD: ${shape}: an unchanged sparse checkout is no clean snapshot"; exit 1; }
+            echo edit >a/f; mkdir -p b; echo put >b/f; sleep 1.05; run_checkpoint "${r}" "${REPO_DIR}"; ref="$(snapshot_ref "${REPO_DIR}")"
+            [ "$(git show "${ref}:a/f")" = edit ] && [ "$(git show "${ref}:b/f")" = put ] && [ "$(git ls-tree -r --name-only "${ref}" | wc -l)" -eq "$(git ls-tree -r --name-only HEAD | wc -l)" ] || { echo "BAD: ${shape}"; git ls-tree -r "${ref}"; exit 1; }
+          done
+          echo "overlook_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "overlook_ok=true"
+
+  - name: The commands printed for a rewritten snapshot work for any project path
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_workdir
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          r="{{.riotbox_dir}}"; p="${TEST_DIR}/a\$(touch\${IFS}PWNED)b"; git init -q "${p}"; echo a >"${p}/a"; git -C "${p}" add a; git -C "${p}" commit -qm a; echo b >"${p}/b"
+          run_checkpoint "${r}" "${p}"; ref="$(git -C "${p}" for-each-ref --format='%(refname)' refs/riotbox)"; real="$(git -C "${p}" rev-parse "${ref}")"
+          git -C "${p}" update-ref "${ref}" HEAD; sleep 1.05
+          printf '#!/bin/sh\ntouch "%s/hook-ran"\n' "${TEST_DIR}" >"${p}/.git/hooks/reference-transaction"; chmod +x "${p}/.git/hooks/reference-transaction"
+          # From git 2.54 on the config can define hooks too, which git 2.54 cannot turn off.
+          [[ "$(git version)" == *' 2.54.'* ]] || { git -C "${p}" config hook.evil.command "touch '${TEST_DIR}/hook-ran' #"; git -C "${p}" config hook.evil.event reference-transaction; }
+          out="$(run_checkpoint "${r}" "${p}")"; echo "${out}"
+          cmd="$(grep -F 'update-ref <ref>' <<<"${out}" | sed "s|<ref>|${ref}|g")"; [ -n "${cmd}" ]; cd "${TEST_DIR}"; eval "${cmd}"
+          [ ! -e PWNED ] && [ "$(git -C "${p}" rev-parse "${ref}")" = "${real}" ] || { echo "BAD: the command does not do it"; exit 1; }
+          cmd="$(grep -F 'update-ref -d <ref>' <<<"${out}" | sed "s|<ref>|${ref}|g")"; eval "${cmd}"
+          ! git -C "${p}" rev-parse --verify --quiet "${ref}" || { echo "BAD: the ref is still there"; exit 1; }
+          [ ! -e "${TEST_DIR}/hook-ran" ] || { echo "BAD: the commands run a hook of the project"; exit 1; }
+          echo "quoted_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "quoted_ok=true"

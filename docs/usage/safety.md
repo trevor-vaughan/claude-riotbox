@@ -18,15 +18,28 @@ The agent runs autonomously with full write access to your project directory and
 
 RiotBox includes several layers of protection, but none are foolproof:
 
-- **Local bare backup**: Before every read-write session (`run`, `shell`, `resume`, and the `nested-`/`socket-` variants), every branch, tag, git-notes ref and checkpoint snapshot is pushed to a bare clone under `~/.local/share/riotbox/backups/`.
+- **Local bare backup**: Before every read-write session (`run`, `shell`, `resume`, and the `nested-`/`socket-` variants), every branch, tag, git-notes ref and checkpoint snapshot is copied to a bare repository under `~/.local/share/riotbox/backups/`.
   - Notes are included because [git-ai attribution](authorship.md#ai-authorship-attribution-git-ai) lives in `refs/notes/ai`, which is outside git's default push refspec and so exists in only one place on disk otherwise.
-  - Like branches and tags, notes are force-pushed, since a `riotbox reown` legitimately rewrites them.
+  - Like branches and tags, notes in the backup are overwritten when they differ, since a `riotbox reown` legitimately rewrites them.
   - The store is named after the project's full path with each `/` turned into `-`, so `/home/you/work/my-project` is backed up to `home-you-work-my-project.git`. Two projects that share a basename never share a store.
-  - It is cloned with `--no-hardlinks --dissociate`, so it shares no objects with the project.
+  - It holds objects of its own and shares none with the project.
+  - A snapshot is stored once and never replaced. If the project's copy of an earlier snapshot no longer matches, the launch warns `some refs were rejected` and the store keeps its own. In releases up to v0.9.0 a session could change stored snapshots, so do not rely on those they stored for a project you suspect was attacked.
+  - Only snapshots RiotBox made are copied. It keeps their names and commits in `backups/.made/`, because an agent can create a ref under `refs/riotbox/checkpoints/` too. If the project holds others, the launch prints a `NOTE` with their number and the command that drops one. The commands it prints for such refs turn the project's hooks off. git 2.54 cannot do that for hooks defined in `.git/config`: look for `[hook ...]` there in an editor first. A store you delete or move is filled again with the snapshots on record. Those from v0.9.0 and earlier are not on record, so copy them from the old store ([below](#upgrading-from-checkpoint-tags)).
+  - git runs on your project inside a container without a network (from the RiotBox image), not on your host, because an agent can change what git runs in a repository. That adds about a second to a launch, more in a large repository.
+  - The snapshot of a project stops after 30 minutes. The launch then warns `the snapshot took over 30 minutes and was stopped — no checkpoint protection!` and continues without one. Ctrl-C ends the launch, also during the backup.
+  - git checks every object on its way into the store. The check stops after 5 minutes plus 1 second for each 100 KB to copy (30 minutes at most), or when it needs more memory than half of what the machine has (2 GiB at least). The launch then says that the backup failed and why. A small repository that hits a limit is suspicious: an object can be made to unpack to a huge size.
+  - **Some projects have snapshots only here.** A linked worktree and a submodule keep their repository outside the project, and RiotBox does not write snapshots there. `riotbox checkpoints` lists them with the commands to restore one.
+  - **Some projects get no checkpoint**, with a warning at each launch: see [Repositories RiotBox does not open](#repositories-riotbox-does-not-open).
+  - A partial clone (`git clone --filter`) that lacks objects cannot be backed up: the launch says so and prints the command that fetches them.
+  - **Files under a git filter can be stored unencrypted.** RiotBox does not run the filters your config names (git-crypt, sops, nbstripout). A file under one that is new, changed, or only *looks* changed (after `touch`, `cp -a` or a fresh clone) is stored as it is on disk. The launch names up to 10 such files and says `UNENCRYPTED`. `git status` refreshes git's record of the files that did not change, and the next snapshot then holds those as git does. `riotbox checkpoints` marks such a snapshot with `*` and prints how to restore it.
+  - For Git LFS, RiotBox compares each file with its pointer, so only changed and new files are stored whole. `riotbox checkpoints` marks such a snapshot with `*` too: use the two commands it prints, or your next commit would put the whole files into history instead of pointers. LFS content that is already committed is not copied to the store, only its pointer.
+  - A file outside the project that the project's own git config names (an `include`, `core.excludesFile` or `core.attributesFile`) is not read, because an agent may have chosen it. The launch warns and names it. The same settings in your own `~/.gitconfig`, or in `GIT_CONFIG_COUNT`, do apply.
+  - `info/grafts` is not applied: the backup holds the history as it was committed.
   - It lives outside the container's mount tree, so the agent cannot access or modify it.
   - Even if the agent deletes every file and rewrites all history, the backup is intact.
-  - **If the backup fails, the session still starts.** A backup that cannot be written (an unwritable data directory, an unreadable or non-repository store, a failed push) prints `WARNING: <project>: backup to <store> FAILED:` with git's error, then `This session has NO protection outside the container mount tree`, and the launch continues with `checkpoint: <project> → <ref> (local only — backup failed)`. Attended and unattended (`run`) launches behave the same: nothing waits for an answer, so a scripted run proceeds. What is still protected is the snapshot ref in the project's own `.git`; it sits inside the read-write mount, so the agent can delete it. Fix the cause and relaunch to get the off-host copy. A snapshot that failed outright (`no checkpoint protection!`) is the same: the launch continues without it.
+  - **If the backup fails, the session still starts.** A backup that cannot be written (an unwritable data directory, an unreadable or non-repository store, a full disk, a failed object check) prints `WARNING: <project>: backup to <store> FAILED:` with git's error, then `This session has NO protection outside the container mount tree`, and the launch continues with `checkpoint: <project> → <ref> (local only — backup failed)`. Attended and unattended (`run`) launches behave the same: nothing waits for an answer, so a scripted run proceeds. What is still protected is the snapshot ref in the project's own `.git`; it sits inside the read-write mount, so the agent can delete it. Fix the cause and relaunch to get the off-host copy. A snapshot that failed outright (`no checkpoint protection!`) is the same: the launch continues without it.
 - **Checkpoint snapshots**: Before each session RiotBox writes a snapshot of the project — tracked, staged, unstaged and untracked files alike — to `refs/riotbox/checkpoints/<timestamp>`.
+  - Of a submodule or another repository inside the project it records only the checked-out commit. Commit or copy your work in there before a session.
   - It is built in a throwaway index and sealed with `git commit-tree`.
   - **Nothing is committed to your branch, no tag is created, and your working tree, index and HEAD are left exactly as they were.**
   - Because the ref lives outside `refs/heads` and `refs/tags`, it never appears in `git tag`, never affects `git describe`, and is never published by `git push --tags` (or `git push --all`).
@@ -34,7 +47,7 @@ RiotBox includes several layers of protection, but none are foolproof:
   - Nothing in git names the snapshots, which is what `riotbox checkpoints` is for. See [Recovery](#recovery).
 - **Session branches**: On `shell`, `resume` and `anywhere` sessions, the container offers to create a `riotbox/<id>` branch. The agent works there; on exit the branch is fast-forward merged back so the full commit history lands seamlessly on your branch. See [Session branches](#session-branches).
 - **Git repo bootstrapping**: If a project directory isn't a git repo, RiotBox offers to create one so the checkpoint mechanism has something to protect. Empty repos (no commits yet) are handled gracefully — see [Initializing a git repo](#initializing-a-git-repo).
-- **Managed `.git/info/exclude` block**: Before each snapshot, RiotBox injects a managed block into the project's `.git/info/exclude` file so three classes of file are never swept into a snapshot or pushed to the backup. It is a git ignore list, so it applies to everything that reads ignores, not only snapshots: untracked files that match it are also hidden from `git status`, `git add -A` and `git clean`, for you and for the agent. That includes a new `.env` the agent wrote, and it keeps the agent's own `git add -A` from committing a secret or a dependency tree. See them with `git status --ignored`; commit one on purpose with `git add -f <path>`; list the ignored files `git clean` skips with `git clean -n -d -X`:
+- **Managed `.git/info/exclude` block**: Before each snapshot, RiotBox injects a managed block into the project's `.git/info/exclude` file so three classes of file are never swept into a snapshot or copied to the backup. It is a git ignore list, so it applies to everything that reads ignores, not only snapshots: untracked files that match it are also hidden from `git status`, `git add -A` and `git clean`, for you and for the agent. That includes a new `.env` the agent wrote, and it keeps the agent's own `git add -A` from committing a secret or a dependency tree. See them with `git status --ignored`; commit one on purpose with `git add -f <path>`; list the ignored files `git clean` skips with `git clean -n -d -X`:
   - **Runtime artifacts** — `.headroom/`, `.codegraph/`, `.lola/`, `.claude/settings.local.json`, `CLAUDE.local.md`, `venom.log`, `venom.*.log`.
   - **Dependency and build trees** — `node_modules/`, `.venv/`, `venv/`, `__pycache__/`, `target/`, `.next/`, `.nuxt/`, `vendor/`, `.gradle/`, `.m2/`, `Pods/`, `.terraform/`, `*.egg-info/`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`. These are reproducible from a lockfile and cost real time and disk: one unignored `node_modules` measured 3.4 s and an 83 MB backup on *every* launch, against 70 ms and 8 KB with it excluded. `dist/` and `build/` are deliberately **not** excluded — they are real source directories often enough that guessing would be worse.
   - **Secrets** — `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `*.p12`, `*.pfx`. A snapshot is copied to the off-host backup, so a credential the project forgot to gitignore would otherwise be copied out of the project on every launch.
@@ -99,8 +112,8 @@ Project: /path/to/my-project
     git -C /path/to/my-project diff --name-status <ref>
 ```
 
-The middle column says how much each snapshot holds, and it is decided from the
-snapshot itself, so it does not change meaning as you keep committing:
+The middle column says how much each snapshot holds. RiotBox notes it when it
+takes the snapshot, so it does not change meaning as you keep committing:
 
 - `clean` — the tree was clean, so the ref points straight at the commit HEAD
   was on. Nothing uncommitted was captured, because there was nothing to
@@ -108,12 +121,43 @@ snapshot itself, so it does not change meaning as you keep committing:
 - `initial` — the snapshot has no parent: it was taken on a repo with no
   commits yet, so it holds uncommitted work and nothing else.
 - `N files` — the number of paths that differ between the snapshot and the
-  commit it was taken on: how much uncommitted work it is holding.
+  commit it was taken on: how much uncommitted work it is holding. RiotBox stops
+  counting at 10000 and shows `10000+ files`. `?` means that git could not tell.
 
 The paths it names are always the worktree top level, even when you run
 `riotbox checkpoints` from a subdirectory — `restore ... -- .` is relative to
 the directory `git -C` puts it in, so a hint naming a subdirectory would
 quietly restore only that subtree.
+
+A snapshot marked `*` holds files as they were on disk instead of filtered
+([why](#built-in-protections)). For these, use the two `git log ... | git ... restore`
+commands that the listing prints instead of the one in step 3. The first
+restores all other files, the second those files with their filter switched off.
+The second does not touch the index, so that git does not take the unencrypted
+content for what to commit. A file that was new is untracked afterwards, and
+`git clean -f` deletes it.
+
+A session can write to the project's snapshots, so the listing also says which
+ones you can trust to be RiotBox's:
+
+- `(no record)` — RiotBox cannot tell whether it made this one. That is normal for
+  a snapshot of v0.9.0 or older whose backup is gone. In any other case look at it
+  before you restore it: a session can make one that looks real.
+- `REPLACED` — RiotBox made another snapshot under this name. Do not restore this
+  one; take the real one from the backup store, which the listing shows below it.
+
+It shows at most 50 of each, and `checkpoint-prune --keep <N>` counts them apart
+from the others, so they never cost you a real one.
+
+A file that you or a session told git to overlook (`git update-index
+--skip-worktree` or `--assume-unchanged`) is in the snapshot with your edits, and
+counts as changed.
+
+The list works without podman, and without the image. RiotBox then shows what the
+backup store holds, says why it could not look into the project, and exits with
+status 1. `checkpoint-tag` and `checkpoint-prune` need both, because they run git
+on the project in a container. Without the image they offer to build it on a
+terminal, and otherwise exit with an error.
 
 **2. See what the snapshot would change.**
 
@@ -198,16 +242,50 @@ when you no longer want them; it needs an explicit selector (`--keep <N>`,
 `--older-than <N>d`, or `--legacy`), it never writes to the backup store, and
 it marks any ref the store has no copy of before asking you to confirm.
 
+`checkpoint-tag` cannot tag a snapshot that is only in the backup store, as all
+those of a linked worktree or a submodule are. It exits with an error and prints
+the command that fetches it as a tag, with your paths filled in:
+
+```sh
+git -C <project> fetch --no-tags ~/.local/share/riotbox/backups/<store>.git \
+    refs/riotbox/checkpoints/<timestamp>:refs/tags/riotbox-snapshot/<timestamp>
+```
+
 **Reclaiming backup space.** `riotbox checkpoint-prune` never touches the backup
 stores, so they keep every snapshot ever taken. `riotbox backups` shows each
 store's size. `riotbox backup-prune --keep <N>` or `--older-than <N>d` deletes
 snapshot refs from the stores for the current project (or every store with
-`--all`), marks any the project no longer holds as the only copy, and runs
+`--all`), marks any the project no longer holds whole as the only copy, and runs
 `git gc` so the space is actually freed. A store never shrinks below the size of
 the project's own history, because it mirrors the branches, tags and notes too.
+The command also removes temporary files that a killed launch left beside the
+stores, and so does the next launch.
 `riotbox backup-prune --orphans` deletes whole stores whose project is gone. A
 project on an unmounted drive or in a moved directory also counts as gone, so
-read the list before confirming.
+read the list before confirming. If the project's directory is still there and
+only its `.git` is missing, the store is kept: an agent may have deleted the
+`.git`, and the store is then the only copy.
+
+### Repositories RiotBox does not open
+
+A `.git` file, or an `alternates` file in the repository, can name any directory
+on your machine, and an agent can write both. RiotBox opens a repository outside
+the project only if that repository names the project as its checkout, which an
+agent of a session on the project cannot arrange. Otherwise there is **no snapshot
+and no backup**. The launch goes on, says so, and prints the command that helps:
+
+| Project | What to do |
+|---------|------------|
+| Clone that borrows objects (`git clone --shared` or `--reference`) | `git repack -a -d`, then remove `.git/objects/info/alternates`. RiotBox up to v0.9.0 did back these up; until you do this, they now have no protection. |
+| `git init --separate-git-dir` | `git -C <project> config core.worktree <project>` |
+| Linked worktree that was moved | `git -C <main repository> worktree repair <worktree>` |
+| `.git` that is a symbolic link, or made by `git-new-workdir` | make a clone of its own, and work there |
+| File or directory in `.git` that is a link to outside the project, such as `.git/info/exclude` in your dotfiles | replace the link with a copy of what it leads to |
+| FIFO or device in `.git`, or one named `.gitignore` or `.gitattributes` | remove it |
+
+A project whose path a container cannot mount, such as one with a `:` or a space
+in it, is not launched at all: see
+["cannot be mounted"](troubleshooting.md#cannot-be-mounted).
 
 ### Upgrading from checkpoint tags
 
@@ -230,14 +308,15 @@ tagged it `riotbox-checkpoint/<timestamp>`. If you used one of those versions:
   exists, so force a fresh one:
 
   ```sh
-  # 1. Pull any snapshots that exist only in the old store back into the project
-  git -C /path/to/my-project fetch ~/.local/share/riotbox/backups/home-you-work-my-project.git \
-      'refs/riotbox/checkpoints/*:refs/riotbox/checkpoints/*'
-  # 2. Move the old store aside (do not delete it until step 4 checks out)
+  # 1. Move the old store aside (do not delete it until step 4 checks out)
   mv ~/.local/share/riotbox/backups/home-you-work-my-project.git \
      ~/.local/share/riotbox/backups/home-you-work-my-project.git.hardlinked
-  # 3. Relaunch — the next checkpoint clones a fresh, fully isolated backup
+  # 2. Relaunch — the next checkpoint makes a fresh, fully isolated backup
   riotbox shell /path/to/my-project
+  # 3. Copy the older snapshots over: RiotBox has no record of them, so it does not
+  git -C ~/.local/share/riotbox/backups/home-you-work-my-project.git fetch \
+      ~/.local/share/riotbox/backups/home-you-work-my-project.git.hardlinked \
+      'refs/riotbox/checkpoints/*:refs/riotbox/checkpoints/*'
   # 4. Confirm the new store has your branches and snapshots, then remove the old one
   git -C ~/.local/share/riotbox/backups/home-you-work-my-project.git for-each-ref
   ```
@@ -309,6 +388,8 @@ Checkpoint protection needs a git repo. RiotBox handles the three "missing repo"
     Create one so your work can be checkpointed? [Y/n]
   ```
 
+  RiotBox runs that `git init` in its container, with a copy of your template directory if you have one (`init.templateDir` or `GIT_TEMPLATE_DIR`). If it is over 10 MB or 1000 files, or not readable, RiotBox warns and goes on without it.
+
   Answer yes (the default) and the directory is initialized and immediately snapshotted to `refs/riotbox/checkpoints/<timestamp>`; nothing is committed to a branch and no tag is created. Answer no and the session continues without checkpoint protection (you'll see the no-protection warning).
 
 - **Inside another repo, with no repo of its own** (e.g. `~/src/parent/sub`, where only `~/src/parent` has a `.git`): in an interactive session RiotBox asks which repo to checkpoint:
@@ -345,7 +426,29 @@ Non-interactive callers (`riotbox run`, CI, scripts) never block on the prompt: 
 - **Always use git repos.** The checkpoint and backup mechanisms are your primary safety net.
 - **Push to a remote before running the agent.** Belt and suspenders.
 - **Review changes before merging.** Run `riotbox checkpoints` for the pre-session snapshot, then `git diff refs/riotbox/checkpoints/<timestamp>` to see everything the agent did — committed and uncommitted alike.
+- **Look before you run git in a project after a session you do not trust.** See [below](#git-in-a-project-the-agent-can-write).
 - **Use branches.** Run the agent on a feature branch, not main. Session branching automates this.
+
+### Git in a project the agent can write
+
+The agent can write the project's `.git/config` and `.git/hooks`, and git runs commands named there as you: a hook, a `core.fsmonitor`, a filter. Something as harmless as `git status` is enough, and so is an editor or shell prompt that runs it for you.
+
+RiotBox's own commands (the checkpoint before each session, `checkpoints`, `reown`, `repair-notes`, `install-hooks`) run git in a container, where such a command cannot reach your files or the network. Your own git runs on your host, and RiotBox cannot change that. When a session adds such an entry, the launch ends with:
+
+```text
+WARNING: this session changed what git runs in /home/you/work/my-project:
+           core.fsmonitor=/workspace/tools/watch
+           hook hooks/post-checkout (1f3a90c2d4e5)
+         Your own git, your editor's included, runs these as you. Check them
+         before you use git there: names that start with ./ are in the project, the
+         others in its repository (/home/you/work/my-project/.git).
+```
+
+RiotBox keeps the list of what it last saw for each project, outside every session's reach. So if a launch is cut short (a closed terminal, a crash), or another session is still running on the project, the next launch reports what was added since: `something, since the last session here began or ended, changed what git runs in ...`. That can also be a change you made yourself. Each change is reported once. The first launch on a project has nothing to compare with and stays silent.
+
+Some tools add entries for good reasons: `git lfs install --local` adds filters, and a hook manager adds hooks. A config or a `.git` that RiotBox cannot check (a link, unreadable, over 1 MB, or not in the usual form) is named as well. Open `.git/config` in an editor, not with git, and remove what you do not recognise. The warning covers every repository in the project, its worktrees and submodules included, and what their settings lead to: files they include, and the hooks in a `core.hooksPath` directory. A project that is no repository itself but holds some is covered too. Such a file is shown as `./<path in the project>`. What lies outside the project is not opened, and the line says `not checked`.
+
+The warning does not cover a script that a hook or a setting calls. With husky, the hooks in `.husky/_` never change and call your `.husky/pre-commit`. So nothing is reported when you switch to a branch with another `.husky/pre-commit`, and nothing when a session edits it: review that file like any other code. The check stops after about 20 seconds, or when there is too much to read, and then says at each launch that the rest is not checked. In a project too large to search in 3 seconds, such as a home directory, it finds repositories in the first three levels only. **A missing warning proves nothing.** It catches what tools and agents do in the ordinary course; a hostile session may find a way to silence it. After a session you do not trust, look at `.git/config` and `.git/hooks` yourself, in an editor, before you use git there. If your project keeps the hooks themselves in version control, such as a `.githooks` directory, you get a line whenever a branch switch brings another version of one. In overlay mode the project is unchanged until you accept, so look for `.git/config` and `.git/hooks` in `riotbox overlay-diff`.
 
 ## Security model
 
@@ -353,17 +456,17 @@ Non-interactive callers (`riotbox run`, CI, scripts) never block on the prompt: 
 
 | Resource                                 | Access                       | Notes                                         |
 |------------------------------------------|------------------------------|-----------------------------------------------|
-| Project directory                        | read-write bind mount (`:z`) | Your code — the agent needs full access       |
+| Project directory                        | read-write bind mount        | Your code — the agent needs full access       |
 | Session data (`~/.local/share/riotbox/`) | bind mount (`:z`)            | Isolated per project set                      |
 | Session state (`~/.local/share/riotbox-state/<session>/`) | one bind mount (`:z`) per subdirectory | Never mounted whole, so the container cannot replace a mount source |
 | `~/.claude/.credentials.json`            | nested bind mount (RW)       | OAuth token refreshes must write back to host |
 | `~/.claude.json`                         | file copy into session dir   | Each container gets a writable snapshot       |
-| opencode and Pi auth files (`~/.local/share/opencode/auth.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/mcp-auth.json`) | bind mount (RW), when present | Token refreshes write back; mounted whichever `--agent` runs |
+| opencode and Pi auth files (`~/.local/share/opencode/auth.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/mcp-auth.json`) | file copies (RW) | Readable whichever `--agent` runs. Only a renewed Pi refresh token is copied back; see [Pi auth](agents.md#pi-auth) |
 | Pi config allowlist (`~/.pi/agent/`)     | file copy into state dir     | See [Pi config](agents.md#pi-config); nothing flows back |
 | RiotBox config (`~/.config/riotbox/`)    | per-launch copy (read-only, `:z`) | `plugins.conf`, `config`, `mounts.conf`, `egress.conf`; changes never reach the host |
 | Host plugins (`~/.claude/plugins/`)      | read-only bind mount         | Merged into session at startup                |
 | User scripts (`~/bin`)                   | read-only bind mount         | Available but not writable                    |
-| User-defined mounts                      | read-only bind mount by default | From `~/.config/riotbox/mounts.conf`; per-entry `:rw` opt-in |
+| User-defined mounts                      | read-only bind mount by default | From `~/.config/riotbox/mounts.conf`; per-entry `:rw` opt-in. A build cache shared with the host is [a way out](mounts.md#shared-build-caches) |
 | Package caches                           | named volumes                | Shared across containers, not with host       |
 | Network                                  | enabled; with `RIOTBOX_EGRESS=1`, only through a per-session allowlisting proxy | The agent needs npm/PyPI/crates.io etc. See [Egress proxy](egress.md#egress-proxy) |
 
@@ -381,7 +484,7 @@ Non-interactive callers (`riotbox run`, CI, scripts) never block on the prompt: 
   - At runtime, `--userns=keep-id:uid=$(id -u),gid=$(id -g)` and `--user $(id -u):$(id -g)` are passed explicitly as belt-and-suspenders, for cases where an image is used by a different host user than the one that built it.
   - `fuse-overlayfs` is required for acceptable performance on large images.
 
-- **SELinux**: project and session bind mounts use `:z`. Package caches use named volumes to avoid relabeling overhead. `.claude.json` is copied rather than mounted to avoid `:z` relabeling issues on 600-permission files; `.credentials.json` is bind-mounted RW inside the session directory (a nested mount that avoids the relabeling problem).
+- **SELinux**: session bind mounts use `:z`. On a project RiotBox sets the same shared label itself, so that only the directory you named is relabelled, even if another session replaces its path meanwhile. Package caches use named volumes to avoid relabeling overhead. `.claude.json` is copied rather than mounted to avoid `:z` relabeling issues on 600-permission files; `.credentials.json` is bind-mounted RW inside the session directory (a nested mount that avoids the relabeling problem).
 
 - **Tool configs** (`.npmrc`, `.editorconfig`, etc.) are copied at build time, not mounted, so edits inside the container don't affect the host.
   - Auth tokens are stripped from `.npmrc`, `pip.conf`, and `cargo/config.toml` before baking into the image.

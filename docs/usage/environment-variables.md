@@ -14,7 +14,7 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | `RIOTBOX_PLUGINS` | unset | Comma-separated Claude Code marketplace plugins to install, replacing `plugins.conf` entirely. | [commands-and-tools.md](commands-and-tools.md#plugins) |
 | `RIOTBOX_PASSTHROUGH_VARS` | the union of every agent's provider variables | Replaces the list of host variables forwarded into the container, as bare names or `KEY=VALUE` lines. | [agents.md](agents.md) |
 | `RIOTBOX_PASSTHROUGH_EXTRA_VARS` | unset | Adds to the forwarded list without replacing it; an entry here wins over the same key in the base list. | [agents.md](agents.md) |
-| `RIOTBOX_CREDFILE_VARS` | `GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE` and `KUBECONFIG`, each mapped to a path under `/run/secrets/` | Whitespace-separated `VAR:/container/path` entries; each host file the variable names is mounted read-only at that path. | [agents.md](agents.md) |
+| `RIOTBOX_CREDFILE_VARS` | `GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE` and `KUBECONFIG`, each mapped to a path under `/run/secrets/` | Whitespace-separated `VAR:/container/path` entries; each host file the variable names is mounted read-only at that path. A launch stops if the path is on, above or below the image's own shell, tools and libraries (`/bin`, `/lib`, `/lib64`, `/usr/bin`, `/usr/lib`, `/usr/lib64`, `/etc/ld.so.*`) or `/proc`. | [agents.md](agents.md) |
 | `RIOTBOX_PROMPT` | unset | Path of a system-prompt template to use instead of RiotBox's, read inside the container, so it must name a file the container can see (for example under `/workspace`). It is not forwarded from the host by itself; pass it with `RIOTBOX_PASSTHROUGH_EXTRA_VARS="RIOTBOX_PROMPT=/workspace/prompt.md"`. | [agents.md](agents.md#agent-wrapper) |
 | `RIOTBOX_EXTRA_ARGS` | unset | Raw flags inserted into the `podman run` or `docker run` command, which can weaken isolation. | [runtime-modes.md](runtime-modes.md#extra-engine-arguments-riotbox_extra_args) |
 | `RIOTBOX_EXTRA_ARGS_ACK` | unset | Set to `1` to apply `RIOTBOX_EXTRA_ARGS` without the confirmation prompt; without it and without a terminal the launch aborts. | [runtime-modes.md](runtime-modes.md#extra-engine-arguments-riotbox_extra_args) |
@@ -23,16 +23,16 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
-| `RIOTBOX_NETWORK` | unset | `none` removes the container's outbound network; any other value leaves it on. | [runtime-modes.md](runtime-modes.md) |
-| `RIOTBOX_NESTED` | unset | `1` lets the agent run podman inside the container and disables SELinux confinement for it. | [runtime-modes.md](runtime-modes.md#nested-mode-podman-in-podman) |
-| `RIOTBOX_SOCKET` | unset | `1` shares the host's podman socket with the container; it cannot be combined with `RIOTBOX_NESTED=1` or `RIOTBOX_EGRESS=1`. | [runtime-modes.md](runtime-modes.md#socket-mode-shared-host-podman-engine) |
-| `RIOTBOX_OVERLAY` | unset | `1` mounts projects through fuse-overlayfs so changes stay in the container until you accept them (podman only). | [overlay.md](overlay.md#overlay-mode-podman-only) |
+| `RIOTBOX_NETWORK` | unset | `none` removes the container's outbound network; unset leaves it on, and any other value is an error. | [runtime-modes.md](runtime-modes.md) |
+| `RIOTBOX_NESTED` | unset | `1` lets the agent run podman inside the container and disables SELinux confinement for it; `0` or unset leaves it off, and any other value is an error. | [runtime-modes.md](runtime-modes.md#nested-mode-podman-in-podman) |
+| `RIOTBOX_SOCKET` | unset | `1` shares the host's podman socket with the container; it cannot be combined with `RIOTBOX_NESTED=1` or `RIOTBOX_EGRESS=1`. `0` or unset leaves it off, and any other value is an error. | [runtime-modes.md](runtime-modes.md#socket-mode-shared-host-podman-engine) |
+| `RIOTBOX_OVERLAY` | unset | `1` mounts projects through fuse-overlayfs so changes stay in the container until you accept them (podman only); `0` or unset leaves it off, and any other value is an error. | [overlay.md](overlay.md#overlay-mode-podman-only) |
 
 ## Mounts and config
 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
-| `RIOTBOX_READONLY` | unset | `1` downgrades every `:rw` entry in `mounts.conf` to read-only and lists the changed paths on stderr. | [mounts.md](mounts.md) |
+| `RIOTBOX_READONLY` | unset | `1` mounts the projects you own read-only (one you do not own keeps its throwaway overlay), withholds the context-mode ledger, and downgrades every `:rw` entry in `mounts.conf` to read-only, listing the changed paths on stderr; `0` or unset leaves them as they are, and any other value stops the launch with an error. | [mounts.md](mounts.md) |
 | `RIOTBOX_CACHE_SCOPE` | unset | Which package-cache volumes a session mounts: unset, empty or `shared` use one set for every session; `project` gives each project set its own; a `[a-z0-9][a-z0-9_.-]{0,31}` name (not `shared`, not starting `project-`) gives a named set. Any other value is refused. A nested riotbox sees only a config-file value. | [mounts.md](mounts.md#cache-scope) |
 | `RIOTBOX_CONFIG_DIR` | `${XDG_CONFIG_HOME:-~/.config}/riotbox` | Directory the user `config`, `mounts.conf` and `egress.conf` are read from. Must be an absolute path (a `~` is refused: let your shell expand it). A missing directory means no user config. Read from the environment only; a config file cannot change it. | [mounts.md](mounts.md) |
 | `RIOTBOX_SYSCONF_DIR` | `/etc/riotbox` | Directory the system-wide `config`, `mounts.conf` and `egress.conf` are read from. | [installation.md](installation.md#install) |

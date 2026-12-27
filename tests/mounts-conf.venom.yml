@@ -248,6 +248,35 @@ testcases:
           - result.systemout ShouldContainSubstring "HOME_NOT_MOUNTED"
           - result.systemerr ShouldContainSubstring "mode suffix with no path"
 
+  - name: an entry that cannot be mounted is named together with its file
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+          export HOME="${TMP}/home"
+          export RIOTBOX_SYSCONF_DIR="${TMP}/etc"
+          unset XDG_CONFIG_HOME
+          unset RIOTBOX_READONLY
+          mkdir -p "${HOME}/.config/riotbox" "${HOME}/a,b" "${TMP}/etc"
+          for format in podman triple; do
+            for conf in "${HOME}/.config/riotbox/mounts.conf" "${TMP}/etc/mounts.conf"; do
+              echo "~/a,b:rw" > "${conf}"
+              rc=0
+              err="$(env -u RIOTBOX_CACHE_SCOPE "{{.riotbox_dir}}/scripts/detect-mounts.sh" --format="${format}" 2>&1 >/dev/null)" || rc=$?
+              echo "${format}: rc=${rc} ${err}"
+              [ "${rc}" -ne 0 ] || { echo "BAD: mounted"; exit 1; }
+              grep -q 'cannot be mounted' <<<"${err}" || { echo "BAD: no reason"; exit 1; }
+              grep -qF "${conf}" <<<"${err}" && grep -q 'entry.*~/a' <<<"${err}" || { echo "BAD: file or entry not named"; exit 1; }
+              rm "${conf}"
+            done
+          done
+          echo "entry_named=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "entry_named=ok"
+
   - name: a :rw entry that resolves to HOME, its parent, or / is refused
     steps:
       - type: exec

@@ -11,7 +11,10 @@ if ! command -v "${CONTAINER_CMD}" >/dev/null 2>&1; then
 	exit 1
 fi
 
-err_file="$(mktemp)"
+if ! err_file="$(mktemp 2>/dev/null)"; then
+	echo "ERROR: cannot create temporary files (is ${TMPDIR:-/tmp} writable?)." >&2
+	exit 1
+fi
 trap 'rm -f "${err_file}"' EXIT
 
 # image_present: status 0 when IMAGE_NAME exists bare or as localhost/IMAGE_NAME,

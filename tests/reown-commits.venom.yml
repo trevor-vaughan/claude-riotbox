@@ -11,6 +11,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -31,6 +32,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -39,9 +41,9 @@ testcases:
           llm_commit "llm work"
           "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
           msgs="$(git log --format='%s' --reverse)"
-          echo "${msgs}" | grep -qx "initial"
-          echo "${msgs}" | grep -qx "human work"
-          echo "${msgs}" | grep -qx "llm work"
+          grep -qx "initial" <<<"${msgs}"
+          grep -qx "human work" <<<"${msgs}"
+          grep -qx "llm work" <<<"${msgs}"
         assertions:
           - result.code ShouldEqual 0
 
@@ -49,6 +51,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -62,7 +65,7 @@ testcases:
           Co-Authored-By: Claude <noreply@anthropic.com>" >/dev/null
           "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
           body="$(git log -1 --format='%B')"
-          if echo "${body}" | grep -q "Co-Authored-By"; then
+          if grep -q "Co-Authored-By" <<<"${body}"; then
             echo "trailer_preserved=true"
           else
             echo "trailer_preserved=false"
@@ -78,6 +81,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -99,6 +103,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -122,6 +127,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -143,6 +149,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -157,6 +164,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -177,6 +185,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -202,6 +211,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -227,6 +237,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -244,6 +255,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -270,6 +282,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -289,6 +302,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -312,6 +326,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -336,6 +351,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -353,6 +369,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -371,6 +388,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -392,6 +410,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -405,6 +424,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -418,6 +438,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -433,6 +454,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -457,6 +479,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -477,6 +500,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -490,6 +514,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -509,6 +534,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           command -v gpg &>/dev/null || { echo "SKIP gpg not installed"; exit 0; }
           source "{{.helpers}}"
           init_test_repo
@@ -525,8 +551,8 @@ testcases:
           human_commit "initial"
           llm_commit "unsigned llm work"
           # Enable signing
-          git config user.signingkey "${key_fp}"
-          git config commit.gpgsign true
+          git config --global user.signingkey "${key_fp}"
+          git config --global commit.gpgsign true
           git config gpg.program gpg
           "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
           sig_status="$(git log -1 --format='%G?')"
@@ -539,6 +565,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           command -v gpg &>/dev/null || { echo "SKIP gpg not installed"; exit 0; }
           source "{{.helpers}}"
           init_test_repo
@@ -560,8 +587,8 @@ testcases:
           GIT_COMMITTER_DATE="2025-01-15T12:00:00" \
               git commit -m "dated llm work" >/dev/null
           original_date="$(git log -1 --format='%ai')"
-          git config user.signingkey "${key_fp}"
-          git config commit.gpgsign true
+          git config --global user.signingkey "${key_fp}"
+          git config --global commit.gpgsign true
           git config gpg.program gpg
           "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
           rewritten_date="$(git log -1 --format='%ai')"
@@ -574,6 +601,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -589,6 +617,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -606,6 +635,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -633,6 +663,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -652,6 +683,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -670,6 +702,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -692,6 +725,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -717,6 +751,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -738,6 +773,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -755,6 +791,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -772,6 +809,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -789,6 +827,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -819,6 +858,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -837,6 +877,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -857,6 +898,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -873,6 +915,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -907,6 +950,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -930,6 +974,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -946,6 +991,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -962,6 +1008,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -976,6 +1023,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           d="$(mktemp -d)"
           trap 'rm -rf "${d}"' EXIT
           cd "${d}"
@@ -992,6 +1040,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1008,6 +1057,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1024,6 +1074,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1040,6 +1091,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           set -uo pipefail
           TMP="$(mktemp -d)"
           trap 'rm -rf "${TMP}"' EXIT
@@ -1084,6 +1136,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1150,6 +1203,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           command -v gpg &>/dev/null || { echo "SKIP gpg not installed"; exit 0; }
           source "{{.helpers}}"
           init_test_repo
@@ -1167,8 +1221,8 @@ testcases:
           llm_commit "signed llm work"
           git notes --ref=ai add -m "note-signed" HEAD
 
-          git config user.signingkey "${key_fp}"
-          git config commit.gpgsign true
+          git config --global user.signingkey "${key_fp}"
+          git config --global commit.gpgsign true
           git config gpg.program gpg
 
           "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
@@ -1203,6 +1257,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1230,6 +1285,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1264,6 +1320,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1286,6 +1343,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1303,6 +1361,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1323,6 +1382,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1343,6 +1403,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -1361,9 +1422,393 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           "{{.riotbox_dir}}/scripts/reown-commits.sh" --help 2>&1
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "riotbox reown"
           - result.systemout ShouldNotContainSubstring "reown-commits.sh"
           - result.systemout ShouldNotContainSubstring "Containerfile"
+
+  # -- The repository is rewritten in the git box, and only at the very end --
+
+  - name: Reowns from a linked worktree, and host git never touches the repository
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"; git push -q origin main
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          cd "${TEST_DIR}/linked"; git push -q -u origin side
+          llm_commit "agent work"; git notes --ref=ai add -m "the note" HEAD
+          echo untracked >u; mkdir deep
+          refs="$(git for-each-ref refs/remotes; git remote -v; git config -l --local)"
+          (cd deep && host_git_spy "${TEST_DIR}" && "{{.riotbox_dir}}/scripts/reown-commits.sh" --force)
+          [ "$(git log -1 --format='%ae %ce')" = "${HUMAN_EMAIL} ${HUMAN_EMAIL}" ]
+          [ "$(git notes --ref=ai show HEAD)" = "the note" ]
+          [ "$(git status --porcelain)" = '?? u' ]
+          [ "$(git rev-parse --abbrev-ref '@{upstream}')" = origin/side ]
+          [ "$(git for-each-ref refs/remotes; git remote -v; git config -l --local)" = "${refs}" ] || { echo "BAD: remotes or config changed"; exit 1; }
+          [ "$(git -C "${REPO_DIR}" symbolic-ref --short HEAD)" = main ]
+          [ -s "${TEST_DIR}/calls" ]; host_git_untouched "${TEST_DIR}" "${REPO_DIR}" "${TEST_DIR}/linked"
+          echo "linked_reown_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "linked_reown_ok=true"
+
+  - name: Signing keeps merges, signs every commit of the range, and the signatures verify
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key
+          human_commit "initial"; base="$(git rev-parse HEAD)"
+          llm_commit "one"
+          git checkout -q -b topic; echo t >t; git add t; GIT_AUTHOR_NAME=LLM GIT_AUTHOR_EMAIL="${LLM_EMAIL}" git commit -qm "$(printf 'topic\n\nA body.\n\n  indented\ttab ünï')"
+          git checkout -q main; echo m >m; git add m
+          GIT_AUTHOR_NAME=Other GIT_AUTHOR_EMAIL=o@other GIT_AUTHOR_DATE='2025-01-15T12:00:00 +0500' git commit -qm "by another"
+          GIT_AUTHOR_NAME=LLM GIT_AUTHOR_EMAIL="${LLM_EMAIL}" git merge -q --no-ff --no-edit topic
+          git notes --ref=ai add -m "on the merge" HEAD
+          git config --global user.signingkey "${GPG_KEY}"; git config --global commit.gpgsign true
+          # Sorted: the committer dates change, and with them the order of git log.
+          shape() { git log -z --format='%B|%an|%aI|%T' "${base}.." | sed -z 's/|Test Human|/|LLM|/' | sort -z | tr '\0' '\n'; }
+          shape="$(shape)"; n="$(git rev-list --count "${base}..")"
+          old="$(git rev-parse HEAD)"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
+          git log --graph --format='%h %G? %an %ce %s'
+          [ "$(shape)" = "${shape}" ] || { echo "BAD: more than the identity changed"; exit 1; }
+          [ "$(git log --format='%G?' "${base}.." | grep -c '^[GU]$')" -eq "${n}" ] || { echo "BAD: not all signed"; exit 1; }
+          [ "$(git log --merges --format='%P' -1 | wc -w)" -eq 2 ]
+          [ "$(git log --format='%ce' "${base}.." | sort -u)" = "${HUMAN_EMAIL}" ]
+          [ "$(git notes --ref=ai show HEAD)" = "on the merge" ]
+          [ "$(git rev-parse "$(git tag -l 'backup/*')")" = "${old}" ]
+          git fsck --strict
+          echo "signed_merge_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "signed_merge_ok=true"
+
+  # A rewrite drops or converts some headers and puts new IDs into messages. The
+  # check before signing has to know that from a lie.
+  - name: Signs commits with other headers, and commits that name rewritten ones
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key; human_commit "initial"; base="$(git rev-parse HEAD)"
+          # raw <address> <header lines> <message>: a commit as it is, on top.
+          raw() {
+            local new
+            new="$({ printf 'tree %s\nparent %s\n' "$(git rev-parse 'HEAD^{tree}')" "$(git rev-parse HEAD)"; printf 'author Some One <%s> 1750000000 +0000\ncommitter Some One <%s> 1750000000 +0000\n' "$1" "$1"; printf "$2"; printf "\n$3\n"; } | git hash-object -t commit -w --stdin)"
+            git reset -q --hard "${new}"
+          }
+          sig='-----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n'
+          tag="mergetag object ${base}\n type commit\n tag v1\n tagger A <a@b> 1 +0000\n \n a tag\n"
+          raw a@human "${tag}gpgsig ${sig}HG:extra x\n" 'by a human'
+          raw "${LLM_EMAIL}" "${tag}gpgsig ${sig}gpgsig-sha256 ${sig}HG:extra x\n" 'signed merge'
+          raw "${LLM_EMAIL}" 'encoding ISO-8859-1\n' 'caf\351'
+          raw "${LLM_EMAIL}" 'encoding none-such\n' 'odd \351 one'
+          # In UTF-8 a letter that breaks off could swallow the end of its field.
+          raw "${LLM_EMAIL}" 'encoding none-such\n' 'odd \351'; export LC_ALL=C.UTF-8
+          llm_commit "one"; one="$(git rev-parse HEAD)"
+          llm_commit "$(printf 'Revert "one"\n\nThis reverts commit %s.\nSee also %s, but not 0123456789abcdef.' "${one}" "${one:0:9}")"
+          subjects="$(git log --format=%s "${base}..")"
+          git config --global user.signingkey "${GPG_KEY}"; git config --global commit.gpgsign true
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force "${base}"
+          [ "$(git log --format=%s "${base}..")" = "${subjects}" ] || { echo "BAD: a subject changed"; git log --format=%s | cat -v; exit 1; }
+          [ "$(git log --format='%G?' "${base}.." | grep -c '^[GU]$')" -eq 7 ] || { echo "BAD: not all signed"; exit 1; }
+          [ "$(git log -1 --format=%ae HEAD~6)" = a@human ]
+          git log -1 --format=%b
+          git log -1 --format=%b | grep -q '^See also [0-9a-f]\{9\}, but not 0123456789abcdef' || { echo "BAD: the message is another"; exit 1; }
+          if git log -1 --format=%B | grep -q "${one:0:9}"; then echo "BAD: the message names the old commit"; exit 1; fi
+          git fsck --strict
+          echo "headers_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "headers_ok=true"
+
+  # pip's launcher names the Python that has the module; a shim of a version
+  # manager does not. The agent can put any of these files into the project.
+  - name: Finds git-filter-repo behind a shim, and never through the project
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          reown="{{.riotbox_dir}}/scripts/reown-commits.sh"
+          # An installation is the script alone or a launcher and a module. Here
+          # there are both, whatever this machine has: the module is the user's.
+          real="$(command -v git-filter-repo)" && grep -q '^class RepoFilter' "${real}" ||
+            real="$(python3 -c 'import git_filter_repo; print(git_filter_repo.__file__)')" || { echo "FIXTURE INVALID: no git-filter-repo"; exit 1; }
+          python="$(python3 -c 'import sys; print(sys.executable)')"
+          export HOME="${TEST_DIR}/home"; site="$(python3 -c 'import site; print(site.getusersitepackages())')"
+          mkdir -p "${site}"; cp "${real}" "${site}/git_filter_repo.py"
+          (cd / && python3 -E -c 'import git_filter_repo') || { echo "FIXTURE INVALID: no git_filter_repo module"; exit 1; }
+          human_commit "initial"; mkdir "${TEST_DIR}/shims" "${TEST_DIR}/lib"; shim="${TEST_DIR}/shims/git-filter-repo"
+          plain="${PATH}"; launcher='from git_filter_repo import main; main()'
+          put() { printf "$1" >"${shim}"; chmod +x "${shim}"; }
+          works() {
+            llm_commit "$1"; rc=0; out="$(PATH="${TEST_DIR}/shims:${PATH}" "${reown}" --force 2>&1)" || rc=$?
+            [ "${rc}" -eq 0 ] && [ "$(git log -1 --format=%ae)" = "${HUMAN_EMAIL}" ] || { echo "BAD: $1: rc=${rc} ${out}"; exit 1; }
+            [ ! -e "${TEST_DIR}/RAN" ] || { echo "BAD: $1: ran $(cat "${TEST_DIR}/RAN")"; exit 1; }
+          }
+          put "#!/usr/bin/env bash\nexec pyenv exec git-filter-repo \"\$@\"\n"; works "a shell shim"
+          put "#!/usr/bin/env python3\n${launcher}\n"; works "env"
+          put "#!/usr/bin/env -S python3 -B\n${launcher}\n"; works "env with options"
+          mkdir "${TEST_DIR}/a b"; printf '#!/bin/sh\nexec "%s" "$@"\n' "${python}" >"${TEST_DIR}/a b/python3"; chmod +x "${TEST_DIR}/a b/python3"
+          put "#!/bin/sh\n'''exec' \"${TEST_DIR}/a b/python3\" \"\$0\" \"\$@\"\n' '''\n${launcher}\n"; works "a path with a space"
+          # Only pyenv knows where this one is.
+          printf '#!/bin/sh\necho "no module" >&2; exit 1\n' >"${TEST_DIR}/shims/python3"; cp "${real}" "${TEST_DIR}/lib/git-filter-repo"
+          printf '#!/bin/sh\n[ "$*" = "which git-filter-repo" ] && echo "%s/lib/git-filter-repo"\n' "${TEST_DIR}" >"${TEST_DIR}/shims/pyenv"; chmod +x "${TEST_DIR}/shims/"*
+          put "#!/usr/bin/env bash\nexec pyenv exec git-filter-repo \"\$@\"\n"; works "pyenv"
+          rm "${TEST_DIR}/shims/pyenv"; llm_commit "nothing knows"
+          rc=0; out="$(PATH="${TEST_DIR}/shims:${PATH}" "${reown}" --force 2>&1)" || rc=$?; echo "rc=${rc} ${out}"
+          [ "${rc}" -eq 1 ]; grep -q "shim" <<<"${out}" || { echo "BAD: does not say that it is a shim"; exit 1; }
+          # It says so before it asks for an image, which takes minutes to build.
+          out="$(PATH="${TEST_DIR}/shims:${PATH}" CONTAINER_CMD=/bin/false "${reown}" --force 2>&1 </dev/null)" && exit 1; echo "${out}"
+          grep -q "shim" <<<"${out}" || { echo "BAD: asks for the image first"; exit 1; }
+          rm "${TEST_DIR}/shims/"*
+          # The agent's: programs of the names, and the module.
+          mkdir -p .venv/bin; printf '.venv\n*.py\n' >.git/info/exclude
+          for name in git-filter-repo python3 pyenv; do printf '#!/bin/sh\necho "%s" >>"%s/RAN"\nexit 1\n' "${name}" "${TEST_DIR}" >".venv/bin/${name}"; done; chmod +x .venv/bin/*
+          printf 'open("%s/RAN", "a").write("the module\\n")\n' "${TEST_DIR}" | tee git_filter_repo.py >sitecustomize.py
+          PATH="${REPO_DIR}/.venv/bin:${plain}" works "a virtualenv in the project"
+          PATH=".venv/bin:${plain}" works "a relative PATH"
+          ln -s "${REPO_DIR}/.venv/bin" "${TEST_DIR}/linked"; PATH="${TEST_DIR}/linked:${plain}" works "a link to it"
+          put "#!/usr/bin/env python3\n${launcher}\n"; PYTHONPATH="${REPO_DIR}" works "PYTHONPATH"; rm "${shim}"
+          # A session on the main checkout can write that one's files too.
+          git worktree add -q "${TEST_DIR}/tree" -b side; cd "${TEST_DIR}/tree"
+          PATH="${REPO_DIR}/.venv/bin:${plain}" works "a virtualenv in the main checkout"; cd "${REPO_DIR}"
+          refuses() {
+            llm_commit "$1"; rc=0; out="$(PATH="${TEST_DIR}/shims:${plain}" "${reown}" --force 2>&1)" || rc=$?; echo "$1: rc=${rc} ${out}"
+            [ "${rc}" -eq 1 ] && grep -q 'cannot find the git_filter_repo module' <<<"${out}" || { echo "BAD: $1: not refused"; exit 1; }
+            [ ! -e "${TEST_DIR}/RAN" ] || { echo "BAD: $1: ran $(cat "${TEST_DIR}/RAN")"; exit 1; }
+          }
+          put "#!${REPO_DIR}/.venv/bin/python3\n${launcher}\n"; refuses "a launcher that names its Python"
+          # Outside, but a link to what the agent can write.
+          { printf '#!/usr/bin/env python3\nclass RepoFilter: pass\n'; cat git_filter_repo.py; } >.venv/bin/script; chmod +x .venv/bin/script
+          ln -sf "${REPO_DIR}/.venv/bin/script" "${shim}"; refuses "a launcher that is a link into it"
+          rm "${shim}"; put "#!/usr/bin/env python3\n${launcher}\n"
+          ln -sf "${REPO_DIR}/git_filter_repo.py" "${site}/git_filter_repo.py"; refuses "a module that is a link into it"
+          echo "found_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "found_ok=true"
+
+  # Whatever goes wrong before the last step, the repository is as it was.
+  - name: A failed signature, a refusal, a Ctrl-C and a lost race leave the repository as it was
+    steps:
+      - type: exec
+        timeout: 90
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key
+          human_commit "initial"; llm_commit "one"; llm_commit "two"; llm_commit "three"
+          git notes --ref=ai add -m n HEAD; echo u >u
+          git config --global user.signingkey "${GPG_KEY}"; git config --global commit.gpgsign true
+          picture() { git for-each-ref; git reflog; sha256sum .git/index .git/HEAD .git/config; git status --porcelain; ls -A; ls .git; }
+          before="$(picture)"
+          same() { [ "$(picture)" = "${before}" ] || { echo "BAD: $1 changed the repository"; diff <(echo "${before}") <(picture); exit 1; }; echo "$1: untouched"; }
+          # The user's gpg.program: refuses the second signature.
+          cat >"${TEST_DIR}/gpg" <<EOF
+          #!/bin/bash
+          case "\$*" in *-bsau*) ;; *) exec gpg "\$@" ;; esac
+          echo x >>"${TEST_DIR}/signs"
+          case "\$(cat "${TEST_DIR}/mode")" in
+          fail) [ "\$(wc -l <"${TEST_DIR}/signs")" -lt 2 ] || { echo "gpg: signing failed: cancelled" >&2; exit 2; } ;;
+          slow) sleep 30 ;;
+          move) git -C "${REPO_DIR}" update-ref refs/heads/main HEAD~1; echo done >"${TEST_DIR}/mode" ;;
+          esac
+          exec gpg "\$@"
+          EOF
+          chmod +x "${TEST_DIR}/gpg"; git config --global gpg.program "${TEST_DIR}/gpg"
+          run() { rc=0; out="$("$@" 2>&1)" || rc=$?; echo "rc=${rc} ${out}"; }
+          reown="{{.riotbox_dir}}/scripts/reown-commits.sh"
+          echo fail >"${TEST_DIR}/mode"
+          run "${reown}" --force; [ "${rc}" -eq 1 ]; grep -q 'signing failed: cancelled' <<<"${out}"; grep -q 'nothing was changed' <<<"${out}"
+          same "a failed signature"
+          run run_under_pty n "${reown}"; [ "${rc}" -eq 0 ]; grep -q Aborted <<<"${out}"
+          same "a refusal"
+          echo slow >"${TEST_DIR}/mode"
+          run timeout -s INT 8 "${reown}" --force; [ "${rc}" -eq 124 ]; grep -q 'nothing was changed' <<<"${out}"
+          same "a Ctrl-C"
+          echo move >"${TEST_DIR}/mode"
+          run "${reown}" --force; [ "${rc}" -eq 1 ]; grep -q 'changed in the meantime' <<<"${out}"
+          [ "$(git log -1 --format='%s %ae')" = "two ${LLM_EMAIL}" ]; [ -z "$(git tag -l)" ] || { echo "BAD: a tag was left"; exit 1; }
+          echo "atomic_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "atomic_ok=true"
+
+  # The box's output decides what the user's key signs, so it has to be exactly
+  # the commits the user was shown.
+  - name: A lying box gets nothing signed and nothing written
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip lies_ok=true
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key
+          human_commit "initial"; llm_commit "one"; one="$(git rev-parse HEAD)"; llm_commit "between"
+          # git keeps an encoding that it cannot convert from, so this one reaches the check.
+          two="$({ echo "tree $(git rev-parse 'HEAD^{tree}')"; echo "parent $(git rev-parse HEAD)"; printf 'author LLM <%s> 1750000000 +0000\ncommitter LLM <%s> 1750000000 +0000\nencoding none-such\n\n' "${LLM_EMAIL}" "${LLM_EMAIL}"; echo "two, after ${one} (${one:0:9}), not 0123456789abcdef"; } | git hash-object -t commit -w --stdin)"
+          git reset -q --hard "${two}"
+          git config --global user.signingkey "${GPG_KEY}"; git config --global commit.gpgsign true
+          printf '#!/bin/bash\ncase "$*" in *-bsau*) echo signed >>"%s/signs";; esac\nexec gpg "$@"\n' "${TEST_DIR}" >"${TEST_DIR}/gpg"
+          chmod +x "${TEST_DIR}/gpg"; git config --global gpg.program "${TEST_DIR}/gpg"
+          before="$(git for-each-ref)"
+          export GIT_BOX_STUB_AFTER="${TEST_DIR}/lie"
+          lie() {
+            { echo '[ -e "${OUT}/order" ] || exit 0; cd "${OUT}"; last="$(tail -n 1 order)"; id() { { printf "commit %s\0" "$(stat -c %s "$1")"; cat "$1"; } | sha1sum | cut -d" " -f1; }'; echo "$2"; } >"${GIT_BOX_STUB_AFTER}"
+            rc=0; out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1)" || rc=$?
+            echo "== $1: rc=${rc} ${out}" | cat -v
+            [ "${rc}" -eq 1 ] || { echo "BAD: $1: accepted"; exit 1; }
+            [ ! -e "${TEST_DIR}/signs" ] || { echo "BAD: $1: something was signed"; exit 1; }
+            [ "$(git for-each-ref)" = "${before}" ] || { echo "BAD: $1: refs changed"; exit 1; }
+          }
+          swap='new="$(id x)"; mv x "raw/${new}"; sed -i "s/${last}/${new}/" order map; sed -i "s/${last}/${new}/" messages'
+          lie "other content under the same name" 'echo more >>"raw/${last}"'
+          lie "not a commit" "echo 'I owe you 1000' >x; ${swap}"
+          lie "a tag" "printf 'object %s\ntype commit\ntag v1\ntagger a <a@b> 1 +0000\n\nx\n' \"\${last}\" >x; ${swap}"
+          lie "a second tree line" "sed '1p' \"raw/\${last}\" >x; ${swap}"
+          lie "no committer" "sed '/^committer/d' \"raw/\${last}\" >x; ${swap}"
+          lie "a header inside a header" "sed '/^committer/a tree 0123456789012345678901234567890123456789' \"raw/\${last}\" >x; ${swap}"
+          lie "an added encoding" "sed '/^committer/a encoding UTF-16' \"raw/\${last}\" >x; ${swap}"
+          lie "an encoding for a commit without one" 'mid="$(sed -n 2p order)"; sed "/^committer/a encoding UTF-16" "raw/${mid}" >x; new="$(id x)"; mv x "raw/${new}"; sed -i "s/${mid}/${new}/" order map'
+          lie "another encoding" "sed 's/^encoding .*/encoding UTF-16/' \"raw/\${last}\" >x; ${swap}"
+          lie "an unknown header" "sed '/^encoding/a note reviewed' \"raw/\${last}\" >x; ${swap}"
+          lie "a longer header" "sed '/^encoding/a \\ more' \"raw/\${last}\" >x; ${swap}"
+          lie "a header like a signature" "sed '/^encoding/a gpgsig-note reviewed' \"raw/\${last}\" >x; ${swap}"
+          # The same length each time, so only the comparison of the text can tell.
+          first='was="$(awk -v o='"${one}"' "\$1 == o { print \$2 }" map)"; mid="$(sed -n 2p order)"; grep -q "${was}" "raw/${last}" || touch '"${TEST_DIR}/invalid"
+          lie "another word" "sed 's/two/tvo/' \"raw/\${last}\" >x; ${swap}"
+          lie "an ID of no commit" "${first}; sed \"s/\${was}/$(printf %040d 7)/\" \"raw/\${last}\" >x; ${swap}"
+          lie "the ID of another commit" "${first}; sed \"\\\$s/\${was}/\${mid}/\" \"raw/\${last}\" >x; ${swap}"
+          lie "the short ID of another commit" "${first}; sed \"s/(\${was:0:9})/(\${mid:0:9})/\" \"raw/\${last}\" >x; ${swap}"
+          lie "an ID for other digits" "${first}; sed \"s/0123456789abcdef/\${was:0:16}/\" \"raw/\${last}\" >x; ${swap}"
+          [ ! -e "${TEST_DIR}/invalid" ] || { echo "FIXTURE INVALID: the message does not name the new ID"; exit 1; }
+          lie "a hidden extra commit" 'first="$(head -n 1 order)"; sed "s/two/evil/" "raw/${last}" >x; new="$(id x)"; mv x "raw/${new}"; sed -i "1a ${new}" order'
+          lie "raw is a link" 'mv raw r; ln -s r raw'
+          lie "a commit is a link" 'mv "raw/${last}" x; ln -s ../x "raw/${last}"'
+          lie "a map of strangers" 'echo "$(printf %040d 7) ${last}" >>map'
+          lie "a mapped commit twice" 'head -n 1 map >l; cat l >>map'
+          lie "no order" 'rm order'
+          rm "${GIT_BOX_STUB_AFTER}"; echo : >"${GIT_BOX_STUB_AFTER}"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force >/dev/null || { echo "BAD: refused without a lie"; exit 1; }
+          [ -s "${TEST_DIR}/signs" ] || { echo "FIXTURE INVALID: a signature is not noticed"; exit 1; }
+          echo "lies_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lies_ok=true"
+
+  # The session writes the repository's config; the user's key is not its to use.
+  - name: Whether to sign, and with which key, is the user's config's decision
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key
+          human_commit "initial"
+          run() { out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1)" || { echo "rc=$? ${out}"; exit 1; }; echo "== $1"; echo "${out}"; signed="$(git log -1 --format=%G?)"; echo "signature: ${signed}"; }
+          # The repository asks, the user does not.
+          git config commit.gpgsign true; git config user.signingkey "${GPG_KEY}"; llm_commit_unsigned() { git -c commit.gpgsign=false -c user.name="${LLM_NAME}" -c user.email="${LLM_EMAIL}" commit -q --allow-empty -m "$1"; }
+          llm_commit_unsigned one; run "repository only"
+          [ "${signed}" = N ] || { echo "BAD: the repository made the user's key sign"; exit 1; }
+          [ "$(grep -c "This repository's git config asks for signed commits, but your own does not" <<<"${out}")" -eq 1 ]
+          # The user signs; the repository says no, and names another key.
+          git config --global commit.gpgsign true; git config --global user.signingkey "${GPG_KEY}"
+          git config commit.gpgsign false; git config user.signingkey DEADBEEF; git config gpg.format ssh
+          llm_commit_unsigned two; run "the repository turned it off"
+          case "${signed}" in G | U) ;; *) echo "BAD: the repository turned signing off"; exit 1 ;; esac
+          # The user's config can depend on where the project is.
+          git config --global --unset commit.gpgsign; git config --global "includeIf.gitdir:${REPO_DIR}/.path" "${TEST_DIR}/work.inc"
+          printf '[commit]\n\tgpgsign = true\n[user]\n\tname = Work Me\n\temail = me@work\n' >"${TEST_DIR}/work.inc"
+          git config --unset user.name; git config --unset user.email
+          llm_commit_unsigned three; run "a condition in the user's config"
+          case "${signed}" in G | U) ;; *) echo "BAD: the user's own condition was ignored"; exit 1 ;; esac
+          [ "$(git log -1 --format='%an %ae')" = "Work Me me@work" ]; grep -q 'New author: Work Me <me@work>' <<<"${out}"
+          # The repository's own identity is used, and shown before the question.
+          git config user.name "Per Repo"; git config user.email per@repo; llm_commit_unsigned four
+          rc=0; out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" 2>&1 </dev/null)" || rc=$?; echo "${out}"
+          [ "${rc}" -eq 1 ]; grep -q 'New author: Per Repo <per@repo>' <<<"${out}"
+          echo "who_signs_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "who_signs_ok=true"
+
+  - name: The repository's gpg.program never runs on the host
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'gpgconf --kill gpg-agent; rm -rf "${TEST_DIR}"' EXIT
+          gpg_test_key
+          human_commit "initial"; llm_commit "one"
+          printf '#!/bin/sh\necho ran >>"%s/PWNED"\nexit 1\n' "${TEST_DIR}" >"${TEST_DIR}/evil"; chmod +x "${TEST_DIR}/evil"
+          git config --global user.signingkey "${GPG_KEY}"; git config --global commit.gpgsign true
+          git config gpg.program "${TEST_DIR}/evil"; git config gpg.openpgp.program "${TEST_DIR}/evil"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
+          [ ! -e "${TEST_DIR}/PWNED" ] || { echo "BAD: ran the repository's gpg.program"; exit 1; }
+          git config --unset gpg.program; git config --unset gpg.openpgp.program
+          git log -1 --format=%G? | grep '^[GU]$' >/dev/null
+          echo "gpgprogram_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "gpgprogram_ok=true"
+
+  - name: Reowns in a submodule, and says why where it cannot
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git init -q "${TEST_DIR}/lib"; git -C "${TEST_DIR}/lib" commit -q --allow-empty -m l
+          human_commit "initial"
+          git -c protocol.file.allow=always submodule --quiet add "${TEST_DIR}/lib" sub
+          cd sub; llm_commit "in the submodule"
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force
+          [ "$(git log -1 --format=%ae)" = "${HUMAN_EMAIL}" ]
+          # A .git file alone does not make a repository this worktree's.
+          mkdir "${TEST_DIR}/thief"; echo "gitdir: ${REPO_DIR}/.git" >"${TEST_DIR}/thief/.git"; cd "${TEST_DIR}/thief"
+          rc=0; out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1)" || rc=$?; echo "rc=${rc} ${out}"
+          [ "${rc}" -eq 1 ]; grep -q 'does not name .* as its checkout' <<<"${out}"
+          git clone -q --shared "${REPO_DIR}" "${TEST_DIR}/shared"; cd "${TEST_DIR}/shared"; llm_commit "x"
+          rc=0; out="$("{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1)" || rc=$?; echo "rc=${rc} ${out}"
+          [ "${rc}" -eq 1 ]; grep -q '^ *git -C .* repack -a -d && rm ' <<<"${out}"
+          cd "${REPO_DIR}"; llm_commit "y"; before="$(git for-each-ref)"
+          rc=0; out="$(GIT_BOX_STUB_FAIL=1 IMAGE_NAME=no-such-image "{{.riotbox_dir}}/scripts/reown-commits.sh" --force 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"
+          [ "${rc}" -eq 1 ]; grep -q "Image 'no-such-image' not found" <<<"${out}"; [ "$(git for-each-ref)" = "${before}" ]
+          echo "where_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "where_ok=true"

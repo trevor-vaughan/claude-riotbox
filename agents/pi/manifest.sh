@@ -106,6 +106,22 @@ agent_pi_container_setup() {
 # goes under the state dir ($2); the session dir ($1) is unused.
 agent_pi_host_sync() {
 	local state_dir="${2:?host_sync requires a state_dir argument}"
+	local agent_dir
+	agent_dir="$(_agent_pi_host_dir)"
+	"${_AGENT_PI_DIR}/sync-settings.sh" "${agent_dir}" "${state_dir}"
+}
+
+# After a session: a refresh token it renewed goes back to the host, which
+# would be signed out otherwise. $1 is the state root.
+agent_pi_host_sync_back() {
+	local state_root="${1:?host_sync_back requires a state_root argument}"
+	local agent_dir
+	agent_dir="$(_agent_pi_host_dir)"
+	# shellcheck disable=SC2031,SC2154 # RIOTBOX_CORE comes from scripts/lib/riotbox-core.sh, sourced by mount-projects.sh
+	"${RIOTBOX_CORE}" pi-auth-back --copy-root "${state_root}/.pi-auth" -- "${agent_dir}"
+}
+
+_agent_pi_host_dir() {
 	local agent_dir="${PI_CODING_AGENT_DIR:-${HOME}/.pi/agent}"
 	case "${agent_dir}" in
 	\~) agent_dir="${HOME}" ;;
@@ -113,7 +129,7 @@ agent_pi_host_sync() {
 	/*) ;;
 	*) agent_dir="${PWD}/${agent_dir}" ;;
 	esac
-	"${_AGENT_PI_DIR}/sync-settings.sh" "${agent_dir}" "${state_dir}"
+	printf '%s\n' "${agent_dir}"
 }
 
 # Print the env var names this agent reads (one per line). The launcher

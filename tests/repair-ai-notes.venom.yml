@@ -11,6 +11,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -24,6 +25,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -39,6 +41,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -52,6 +55,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -67,6 +71,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -92,6 +97,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -122,6 +128,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -158,6 +165,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -175,6 +183,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -205,6 +214,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -236,6 +246,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -281,6 +292,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -315,6 +327,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -337,6 +350,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -364,6 +378,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -390,6 +405,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -416,6 +432,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -435,3 +452,311 @@ testcases:
         assertions:
           - result.systemout ShouldContainSubstring "exit=0"
           - result.systemout ShouldContainSubstring "new_paths=history.txt,"
+
+  # The usual place to run it: the owner reviews an agent's branch in a linked
+  # worktree, whose notes live in the shared repository.
+  - name: Repairs from a linked worktree and runs no host git on the repository
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          cd "${TEST_DIR}/linked"; mkdir deep
+          llm_commit "feature"; old="$(git rev-parse HEAD)"
+          attach_ai_note "${old}" history.txt 2
+          git commit -q --amend -m "feature, reworded"
+          (cd deep && host_git_spy "${TEST_DIR}" && "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force)
+          [ "$(ai_note_paths HEAD)" = history.txt ]
+          [ "$(git notes --ref=ai list | wc -l)" -eq 1 ]
+          [ -s "${TEST_DIR}/calls" ]; host_git_untouched "${TEST_DIR}" "${REPO_DIR}" "${TEST_DIR}/linked"
+          echo "linked_repair_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "linked_repair_ok=true"
+
+  - name: Without an image it says so and changes nothing
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"; llm_commit "feature"
+          attach_ai_note HEAD history.txt 2
+          git commit -q --amend -m "reworded"
+          before="$(git rev-parse refs/notes/ai)"
+          export GIT_BOX_STUB_FAIL=1 IMAGE_NAME=no-such-image
+          rc=0; out="$("{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1 </dev/null)" || rc=$?
+          echo "rc=${rc} ${out}"; [ "${rc}" -eq 1 ]
+          grep -q "Image 'no-such-image' not found" <<<"${out}"
+          [ "$(git rev-parse refs/notes/ai)" = "${before}" ]
+          echo "noimage_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "noimage_ok=true"
+
+  - name: A repository that borrows its objects is not written, and how to change that is said
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          git clone -q --shared "${REPO_DIR}" "${TEST_DIR}/shared"; cd "${TEST_DIR}/shared"
+          llm_commit "feature"; attach_ai_note HEAD history.txt 2; git commit -q --amend -m "reworded"
+          before="$(git rev-parse refs/notes/ai)"
+          rc=0; out="$("{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1 </dev/null)" || rc=$?
+          echo "rc=${rc} ${out}"; [ "${rc}" -eq 1 ]
+          [ "$(git rev-parse refs/notes/ai)" = "${before}" ]
+          (cd / && eval "$(recipe "${out}" repack)")
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force
+          [ "$(ai_note_paths HEAD)" = history.txt ]
+          echo "shared_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "shared_ok=true"
+
+  # -- What can change between the plan and its execution --
+  #
+  # GIT_BOX_STUB_AFTER runs a script when a box ends. It acts once, on the box
+  # that returned a plan: what it does then happens while the user is asked.
+
+  - name: A destination that gained a note since the plan was made is left alone
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip skipped_move_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"; llm_commit "feature"
+          old="$(git rev-parse HEAD)"
+          attach_ai_note "${old}" history.txt 2
+          git commit -q --amend -m "reworded"
+          new="$(git rev-parse HEAD)"
+          before="$(git notes --ref=ai show "${old}")"
+          cat >"${TEST_DIR}/late" <<LATE
+          grep -aq orphan "\${OUT}/messages" || exit 0
+          git -C "${REPO_DIR}" notes --ref=ai add -m theirs "${new}"
+          LATE
+          rc=0; out="$(GIT_BOX_STUB_AFTER="${TEST_DIR}/late" "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1)" || rc=$?
+          echo "rc=${rc} ${out}"; [ "${rc}" -eq 1 ]
+          grep -q "^SKIPPED: ${new:0:9} gained a note since the plan was made; ${old:0:9} left in place" <<<"${out}"
+          grep -q '^Repaired 0 of 1 note' <<<"${out}"
+          [ "$(git notes --ref=ai show "${new}")" = theirs ]
+          [ "$(git notes --ref=ai show "${old}")" = "${before}" ]
+          echo "skipped_move_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "skipped_move_ok=true"
+
+  - name: A salvage target that gained a note since the plan was made is left alone
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip skipped_salvage_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          base="$(git rev-parse HEAD)"
+          printf 'first line\n' >first.txt; git add first.txt; llm_commit "adds first.txt"
+          first="$(git rev-parse HEAD)"; attach_ai_note "${first}" first.txt 1
+          printf 'last line\n' >last.txt; git add last.txt; llm_commit "adds last.txt"
+          last="$(git rev-parse HEAD)"; attach_ai_note "${last}" last.txt 1
+          git reset -q --soft "${base}"; git commit -q -m "squashed"
+          new="$(git rev-parse HEAD)"
+          cat >"${TEST_DIR}/late" <<LATE
+          grep -aq salvage "\${OUT}/messages" || exit 0
+          git -C "${REPO_DIR}" notes --ref=ai add -m theirs "${new}"
+          LATE
+          rc=0; out="$(GIT_BOX_STUB_AFTER="${TEST_DIR}/late" "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1)" || rc=$?
+          echo "rc=${rc} ${out}"; [ "${rc}" -eq 1 ]
+          [ "$(grep -c "^SKIPPED: ${new:0:9} gained a note" <<<"${out}")" -eq 2 ]
+          grep -q '^Repaired 0 of 2 note' <<<"${out}"
+          [ "$(git notes --ref=ai show "${new}")" = theirs ]
+          [ "$(git notes --ref=ai list | wc -l)" -eq 3 ]
+          echo "skipped_salvage_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "skipped_salvage_ok=true"
+
+  # A combined note that lacks one of its sources would look complete, and no
+  # later run repairs a commit that has a note.
+  - name: A combined note is not written when one of its sources cannot be read
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip incomplete_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          base="$(git rev-parse HEAD)"
+          printf 'first line\n' >first.txt; git add first.txt; llm_commit "adds first.txt"
+          first="$(git rev-parse HEAD)"; attach_ai_note "${first}" first.txt 1
+          printf 'last line\n' >last.txt; git add last.txt; llm_commit "adds last.txt"
+          last="$(git rev-parse HEAD)"; attach_ai_note "${last}" last.txt 1
+          git reset -q --soft "${base}"; git commit -q -m "squashed"
+          new="$(git rev-parse HEAD)"
+          git update-ref refs/keep/notes refs/notes/ai
+          # Either source may be the one that is composed first.
+          for gone in "${first}" "${last}"; do
+            git update-ref refs/notes/ai refs/keep/notes
+            cat >"${TEST_DIR}/late" <<LATE
+          grep -aq salvage "\${OUT}/messages" || exit 0
+          git -C "${REPO_DIR}" notes --ref=ai remove "${gone}"
+          LATE
+            rc=0; out="$(GIT_BOX_STUB_AFTER="${TEST_DIR}/late" "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1)" || rc=$?
+            echo "rc=${rc} ${out}"; [ "${rc}" -eq 1 ]
+            ! git notes --ref=ai list "${new}" >/dev/null 2>&1 || { echo "BAD: wrote a note"; git notes --ref=ai show "${new}"; exit 1; }
+            grep -q 'could not read a note to combine' <<<"${out}" || { echo "BAD: does not say why"; exit 1; }
+            grep -q 'Repaired 0 of 2 note' <<<"${out}" || { echo "BAD: claims a repair"; exit 1; }
+            [ "$(git notes --ref=ai list | wc -l)" -eq 1 ] || { echo "BAD: the other source lost its note"; exit 1; }
+          done
+          echo "incomplete_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "incomplete_ok=true"
+
+  # An agent can write any note. The user has to know which one to look at.
+  - name: A source note that is not valid JSON is named and nothing is combined
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          base="$(git rev-parse HEAD)"
+          printf 'first line\n' >first.txt; git add first.txt; llm_commit "adds first.txt"
+          attach_ai_note "$(git rev-parse HEAD)" first.txt 1
+          printf 'last line\n' >last.txt; git add last.txt; llm_commit "adds last.txt"
+          last="$(git rev-parse HEAD)"; attach_ai_note "${last}" last.txt 1
+          git reset -q --soft "${base}"; git commit -q -m "squashed"; new="$(git rev-parse HEAD)"
+          good="$(git notes --ref=ai show "${last}")"
+          for bad in '{"sessions":' '[]' '{"prompts":"x"}'; do
+            printf '%s\n---\n%s\n' "${good%%$'\n'---*}" "${bad}" | git notes --ref=ai add -f -F - "${last}" 2>/dev/null
+            before="$(git rev-parse refs/notes/ai)"
+            rc=0; out="$("{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1)" || rc=$?; echo "${bad}: rc=${rc} ${out}"
+            [ "${rc}" -eq 1 ] && grep -q "the note of commit ${last} is not valid" <<<"${out}" || { echo "BAD: ${bad}: does not name the note"; exit 1; }
+            ! grep -q 'could not write' <<<"${out}" || { echo "BAD: ${bad}: blames the write"; exit 1; }
+            [ "$(git rev-parse refs/notes/ai)" = "${before}" ] && ! git notes --ref=ai list "${new}" 2>/dev/null || { echo "BAD: ${bad}: changed the notes"; exit 1; }
+          done
+          # The same commits with a note that has no JSON at all: nothing to add.
+          kept="$(git rev-parse refs/notes/ai)"
+          git notes --ref=ai add -f -m "${good%%$'\n'---*}" "${last}" 2>/dev/null
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force || { echo "BAD: a note without JSON stops it"; exit 1; }
+          note="$(git notes --ref=ai show "${new}")"; echo "${note}"
+          grep -q '^first.txt' <<<"${note}" && grep -q '^last.txt' <<<"${note}" && sed '1,/^---$/d' <<<"${note}" | jq -e '(.sessions // {}) + (.prompts // {}) | length > 0' || { echo "BAD: a source is missing"; exit 1; }
+          git update-ref refs/notes/ai "${kept}"
+          # And as it was: it is the JSON that stops it.
+          git notes --ref=ai add -f -m "${good}" "${last}" 2>/dev/null
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force || { echo "FIXTURE INVALID: not repaired"; exit 1; }
+          echo "bad_json_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "bad_json_ok=true"
+
+  - name: A note that cannot be copied or removed is reported and not counted
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip stuck_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"; llm_commit "feature"
+          old="$(git rev-parse HEAD)"
+          attach_ai_note "${old}" history.txt 2
+          git commit -q --amend -m "reworded"
+          new="$(git rev-parse HEAD)"
+          mkdir "${TEST_DIR}/bin"
+          real="$(command -v git)"; export GIT_BOX_STUB_PATH="${TEST_DIR}/bin"
+          for verb in copy remove; do
+            printf '#!/bin/bash\n[[ "$1 $3" != "notes %s" ]] || exit 1\nexec %s "$@"\n' "${verb}" "${real}" >"${TEST_DIR}/bin/git"
+            chmod +x "${TEST_DIR}/bin/git"
+            rc=0; out="$("{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1)" || rc=$?
+            echo "rc=${rc} ${out}"; [ "${rc}" -eq 1 ]
+            grep -q '^ERROR: git could not write refs/notes/ai. Repaired 0 of 1 note' <<<"${out}"
+            git notes --ref=ai list "${old}" >/dev/null
+          done
+          grep -q "^ERROR: copied the note to ${new:0:9} but could not remove the orphan ${old:0:9}; both now carry it" <<<"${out}"
+          echo "stuck_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "stuck_ok=true"
+
+  - name: A record of the box that is not an object ID or a pass is neither shown nor carried out
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip lying_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"; llm_commit "feature"
+          old="$(git rev-parse HEAD)"
+          attach_ai_note "${old}" history.txt 2
+          git commit -q --amend -m "reworded"
+          new="$(git rev-parse HEAD)"; bare="$(git rev-parse HEAD~1)" # has no note, so one written there shows
+          cat >"${TEST_DIR}/lie" <<LIE
+          grep -aq orphan "\${OUT}/messages" || exit 0
+          {
+            printf '%s\\0' 4 orphan 'EVIL0' "${new}" tree
+            printf '%s\\0' 4 orphan "${old}" 'EVIL1' tree
+            printf '%s\\0' 4 orphan "${old}" "${new}" 'EVIL2'
+            printf '%s\\0' 3 left 'EVIL3' 'EVIL4'
+            printf '%s\\0' 2 gone 'EVIL5'
+            printf '%s\\0' 4 salvage "${bare}" 'EVIL6' history.txt
+            printf '%s\\0' 4 salvage "${bare}" "${old}" ''
+          } >>"\${OUT}/messages"
+          LIE
+          rc=0; out="$(GIT_BOX_STUB_AFTER="${TEST_DIR}/lie" "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force 2>&1)" || rc=$?
+          echo "rc=${rc} ${out}"; [ "${rc}" -eq 0 ]
+          grep -q '^Found 1 orphaned' <<<"${out}"
+          ! grep -q EVIL <<<"${out}" || { echo "BAD: shown"; exit 1; }
+          grep -q '^Repaired 1 of 1 note' <<<"${out}"
+          [ "$(ai_note_paths "${new}")" = history.txt ]
+          ! git notes --ref=ai list "${bare}" 2>/dev/null && ! grep -q SKIPPED <<<"${out}" || { echo "BAD: a forged salvage was carried out"; exit 1; }
+          echo "lying_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lying_ok=true"
+
+  - name: A pass with no orphan left to match computes no patch-id
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip no_patch_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"; llm_commit "feature"
+          attach_ai_note HEAD history.txt 2
+          git commit -q --amend -m "reworded"
+          mkdir "${TEST_DIR}/bin"
+          real="$(command -v git)" CALLS="${TEST_DIR}/calls"; export GIT_BOX_STUB_PATH="${TEST_DIR}/bin"
+          printf '#!/bin/bash\nprintf "%%s\\n" "$1" >>%s\nexec %s "$@"\n' "${CALLS}" "${real}" >"${TEST_DIR}/bin/git"
+          chmod +x "${TEST_DIR}/bin/git"
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force
+          grep -qx notes "${CALLS}" || { echo "FIXTURE INVALID: the box's git was not recorded"; exit 1; }
+          ! grep -qx 'diff-tree\|patch-id' "${CALLS}" || { echo "BAD: diffed with nothing to match"; exit 1; }
+          echo "no_patch_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "no_patch_ok=true"

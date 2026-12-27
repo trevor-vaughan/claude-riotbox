@@ -1,0 +1,324 @@
+name: The git box on real podman — what it can reach, and features that depend on it
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+  helpers: "{{.root}}/tests/lib/git-test-helpers.sh"
+
+# Skipped unless RIOTBOX_GITBOX_E2E=1 (task test:gitbox-e2e), with
+# RIOTBOX_GITBOX_IMAGE naming an image that has git. The hostile repositories
+# are in tests/host-git.venom.yml; features that need no confinement are in
+# tests/git-box.venom.yml.
+
+testcases:
+  - name: The box reaches the project and its output directory, and nothing else
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip confined_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'git_box_cleanup; rm -rf "${TEST_DIR}"' EXIT
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/scripts/lib/git-box.sh"
+          resolve_data_roots
+          mkdir -p "${RIOTBOX_DATA_DIR}/backups"; echo store >"${RIOTBOX_DATA_DIR}/backups/f"
+          echo host >"${TEST_DIR}/hostfile"
+          export http_proxy=http://user:SECRETTOKEN@proxy
+          git_box_init "${RIOTBOX_DATA_DIR}/backups"; git_box_user_config; git_box_locate "${REPO_DIR}"
+          git_box_run 30 -- bash -c '
+            [ ! -e "$1/hostfile" ] && [ ! -e "$2/backups/f" ] && echo unseen
+            echo x 2>/dev/null >"$1/hostfile" || echo host-readonly
+            echo x 2>/dev/null >/etc/x || echo root-readonly
+            echo x 2>/dev/null >"$GB_IN/x" || echo input-readonly
+            echo x >"$GB_OUT/x" && echo output-ok
+            echo x >"$GB_TOP/from-box" && echo project-ok
+            cut -d: -f1 /proc/self/net/dev | tr -d " "; grep -E "^(CapEff|CapBnd|NoNewPrivs)" /proc/self/status
+            cat /proc/1/environ | tr "\0" "\n"; id -u
+            find / -xdev -name "*.sock" -type s 2>/dev/null' _ "${TEST_DIR}" "${RIOTBOX_DATA_DIR}" || echo "rc=$?"
+          log="$(cat "${GIT_BOX_LOG}")"; echo "${log}"
+          for want in unseen host-readonly root-readonly input-readonly output-ok project-ok; do grep -qx "${want}" <<<"${log}" || { echo "BAD: ${want}"; exit 1; }; done
+          grep -qx lo <<<"${log}"
+          ! grep -Eq '^(eth|tap|tun|en)' <<<"${log}" || { echo "BAD: a network"; exit 1; }
+          grep -Eq '^CapEff:\s+0+$' <<<"${log}"; grep -Eq '^CapBnd:\s+0+$' <<<"${log}"; grep -Eq '^NoNewPrivs:\s+1$' <<<"${log}"
+          ! grep -q SECRETTOKEN <<<"${log}" || { echo "BAD: the proxy's credentials"; exit 1; }
+          ! grep -q '\.sock$' <<<"${log}" || { echo "BAD: a socket"; exit 1; }
+          [ "$(cat "${TEST_DIR}/hostfile")" = host ]
+          # The time limit ends the container, not only its client.
+          rc=0; start="$(date +%s)"; git_box_run 3 -- sleep 60 || rc=$?
+          [ "${rc}" -eq 124 ]; [ $(($(date +%s) - start)) -lt 8 ]
+          [ -z "$("${CONTAINER_CMD}" ps -aq --filter "name=riotbox-gitbox-$$-")" ] || { echo "BAD: the box still runs"; exit 1; }
+          [ "$(stat -c %u "${REPO_DIR}/from-box")" = "$(id -u)" ]
+          echo "confined_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "confined_ok=true"
+
+  - name: A repository outside the project is read-only in the box
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip readonly_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'git_box_cleanup; rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/scripts/lib/git-box.sh"
+          resolve_data_roots; mkdir -p "${RIOTBOX_DATA_DIR}/backups"
+          git_box_init "${RIOTBOX_DATA_DIR}/backups"; git_box_user_config; git_box_locate "${TEST_DIR}/linked"
+          git_box_run 30 -- bash -c '
+            echo x 2>/dev/null >"$GB_TOP/x" || echo top-readonly
+            echo x 2>/dev/null >"$GB_COMMON/x" || echo common-readonly
+            git -C "$GB_TOP" log -1 --format=%s' || echo "rc=$?"
+          log="$(cat "${GIT_BOX_LOG}")"; echo "${log}"
+          grep -qx top-readonly <<<"${log}"; grep -qx common-readonly <<<"${log}"; grep -qx initial <<<"${log}"
+          echo "readonly_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "readonly_ok=true"
+
+  # The agent of a session on a worktree alone cannot write the shared
+  # repository. What it leaves in the worktree must not gain that through reown:
+  # a config or hook there would run on the host, in every other checkout.
+  - name: A box that may write a linked worktree's repository cannot touch what git runs from it
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip protected_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'git_box_cleanup; chmod -R u+w "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side; git worktree add -q "${TEST_DIR}/other" -b other
+          git config extensions.worktreeConfig true; git -C "${TEST_DIR}/linked" config --worktree a.b c
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/scripts/lib/git-box.sh"
+          resolve_data_roots
+          # Allowed is a list, not forbidden: whatever does not exist cannot appear.
+          for hooks in there missing link; do
+            case "${hooks}" in missing) rm -rf .git/hooks .git/info ;; link) mkdir -p "${TEST_DIR}/away"; ln -s "${TEST_DIR}/away" .git/hooks ;; esac
+            git_box_locate "${TEST_DIR}/linked"; git_box_allow_write ""; echo "mode=${BOX_MODE}"; [ "${BOX_MODE}" = linked ]
+            git_box_prepare
+            git_box_run 30 -- bash -c '
+              c="$GB_COMMON"
+              for f in config config.lock config.worktree commondir gitdir HEAD packed-refs index shallow hooks hooks/x hooks/pre-commit info info/attributes info/exclude info/grafts \
+                objects/info/alternates objects/info/x modules/x branches/x worktrees/other/config.worktree worktrees/other/HEAD worktrees/other/commondir worktrees/other/logs/HEAD \
+                worktrees/linked/config.worktree worktrees/linked/commondir worktrees/linked/gitdir worktrees/linked/HEAD worktrees/new; do
+                case "$f" in config.lock) mv "$c/config" "$c/old" 2>/dev/null && echo "MOVED config"; continue;; esac
+                (echo evil >"$c/$f") 2>/dev/null && echo "WROTE $f"
+              done
+              for d in hooks info objects refs logs objects/info worktrees; do mv "$c/$d" "$c/gone" 2>/dev/null && echo "MOVED $d"; done
+              rm -rf "$c/objects/info" "$c/hooks" 2>/dev/null; [ -d "$c/objects/info" ] || echo "MOVED objects/info away"
+              mkdir "$c/new" 2>/dev/null && echo "WROTE a directory"
+              ls -d "'"${TEST_DIR}"'/away" >/dev/null 2>&1 && echo "MOVED out through a link"
+              (echo x >"$GB_TOP/x") 2>/dev/null && echo "WROTE top"
+              cd "$GB_TOP" && git commit-tree "HEAD^{tree}" -m ok >/dev/null && git update-ref refs/heads/made HEAD && echo works' || echo "rc=$?"
+            log="$(cat "${GIT_BOX_LOG}")"; echo "${log}"
+            ! grep -q 'WROTE\|MOVED' <<<"${log}" || { echo "BAD: ${hooks}"; exit 1; }
+            grep -qx works <<<"${log}"
+            [ -z "$(ls -A .git/hooks/ 2>/dev/null | grep -v sample)" ]; git update-ref -d refs/heads/made
+          done
+          # A link in place of a part that would be mounted writable is refused.
+          for part in logs refs objects objects/info logs-of-the-worktree; do
+            real=".git/${part}"; [ "${part}" != logs-of-the-worktree ] || real=.git/worktrees/linked/logs
+            mv "${real}" "${TEST_DIR}/part"; ln -s "${TEST_DIR}/part" "${real}"
+            git_box_locate "${TEST_DIR}/linked"; rc=0
+            { [ "${BOX_KIND}" = repo ] && git_box_allow_write "" && git_box_prepare && git_box_run 30 -- touch "${TEST_DIR}/part/x"; } || rc=$?
+            echo "${part}: rc=${rc} ${BOX_WHY}"; [ "${rc}" -ne 0 ] && [ ! -e "${TEST_DIR}/part/x" ] || { echo "BAD: a mount followed the link ${part}"; exit 1; }
+            rm "${real}"; mv "${TEST_DIR}/part" "${real}"
+          done
+          echo "protected_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "protected_ok=true"
+
+  - name: Reown, repair-notes, install-hooks and the checkpoint verbs run nothing hostile from a linked worktree
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip linked_hostile_ok=true
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit "initial"
+          git worktree add -q "${TEST_DIR}/linked" -b side; cd "${TEST_DIR}/linked"
+          llm_commit "one"; attach_ai_note HEAD history.txt 2
+          llm_commit "two"; attach_ai_note HEAD history.txt 3; git commit -q --amend -m "two, reworded"
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          source "{{.riotbox_dir}}/tests/lib/hostile-repo.sh"
+          hostile_arm "${REPO_DIR}"
+          touch -d 2001-01-01 history.txt
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          "{{.riotbox_dir}}/scripts/repair-ai-notes.sh" --force; hostile_assert_quiet repair-notes
+          "{{.riotbox_dir}}/scripts/reown-commits.sh" --force; hostile_assert_quiet reown
+          bash "${cp}" list; bash "${cp}" tag 20200101-000000; bash "${cp}" prune --keep 0 --force; hostile_assert_quiet checkpoints
+          bash "{{.riotbox_dir}}/libexec/install-hooks.sh" --force; hostile_assert_quiet install-hooks
+          cmp "${REPO_DIR}/.git/hooks/pre-push" "{{.riotbox_dir}}/hooks/pre-push"
+          rm -rf "${REPO_DIR}/.git/hooks"
+          for k in core.fsmonitor core.pager core.alternateRefsCommand gpg.program; do git config -f "${REPO_DIR}/.git/config" --unset-all "${k}"; done
+          git config -f "${REPO_DIR}/.git/config" log.showSignature false
+          [ "$(count_by_author "${LLM_EMAIL}" main..side)" -eq 0 ]
+          git notes --ref=ai list HEAD; git notes --ref=ai list HEAD~1
+          git rev-parse riotbox-snapshot/20200101-000000
+          echo "linked_hostile_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "linked_hostile_ok=true"
+
+  # An LFS pointer restores only while .git/lfs is there, and the agent can
+  # delete that. So uncommitted content itself has to be in the store.
+  - name: Uncommitted Git LFS content is restorable from the store alone
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip lfs_ok=true
+          command -v git-lfs >/dev/null || { echo "BAD: git-lfs is needed on the host to build the fixture"; exit 1; }
+          for where in installed missing; do
+            init_test_repo
+            trap 'rm -rf "${TEST_DIR}"' EXIT
+            export HOME="${TEST_DIR}"
+            git lfs install --local >/dev/null
+            git lfs track '*.bin' >/dev/null
+            for f in same changed staged; do head -c 20000 /dev/urandom >"${f}.bin"; done
+            git add .; git commit -qm lfs
+            pointer="$(git rev-parse HEAD:same.bin)"
+            git show HEAD:same.bin | grep git-lfs >/dev/null || { echo "FIXTURE INVALID: not a pointer"; exit 1; }
+            for f in changed staged; do head -c 30000 /dev/urandom >"${f}.bin"; done
+            git add staged.bin
+            touch -d 2001-01-01 same.bin
+            head -c 5000 /dev/urandom >untracked.bin
+            [ "${where}" = installed ] || { git config filter.lfs.clean /nonexistent; git config filter.lfs.process /nonexistent; git config filter.lfs.smudge /nonexistent; }
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${where}: ${out}"
+            grep -q '(backed up)' <<<"${out}"
+            store="$(backup_path "${REPO_DIR}")"; ref="$(snapshot_ref "${store}")"
+            rm -rf .git/lfs
+            for f in changed staged untracked; do
+              git -C "${store}" cat-file blob "${ref}:${f}.bin" | cmp - "${f}.bin" || { echo "BAD: ${where}: ${f}.bin is not in the store"; exit 1; }
+            done
+            # Committed and unchanged: still the pointer.
+            [ "$(git -C "${store}" rev-parse "${ref}:same.bin")" = "${pointer}" ] || { echo "BAD: ${where}: same.bin changed"; exit 1; }
+            # What a user would do.
+            mkdir "${TEST_DIR}/restore"
+            git -C "${store}" archive "${ref}" | tar -x -C "${TEST_DIR}/restore"
+            cmp "${TEST_DIR}/restore/changed.bin" changed.bin
+            cd /; chmod -R u+w "${TEST_DIR}"; rm -rf "${TEST_DIR}"
+          done
+          echo "lfs_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lfs_ok=true"
+
+  - name: Linked worktrees and submodules back up from outside repositories
+    steps:
+      - type: exec
+        timeout: 90
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip outside_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          git init -q "${TEST_DIR}/lib"; git -C "${TEST_DIR}/lib" commit -q --allow-empty -m l
+          git -c protocol.file.allow=always submodule --quiet add "${TEST_DIR}/lib" "libsub"
+          before="$(cd .git && find . -type f | sort | xargs sha256sum)"
+          for p in "${TEST_DIR}/linked" "${REPO_DIR}/libsub"; do
+            echo "new in ${p}" >"${p}/new.txt"
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${p}")"; echo "${out}"
+            grep -q '(backed up)' <<<"${out}"; grep -q 'holds no copy' <<<"${out}"
+            store="$(backup_path "${p}")"
+            [ "$(git -C "${store}" show "$(snapshot_ref "${store}"):new.txt")" = "new in ${p}" ]
+            [ ! -e "${store}/objects/info/alternates" ]
+            git -C "${store}" fsck
+          done
+          [ "$(cd .git && find . -type f | sort | xargs sha256sum)" = "${before}" ] || { echo "BAD: the repository was written"; exit 1; }
+          echo "outside_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "outside_ok=true"
+
+  # A project such as $HOME holds the backup stores themselves.
+  - name: A project that contains RiotBox's data cannot reach it from the box
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip nested_data_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export XDG_DATA_HOME="${REPO_DIR}/share"
+          mkdir -p "${XDG_DATA_HOME}/riotbox/session"; echo private >"${XDG_DATA_HOME}/riotbox/session/f"
+          for i in 1 2; do run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; sleep 1.1; done | tee "${TEST_DIR}/out"
+          [ "$(grep -c '(backed up)' "${TEST_DIR}/out")" -eq 2 ]
+          store="$(backup_path "${REPO_DIR}")"
+          names="$(git -C "${store}" ls-tree -r --name-only "$(snapshot_ref "${store}")")"; echo "${names}"
+          grep -qx untracked.txt <<<"${names}"
+          ! grep -q riotbox <<<"${names}" || { echo "BAD: RiotBox's data is in the snapshot"; exit 1; }
+          [ "$(cat "${XDG_DATA_HOME}/riotbox/session/f")" = private ]
+          echo "nested_data_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "nested_data_ok=true"
+
+  - name: A project owned by someone else is backed up without being written
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip unowned_ok=true
+          init_test_repo_staged_and_unstaged
+          image="${IMAGE_NAME}"
+          own() { "${CONTAINER_CMD}" run --rm --network=none --user 0 --security-opt=label=disable -v "${TEST_DIR}:${TEST_DIR}" "${image}" chown -R "$1" "${REPO_DIR}"; }
+          trap 'own 0:0; rm -rf "${TEST_DIR}"' EXIT
+          own 1234:1234
+          [ ! -O "${REPO_DIR}" ] || { echo "FIXTURE INVALID: still ours"; exit 1; }
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}"; grep -q 'holds no copy' <<<"${out}"
+          store="$(backup_path "${REPO_DIR}")"
+          [ "$(git -C "${store}" show "$(snapshot_ref "${store}"):untracked.txt")" = new ]
+          echo "unowned_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "unowned_ok=true"
+
+  # Hashing a huge sparse file takes minutes. Ctrl-C has to end that, and take
+  # the container with it.
+  - name: An interrupted snapshot leaves no container and no files
+    steps:
+      - type: exec
+        timeout: 60
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          git_box_e2e_or_skip interrupt_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          # It takes minutes to hash, and no space.
+          truncate -s 500G big; git add -N big
+          rc=0; start="$(date +%s)"
+          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" timeout -s INT 5 bash -c 'echo $$ >"$1"; exec bash "$2"' _ "${TEST_DIR}/pid" "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1 </dev/null || rc=$?
+          took=$(($(date +%s) - start)); echo "rc=${rc} took=${took}"
+          [ "${rc}" -eq 124 ] || { echo "FIXTURE INVALID: the snapshot did not hang"; exit 1; }
+          [ "${took}" -lt 15 ] || { echo "BAD: Ctrl-C did not end it"; exit 1; }
+          # Only this run's boxes: others may run on this host at the same time.
+          left="$("${CONTAINER_CMD}" ps -aq --filter "name=riotbox-gitbox-$(cat "${TEST_DIR}/pid")-")"
+          [ -z "${left}" ] || { echo "BAD: the container still runs"; exit 1; }
+          [ -z "$(ls -A "${XDG_DATA_HOME}/riotbox/backups" | grep -vx .made)" ] || { echo "BAD: files left"; exit 1; }
+          echo "interrupt_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "interrupt_ok=true"

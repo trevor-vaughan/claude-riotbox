@@ -11,6 +11,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -38,7 +39,9 @@ testcases:
           small_line="$(printf '%s\n' "${out}" | grep -n " ${TEST_DIR}/small$" | cut -d: -f1)"
           [ "${big_line}" -lt "${small_line}" ]
           printf '%s\n' "${out}" | grep -qE " ORPHAN +${TEST_DIR}/gone \(missing\)$"
-          printf '%s\n' "${out}" | grep -qE " ORPHAN +${TEST_DIR}/unrepo \(not a repo\)$"
+          # --orphans keeps this one, so it is not called an orphan.
+          printf '%s\n' "${out}" | grep -qE " NO REPO +${TEST_DIR}/unrepo$"
+          printf '%s\n' "${out}" | grep -qF "NO REPO: the directory has no git repository any more. --orphans keeps its store."
           printf '%s\n' "${out}" | grep -qE " ORPHAN +${B}/noorigin.git \(no origin\)$"
           printf '%s\n' "${out}" | grep -qE " not a store +${B}/junk.git$"
           printf '%s\n' "${out}" | grep -qE "^Total: [0-9.]+ [KMG]B in 6 store\(s\)$"
@@ -51,6 +54,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -68,6 +72,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -86,6 +91,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -118,6 +124,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -144,6 +151,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -166,6 +174,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -188,6 +197,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -220,6 +230,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -239,6 +250,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -263,6 +275,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -283,6 +296,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -301,12 +315,40 @@ testcases:
           - result.systemout ShouldContainSubstring "Aborted."
           - result.systemout ShouldContainSubstring "declined_ok=true"
 
+  # What cannot be checked is not assumed to be a copy.
+  - name: backup-prune counts every ref as the only copy when the project cannot be read
+    steps:
+      - type: exec
+        script: |
+          #!/bin/bash
+          source "{{.helpers}}"
+          init_test_workdir
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          R="{{.riotbox_dir}}"
+          P="${TEST_DIR}/p"
+          make_backed_up_project "${R}" p 20200101-000000
+          S="$(backup_path "${P}")"
+          echo '[broken' >>"${P}/.git/config"
+          out="$(ROOT_DIR="${R}" bash "${R}/libexec/checkpoints.sh" backup-prune "${P}" --keep 0 </dev/null 2>&1)" && rc=0 || rc=$?
+          echo "${out}"; echo "rc=${rc}"
+          [ "${rc}" -eq 1 ]
+          grep -q 'cannot look into the project (.*), so every ref counts as the only copy' <<<"${out}"
+          [ "$(grep -c '^    refs/riotbox/checkpoints/' <<<"${out}")" -eq 2 ]
+          [ "$(grep -c '← ONLY COPY$' <<<"${out}")" -eq 2 ]
+          grep -qF '2 of the 2 ref(s) above are the only copy left.' <<<"${out}"
+          [ "$(git -C "${S}" for-each-ref refs/riotbox/checkpoints | wc -l)" -eq 2 ]
+          echo "unread_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "unread_ok=true"
+
   # -- riotbox backup-prune --orphans --
 
   - name: backup-prune --orphans deletes only stores whose project is gone
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -335,6 +377,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -354,6 +397,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          #!/bin/bash
           source "{{.helpers}}"
           init_test_workdir
           trap 'rm -rf "${TEST_DIR}"' EXIT

@@ -18,8 +18,10 @@
 #
 # Read-only is the only supported mount mode here. If a tool needs RW
 # access to a host file (OAuth refresh tokens), wire it explicitly like
-# Claude's .credentials.json or opencode's auth.json — those have a
-# different threat model and don't belong in this generic helper.
+# Claude's .credentials.json — that has a different threat model and doesn't
+# belong in this generic helper. A file that can name a command for the host
+# to run must be copied, never mounted read-write, as opencode's and Pi's
+# auth.json are.
 # ─────────────────────────────────────────────────────────────────────────────
 
 RIOTBOX_CREDFILE_VARS_DEFAULT="\
@@ -28,9 +30,12 @@ AWS_SHARED_CREDENTIALS_FILE:/run/secrets/aws-credentials \
 AWS_CONFIG_FILE:/run/secrets/aws-config \
 KUBECONFIG:/run/secrets/kubeconfig"
 
+# shellcheck source=../scripts/lib/mount-flag.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/mount-flag.sh"
+
 credfile_flags() {
 	local vars="${RIOTBOX_CREDFILE_VARS:-${RIOTBOX_CREDFILE_VARS_DEFAULT}}"
-	local entry name container_path host_path flags=""
+	local entry name container_path host_path flag flags=""
 	for entry in ${vars}; do
 		name="${entry%%:*}"
 		container_path="${entry#*:}"
@@ -50,11 +55,9 @@ credfile_flags() {
 			echo "Notice: ${name}=${host_path} is not a regular file, not mounting" >&2
 			continue
 		fi
-		if [[ -z "${flags}" ]]; then
-			flags="-v ${host_path}:${container_path}:ro,z -e ${name}=${container_path}"
-		else
-			flags="${flags} -v ${host_path}:${container_path}:ro,z -e ${name}=${container_path}"
-		fi
+		# shellcheck disable=SC2310 # it has already said why it refused
+		flag="$(mount_flag "${host_path}" "${container_path}" "ro,z")" || return 1
+		flags="${flags:+${flags} }${flag} -e ${name}=${container_path}"
 	done
 	printf '%s' "${flags}"
 }

@@ -38,6 +38,8 @@ task test:direct    # run venom directly on host (skip container build)
 task test:as-root   # re-run a suite as uid 0 in the container (see below)
 task test:lint      # structural lint of .venom.yml test suites
 task test:egress-e2e  # egress proxy suite against this host's real podman (pulls Envoy; needs the internet)
+task test:gitbox-e2e  # git box and hostile-repository suites against this host's real podman (needs git-lfs, gpg, git-filter-repo)
+task test:config-e2e  # what a session can do to the host's config, against this host's real podman
 task test:list      # list available test suites
 task clean          # remove build output: .test-output/, dist/, configs/, libexec/riotbox-core, .task/
 ```
@@ -47,7 +49,7 @@ The `check` target executes all three gates in parallel: `lint` (shellcheck and 
 For quick iteration on a single suite — or when working in an agent sandbox without the test image built — use `task test:direct -- tests/<suite>.venom.yml` (or `scripts/venom-run.sh tests/<suite>.venom.yml` if you prefer to skip task). The wrapper runs venom directly on the host and routes all output (logs and result files) into `.test-output/`. Do **not** run `venom run` from the repo root
 yourself: venom writes `venom.log` to CWD on every invocation (and rotates earlier runs to `venom.N.log`) with no flag to redirect it, so a bare invocation litters the working tree.
 
-The wrapper also unsets every inherited `RIOTBOX_*` variable (`RIOTBOX_NESTED`, `RIOTBOX_AGENT`, ... from a riotbox session) except an allowlist of test opt-ins that suites read from the caller (`RIOTBOX_CONFIG_E2E`, `RIOTBOX_EGRESS_E2E`, `RIOTBOX_EGRESS_IMAGE`, `RIOTBOX_REQUIRE_GIT_AI`, `RIOTBOX_REQUIRE_CM_NODE`, `RIOTBOX_TEST_NVAPIKEY`), and points `XDG_CONFIG_HOME` and `RIOTBOX_SYSCONF_DIR` at an empty directory. A run from inside a riotbox session or with host config therefore behaves like `task test`. A new caller opt-in must be added to the allowlist in `scripts/venom-run.sh`.
+The wrapper also unsets every inherited `RIOTBOX_*` variable (`RIOTBOX_NESTED`, `RIOTBOX_AGENT`, ... from a riotbox session) except an allowlist of test opt-ins that suites read from the caller (`RIOTBOX_CONFIG_E2E`, `RIOTBOX_EGRESS_E2E`, `RIOTBOX_EGRESS_IMAGE`, `RIOTBOX_GITBOX_E2E`, `RIOTBOX_GITBOX_IMAGE`, `RIOTBOX_REQUIRE_ACL`, `RIOTBOX_REQUIRE_GIT_AI`, `RIOTBOX_REQUIRE_CM_NODE`, `RIOTBOX_TEST_NVAPIKEY`), and points `XDG_CONFIG_HOME` and `RIOTBOX_SYSCONF_DIR` at a directory that holds only a link to your podman configuration (`containers/`), so podman still finds its images. A run from inside a riotbox session or with host config therefore behaves like `task test`. A new caller opt-in must be added to the allowlist in `scripts/venom-run.sh`.
 
 `MODE=llm` (on `task test`, `task test:run` and `task test:direct`) replaces the Venom console output with an errors-only summary: each failing test case with its suite file, case name and the failure text from the XML results, then one totals line. Passing cases print nothing. `MODE=human`, the default, prints Venom's own output. Both modes save the full console output to `.test-output/venom-output.log` and keep Venom's exit code.
 

@@ -320,13 +320,16 @@ testcases:
           mkdir -p "${TMP}/proj/bin" "${TMP}/proj/libexec" "${TMP}/home"
           cp "{{.root}}/bin/riotbox" "${TMP}/proj/bin/riotbox"
           cp -r "{{.root}}/agents" "${TMP}/proj/agents"
-          echo "0.0.0-test" >"${TMP}/proj/VERSION"
 
           # These two read IMAGE_NAME the way the real helpers do — bare,
           # under set -u — so an unbound variable aborts here exactly as it
           # would in production.
           # The brackets are what make the assertions exact: a bare
           # IMAGE_NAME=riotbox would also be satisfied by riotbox-gh-glab.
+          mkdir -p "${TMP}/proj/scripts/lib"
+          cp "{{.root}}/scripts/lib/"*.sh "${TMP}/proj/scripts/lib/"
+          cp "{{.root}}/scripts/mount-projects.sh" "${TMP}/proj/scripts/"
+          cp "{{.root}}/libexec/riotbox-core" "${TMP}/proj/libexec/"; cp "{{.root}}/VERSION" "${TMP}/proj/"
           for helper in ensure-image launch; do
             cat >"${TMP}/proj/libexec/${helper}.sh" <<STUB
           #!/usr/bin/env bash

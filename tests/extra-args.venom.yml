@@ -84,6 +84,21 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "OK"
 
+  - name: --entrypoint is rejected even with ACK=1, in either form
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/libexec/extra-args.sh"
+          for args in "--entrypoint /bin/sh" "--device /dev/dri --entrypoint=/bin/sh"; do
+            rc=0; RIOTBOX_EXTRA_ARGS="${args}" RIOTBOX_EXTRA_ARGS_ACK=1 extra_args_gate || rc=$?
+            [ "${rc}" -eq 1 ] || { echo "BAD: accepted: ${args}"; exit 1; }
+          done
+          echo "REFUSED"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "REFUSED"
+          - result.systemerr ShouldContainSubstring "contains --entrypoint"
+
   - name: TTY prompt accepts on "y"
     steps:
       - type: exec
@@ -167,8 +182,10 @@ testcases:
             bash "{{.riotbox_dir}}/libexec/launch.sh" bash
           argv="$(cat "${CAPTURE}")"
           echo "ARGV=${argv}"
-          echo "${argv}" | grep -Eq -- "[[:space:]]riotbox[[:space:]]+bash$" \
-            || { echo "BAD: tail not '... riotbox bash'" >&2; exit 1; }
+          echo "${argv}" | grep -Eq -- " --entrypoint /usr/bin/bash riotbox -p -c " \
+            || { echo "BAD: not the mount check right after the image" >&2; exit 1; }
+          echo "${argv}" | grep -Eq -- " riotbox-mounts .* -- bash$" \
+            || { echo "BAD: tail not '... -- bash'" >&2; exit 1; }
           echo "OK"
         assertions:
           - result.code ShouldEqual 0
@@ -242,7 +259,7 @@ testcases:
             > "${TMP}/xdg/riotbox/config"
           cat > "${TMP}/fake-cmd" <<'FAKE'
           #!/usr/bin/env bash
-          [ "${1:-}" = "run" ] && printf '%s\n' "$*" > "${CAPTURE}"
+          [ "${1:-}" != "run" ] || printf '%s\n' "$*" > "${CAPTURE}"
           FAKE
           chmod +x "${TMP}/fake-cmd"
           export CAPTURE="${TMP}/argv"; : > "${CAPTURE}"

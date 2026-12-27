@@ -192,7 +192,7 @@ testcases:
   # read-write ~/.claude, so a mount source nested in it could be swapped for
   # a symlink before the next launch. No agent may mount from inside it, and
   # only Claude — whose config root IS that mount — may write there.
-  - name: host_sync never mounts from inside the session dir, and only claude writes there
+  - name: host_sync never mounts from inside the session dir or a host file read-write, and only claude writes there
     steps:
       - type: exec
         script: |
@@ -207,9 +207,9 @@ testcases:
           echo '# user' > "${HOME}/.claude/CLAUDE.md"
           echo '{}' > "${HOME}/.claude/.credentials.json"
           echo '{}' > "${HOME}/.config/opencode/opencode.json"
-          echo '{}' > "${HOME}/.local/share/opencode/auth.json"
+          echo '{"p":{"type":"api","key":"k"}}' > "${HOME}/.local/share/opencode/auth.json"
           echo '# pi' > "${HOME}/.pi/agent/AGENTS.md"
-          echo '{}' > "${HOME}/.pi/agent/auth.json"
+          echo '{"p":{"type":"api_key","key":"k"}}' > "${HOME}/.pi/agent/auth.json"
           source_agent_registry
           agent_test_init
           for a in "${AGENT_REGISTRY[@]}"; do
@@ -223,6 +223,9 @@ testcases:
                   src="$(realpath -m -- "${spec%%:*}")"
                   case "${src}/" in
                     "${real_s}/"*) agent_fail "${a}: mounts ${spec%%:*} from inside the session dir" ;;
+                    # What an agent reads on the host can make it run commands there.
+                    "$(realpath -- "${HOME}")/"*)
+                      [[ "${spec}" == *:ro,z || "${src}" == */.claude/.credentials.json ]] || agent_fail "${a}: mounts the host's ${src} read-write" ;;
                     *) ;;
                   esac
                   ;;

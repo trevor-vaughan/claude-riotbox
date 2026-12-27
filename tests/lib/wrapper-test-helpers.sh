@@ -84,9 +84,14 @@ MOUNTS
 	# session group). Stub it to emit a couple of triple-form lines so
 	# the verb produces visible output without pulling in the real
 	# multi-project resolver / agent registry. The verb invokes it with
-	# `--format=triple`, which we accept but ignore.
+	# `--format=triple`, which we accept but ignore. The launching verbs
+	# source it for pin_projects.
 	cat >"${TEST_DIR}/app/scripts/mount-projects.sh" <<'MOUNTPROJ'
 #!/usr/bin/env bash
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+	pin_projects() { RIOTBOX_PROJECT_PINS="pins of $1"; }
+	return
+fi
 echo "/projects/foo:/workspace:rw"
 echo "/home/llm/.local/share/riotbox/foo:/home/llm/.claude:rw"
 MOUNTPROJ

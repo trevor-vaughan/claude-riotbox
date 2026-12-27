@@ -825,7 +825,7 @@ testcases:
           echo "${argv}" | grep -q -- "-e RIOTBOX_ANYWHERE_URL=https://192.168.1.20:8443" || { echo "BAD: URL not passed: ${argv}"; exit 1; }
           echo "${argv}" | grep -q -- "--label riotbox.anywhere.url=https://192.168.1.20:8443" || { echo "BAD: no hub label: ${argv}"; exit 1; }
           echo "${argv}" | grep -Eq -- "/yep-anywhere:/home/llm/\.yep-anywhere:z" || { echo "BAD: no state mount: ${argv}"; exit 1; }
-          echo "${argv}" | grep -Eq -- "[[:space:]]riotbox /home/llm/\.riotbox/anywhere\.sh$" || { echo "BAD: main command not after the image: ${argv}"; exit 1; }
+          echo "${argv}" | grep -Eq -- " riotbox-mounts .* -- /home/llm/\.riotbox/anywhere\.sh$" || { echo "BAD: main command not after the image: ${argv}"; exit 1; }
           state_dir="$(echo "${argv}" | grep -oE -- "-v [^ ]*/yep-anywhere:" | sed -E 's/^-v //; s/:$//')"
           [ -d "${state_dir}" ] || { echo "BAD: state dir ${state_dir} was not created"; exit 1; }
           # The password travels by name; its value is in the engine's environment only.
@@ -841,7 +841,7 @@ testcases:
           launch bash
           argv="$(cat "${CAPTURE}")"
           echo "${argv}" | grep -q -- "RIOTBOX_ANYWHERE_PASSWORD" && { echo "BAD: a plain launch passed the password: ${argv}"; exit 1; }
-          echo "${argv}" | grep -q -- " -p " && { echo "BAD: a plain launch published a port: ${argv}"; exit 1; }
+          echo "${argv}" | grep -Eq -- " -p [^ ]*:" && { echo "BAD: a plain launch published a port: ${argv}"; exit 1; }
           echo "${argv}" | grep -q -- "yep-anywhere" && { echo "BAD: a plain launch mounted Yep Anywhere state: ${argv}"; exit 1; }
           echo "OK"
         assertions:

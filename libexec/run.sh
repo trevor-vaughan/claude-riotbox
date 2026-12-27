@@ -51,7 +51,7 @@ export RIOTBOX_PROJECTS="${projects}"
 
 source "${ROOT_DIR}/scripts/mount-projects.sh"
 # shellcheck disable=SC2310  # if-condition handles non-zero; set -e suppression is intentional
-if ! resolve_projects "${RIOTBOX_PROJECTS}"; then
+if ! pin_projects "${RIOTBOX_PROJECTS}"; then
 	# An unquoted prompt splits into words; the second one is taken for a project.
 	for p in "$@"; do
 		if [[ "${p}" != */* && ! -d "${p}" ]]; then

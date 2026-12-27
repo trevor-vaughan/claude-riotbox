@@ -45,6 +45,8 @@ SESSION_DIR="$2"
 RIOTBOX_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/session-state.sh
 source "${RIOTBOX_ROOT}/scripts/lib/session-state.sh"
+# shellcheck source=scripts/lib/mount-flag.sh
+source "${RIOTBOX_ROOT}/scripts/lib/mount-flag.sh"
 
 # Container home — must match the image's user home (see detect-mounts.sh)
 CONTAINER_HOME="/home/llm"
@@ -77,7 +79,7 @@ _install_staged() {
 # refresh writes go directly to the host file. OAuth uses rotating refresh
 # tokens, so keeping the host file current is essential for subsequent runs.
 if [[ -f "${HOST_CLAUDE_DIR}/.credentials.json" ]]; then
-	echo "-v ${HOST_CLAUDE_DIR}/.credentials.json:${CONTAINER_HOME}/.claude/.credentials.json:z"
+	mount_flag "${HOST_CLAUDE_DIR}/.credentials.json" "${CONTAINER_HOME}/.claude/.credentials.json" "z"
 fi
 
 # ── Config copy (.claude.json) ────────────────────────────────────────────────
@@ -168,7 +170,7 @@ fi
 # copies contents into ~/.claude/plugins/ at startup, with host plugins taking
 # highest precedence (overwriting pre-staged defaults on conflict).
 if [[ -d "${HOST_CLAUDE_DIR}/plugins" ]]; then
-	echo "-v ${HOST_CLAUDE_DIR}/plugins:${CONTAINER_HOME}/.host-plugins:ro,z"
+	mount_flag "${HOST_CLAUDE_DIR}/plugins" "${CONTAINER_HOME}/.host-plugins" "ro,z"
 else
 	echo "Notice: ~/.claude/plugins not found on host — host plugin copy will be skipped." >&2
 fi

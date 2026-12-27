@@ -2,7 +2,8 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # worktree-prompt.sh — Warn when a project is a linked git worktree.
 #
-# Sourced (not executed) by launch.sh BEFORE any project resolution. Provides:
+# Sourced (not executed) by launch.sh after pin_projects and before any session
+# state is created, so that declining leaves nothing behind. Provides:
 #   worktree_prompt — for each project (RIOTBOX_PROJECTS, else the current
 #                     directory) that sits inside a linked `git worktree`,
 #                     explain the problem and, on a TTY, ask
@@ -24,23 +25,23 @@
 # _worktree_main_root <dir>
 #   Print the main checkout's top-level directory when <dir> is inside a linked
 #   worktree; print nothing and return 1 otherwise (plain repo, submodule,
-#   bare repo, or not a repo at all).
-_worktree_main_root() {
-	local out git_dir common_dir
-	out="$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" || return 1
-	{
-		IFS= read -r git_dir
-		IFS= read -r common_dir
-	} <<<"${out}"
-	[[ -n "${git_dir}" && -n "${common_dir}" && "${git_dir}" != "${common_dir}" ]] || return 1
+#   bare repo, or not a repo at all). Runs no git: the project's config may be
+#   the agent's work (see scripts/lib/git-box.sh). A subshell, because those
+#   files set variables that launch.sh has yet to choose.
+_worktree_main_root() (
+	# shellcheck source=../scripts/mount-projects.sh disable=SC1091
+	source "$(dirname "${BASH_SOURCE[0]}")/../scripts/mount-projects.sh"
+	# shellcheck source=../scripts/lib/git-box.sh disable=SC1091
+	source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/git-box.sh"
+	resolve_data_roots
+	dir="$(cd -- "$1" 2>/dev/null && pwd -P)" || return 1
+	git_box_locate "${dir}"
+	# shellcheck disable=SC2154 # set by git_box_locate
+	[[ -n "${BOX_COMMON}" && "${BOX_GIT_DIR}" != "${BOX_COMMON}" ]] || return 1
 	# The common dir is <main>/.git for a normal repo. A bare main repo has no
 	# checkout to point at, so name the common dir itself.
-	if [[ "$(basename "${common_dir}")" = ".git" ]]; then
-		dirname "${common_dir}"
-	else
-		printf '%s\n' "${common_dir}"
-	fi
-}
+	git_box_clean "${BOX_COMMON%/.git}"
+)
 
 worktree_prompt() {
 	local raw="${RIOTBOX_PROJECTS:-}"

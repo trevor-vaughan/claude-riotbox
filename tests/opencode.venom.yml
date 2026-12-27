@@ -1121,7 +1121,7 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
 
-  - name: sync-opencode-settings emits auth.json RW bind when present
+  - name: sync-opencode-settings mounts a fresh private copy of auth.json, not the host file
     steps:
       - type: exec
         script: |
@@ -1136,8 +1136,18 @@ testcases:
               "${FAKE_HOME}/.local/share/opencode" \
               "${session_dir}" \
               > "${TEST_DIR}/flags.txt"
-          grep -F "auth.json:/home/llm/.local/share/opencode/auth.json:z" \
-              "${TEST_DIR}/flags.txt"
+          host="${FAKE_HOME}/.local/share/opencode/auth.json"
+          src="$(sed -n 's|^-v \(.*\):/home/llm/.local/share/opencode/auth.json:z$|\1|p' "${TEST_DIR}/flags.txt")"
+          cmp "${src}" "${host}" || { echo "FAIL: no copy is mounted"; exit 1; }
+          [ ! "${src}" -ef "${host}" ] || { echo "FAIL: the host file is mounted"; exit 1; }
+          [ "$(stat -c %a "${src}")" = 600 ]
+          case "${src}" in "${session_dir}/opencode-data/"*|"${session_dir}/opencode-config/"*) echo "FAIL: a session could replace ${src}"; exit 1 ;; esac
+          # What a session wrote into it is gone at the next launch, and so is
+          # the copy when the host signs out.
+          sync() { "${RIOTBOX_DIR}/agents/opencode/sync-settings.sh" "${FAKE_HOME}/.config/opencode" "${FAKE_HOME}/.local/share/opencode" "${session_dir}"; }
+          echo planted >"${src}"; sync >/dev/null; cmp "${src}" "${host}"
+          rm "${host}"; ! sync | grep -F auth.json || exit 1
+          [ ! -e "${src}" ] || { echo "FAIL: the copy outlives the sign-in"; exit 1; }
         assertions:
           - result.code ShouldEqual 0
 

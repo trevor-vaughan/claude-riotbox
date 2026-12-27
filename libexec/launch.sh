@@ -41,6 +41,20 @@ if [[ "${XDG_CONFIG_HOME:-${HOME:-}/.config}" != "${_riotbox_default_chosen}" ]]
 fi
 unset _riotbox_config_dir_chosen _riotbox_default_chosen
 
+# A value nobody defined must not read as "off": each of these changes what the
+# agent can reach, and a typo in one that tightens the sandbox would open it.
+# shellcheck source=../scripts/lib/env-bool.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/env-bool.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+env_bool_check RIOTBOX_OVERLAY RIOTBOX_READONLY RIOTBOX_NESTED RIOTBOX_SOCKET || exit 1
+case "${RIOTBOX_NETWORK:-}" in
+"" | none) ;;
+*)
+	printf 'ERROR: RIOTBOX_NETWORK must be none, or unset for a network (got %q)\n' "${RIOTBOX_NETWORK}" >&2
+	exit 1
+	;;
+esac
+
 # Mutual-exclusion guard for the two container-runtime delegation modes.
 # Fires before any side-effectful work (mount setup, image lookup, podman
 # invocation) so an obviously-broken env never reaches the run command.
@@ -142,13 +156,16 @@ if [[ "${RIOTBOX_ANYWHERE:-}" = "1" ]]; then
 	anywhere_gate || exit 1
 fi
 
+# From here on each project is the directory it is now (pin_projects).
+source "${ROOT_DIR}/scripts/mount-projects.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+pin_projects "${RIOTBOX_PROJECTS:-}" || exit 1
+
 # A linked git worktree has no usable .git inside the container. Ask before any
 # session state is created, so declining leaves nothing behind.
 # shellcheck source=./worktree-prompt.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-prompt.sh"
 worktree_prompt || exit 1
-
-source "${ROOT_DIR}/scripts/mount-projects.sh"
 
 # Overlay guard, part 1: an overlay-accept's snapshot holds reviewed changes
 # that were never applied or put back. Checked before setup_projects, which
@@ -189,6 +206,8 @@ setup_projects "${RIOTBOX_PROJECTS:-}"
 # RIOTBOX_CACHE_SCOPE=project names the cache volumes from it.
 SESSION_KEY="$(basename "${RIOTBOX_SESSION_DIR}")"
 MOUNTS="$("${ROOT_DIR}/scripts/detect-mounts.sh" "--session-key=${SESSION_KEY}")"
+# shellcheck disable=SC2310 # stat has already said why it failed
+pin_mounts "${MOUNTS}" || exit 1
 
 # RIOTBOX_OVERLAY=1 requires podman (Docker has no equivalent)
 if [[ "${RIOTBOX_OVERLAY:-}" = "1" ]]; then
@@ -448,20 +467,43 @@ CONFIG_COPY_DIR=""
 riotbox_config_dir || exit 1
 # shellcheck disable=SC2154 # set by riotbox_config_dir
 config_copy_src="${RIOTBOX_ACTIVE_CONFIG_DIR}"
-_config_copy_on_exit() {
+# _agents_sync_back — let each agent take back what a session renewed of the
+# sign-ins its host_sync gave out. When the terminal closes before the session
+# ends, the next launch's host_sync does it.
+# shellcheck disable=SC2317,SC2329 # called by _launch_on_exit
+_agents_sync_back() {
+	local agent
+	# shellcheck disable=SC2154 # AGENT_REGISTRY is set by agents/registry.sh, sourced by setup_projects
+	for agent in "${AGENT_REGISTRY[@]}"; do
+		# shellcheck disable=SC2310 # it has already said why it failed
+		! declare -F "agent_${agent}_host_sync_back" >/dev/null || agent_call "${agent}" host_sync_back "${RIOTBOX_STATE_ROOT}" || :
+	done
+}
+# shellcheck disable=SC2317,SC2329 # called by the EXIT trap
+_launch_on_exit() {
 	local rc=$?
+	trap '' INT TERM HUP
 	[[ -z "${CONFIG_COPY_DIR}" ]] || rm -rf -- "${CONFIG_COPY_DIR}"
 	if [[ "${RIOTBOX_EGRESS:-}" = "1" ]]; then
-		_egress_on_exit "${rc}"
+		# It exits, and this is not all there is to do.
+		(_egress_on_exit "${rc}") || :
 	fi
+	# shellcheck disable=SC2310 # nothing after it depends on it
+	_agents_sync_back || :
+	# Set while a session runs: this launch was cut short.
+	# shellcheck disable=SC2310 # nothing after it depends on it
+	[[ -z "${git_commands_due:-}" ]] || _git_commands_after || :
 	exit "${rc}"
 }
-if [[ -d "${config_copy_src}" && "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
-	CONFIG_COPY_DIR="$(mktemp -d "${RIOTBOX_STATE_DIR}/riotbox-config.XXXXXX")" || exit 1
-	# Replaces egress_start's EXIT trap, which _config_copy_on_exit runs.
-	trap _config_copy_on_exit EXIT
+if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
+	# Replaces egress_start's EXIT trap, which _launch_on_exit runs.
+	trap _launch_on_exit EXIT
+	trap 'exit 129' HUP
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
+fi
+if [[ -d "${config_copy_src}" && "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
+	CONFIG_COPY_DIR="$(mktemp -d "${RIOTBOX_STATE_DIR}/riotbox-config.XXXXXX")" || exit 1
 	if ! cp -a -- "${config_copy_src}/." "${CONFIG_COPY_DIR}/"; then
 		echo "ERROR: could not copy ${config_copy_src} for the container; nothing was started." >&2
 		echo "       Make every entry in it readable by you, or move out what the container should not see." >&2
@@ -477,8 +519,101 @@ if [[ -t 0 ]]; then
 	TTY_FLAG=(-t)
 fi
 
+# What each project's repository tells git to run: the agent can add to it, and
+# the user's own next git command there obeys. Compared with what the last launch
+# saw, because that one may have been cut short or still have a session running,
+# and again after this session.
+# shellcheck source=../scripts/lib/repo-commands.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/repo-commands.sh"
+
+# _git_commands_warn <project> <new lines> <who changed it>
+#   Of a hash in a line, its first digits are enough to read.
+_git_commands_warn() {
+	{
+		printf 'WARNING: %s changed what git runs in %q:\n' "$3" "$1"
+		printf '%s\n' "$2" | sed -E 's/^/           /; s/\(([0-9a-f]{12})[0-9a-f]{52}\)$/(\1)/'
+		echo "         Your own git, your editor's included, runs these as you. Check them"
+		echo "         before you use git there: names that start with ./ are in the project, the"
+		echo "         others in its repository ($(printf '%q' "$1")/.git)."
+	} >&2
+}
+
+# _git_commands_unknown <project>
+_git_commands_unknown() {
+	printf 'WARNING: could not check whether a session changed what git runs in %q.\n' "$1" >&2
+}
+
+# _git_commands_after — report what is new since this launch looked.
+_git_commands_after() {
+	local i now added before
+	for i in "${!PROJECT_DIRS[@]}"; do
+		if ! now="$(repo_commands "${PROJECT_DIRS[i]}")"; then
+			_git_commands_unknown "${PROJECT_DIRS[i]}"
+			continue
+		fi
+		# What the first look did not reach was known before, unless this one is
+		# as shallow: then what is new to it was not there.
+		before="${git_commands_before[i]}"
+		# shellcheck disable=SC2310 # an answer
+		if [[ -z "${git_commands_shallow[i]}" ]] || ! repo_commands_shallow "${now}"; then
+			before="$(printf '%s\n' "${before}" "${git_commands_known[i]}" | LC_ALL=C sort -u)"
+		fi
+		added="$(repo_commands_new "${PROJECT_DIRS[i]}" "${now}" "${before}")"
+		[[ -z "${added}" ]] || _git_commands_warn "${PROJECT_DIRS[i]}" "${added}" "${git_commands_who[i]}"
+		# With the terminal gone nobody has read it: the next launch says it again.
+		[[ -n "${git_commands_due}" ]] || repo_commands_keep "${PROJECT_DIRS[i]}" "${now}" || :
+	done
+}
+
+# git_commands_before is what was there and known, git_commands_who the culprit
+# for what is not in it. After an incomplete look git_commands_known has what
+# earlier ones saw, and git_commands_shallow tells which kind it was.
+git_commands_before=() git_commands_known=() git_commands_shallow=() git_commands_who=() git_commands_due=""
+if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
+	for _project in "${PROJECT_DIRS[@]}"; do
+		_who="this session" _known="" _shallow=""
+		if _now="$(repo_commands "${_project}")"; then
+			_added="$(repo_commands_new "${_project}" "${_now}")"
+			repo_commands_keep "${_project}" "${_now}" ||
+				echo "WARNING: cannot write to ${RIOTBOX_STATE_ROOT}: if this session is cut short, nobody will tell what it made git run in ${_project}." >&2
+			# shellcheck disable=SC2310 # an answer
+			if repo_commands_partial "${_now}"; then
+				_known="$(repo_commands_known "${_project}")" || _known=""
+				! repo_commands_shallow "${_now}" || _shallow=1
+				_who="this session, or something before it that RiotBox had not seen yet,"
+			fi
+			if [[ -n "${_added}" ]]; then
+				_git_commands_warn "${_project}" "${_added}" "something, since the last session here began or ended,"
+				echo "         It can be a session that is still running or was cut short, or you." >&2
+				# A full-screen agent hides this, so it is said again afterwards.
+				_now="$(LC_ALL=C comm -23 <(printf '%s\n' "${_now}") <(printf '%s\n' "${_added}"))"
+				_known="$(LC_ALL=C comm -23 <(printf '%s\n' "${_known}") <(printf '%s\n' "${_added}"))"
+				_who="this session, or one before or beside it,"
+			fi
+		else
+			_git_commands_unknown "${_project}"
+		fi
+		git_commands_before+=("${_now}")
+		git_commands_known+=("${_known}")
+		git_commands_shallow+=("${_shallow}")
+		git_commands_who+=("${_who}")
+	done
+	git_commands_due=1
+fi
+
+# The container checks its mounts before the image's entrypoint runs. After
+# repo_commands, so that the host looks at the projects as late as it can.
+# shellcheck disable=SC2310 # each has already said why it failed
+# shellcheck disable=SC2154 # TRACE_FLAGS is set by trace-lib.sh
+if ! mount_flags_check || ! pin_mounts "${CONFIG_COPY_FLAGS[*]} ${TRACE_FLAGS[*]} ${EGRESS_FLAGS[*]} ${CONFIG_PROTECT_FLAGS[*]}" ||
+	! mount_pins_entrypoint || ! mount_pins_prepare; then
+	exit 1
+fi
+
+engine_rc=0
 # shellcheck disable=SC2086,SC2248  # intentional word splitting for multi-flag vars
 # shellcheck disable=SC2154  # IMAGE_NAME is required env — set by the caller (riotbox CLI)
+# shellcheck disable=SC2310,SC2312 # mount_pins_guest prints a function and a file of this tree
 ${CONTAINER_CMD} run --rm -i "${TTY_FLAG[@]}" --log-driver=none ${USERNS_FLAG} ${USER_FLAG} ${INIT_FLAG} \
 	--name "${CONTAINER_NAME}" \
 	--label "riotbox.session=${SESSION_KEY}" \
@@ -508,5 +643,13 @@ ${CONTAINER_CMD} run --rm -i "${TTY_FLAG[@]}" --log-driver=none ${USERNS_FLAG} $
 	"${EGRESS_MASK_FLAGS[@]}" \
 	"${CONFIG_PROTECT_FLAGS[@]}" \
 	-w "${WORKDIR}" \
+	--entrypoint /usr/bin/bash \
 	"${IMAGE_NAME}" \
-	"$@"
+	-p -c "$(mount_pins_guest)" riotbox-mounts "${MOUNT_PIN_ARGS[@]}" -- "${MOUNT_PIN_ENTRYPOINT[@]}" \
+	"$@" || engine_rc=$?
+
+if [[ -n "${git_commands_due}" ]]; then
+	git_commands_due=""
+	_git_commands_after
+fi
+exit "${engine_rc}"

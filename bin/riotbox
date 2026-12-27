@@ -188,25 +188,57 @@ EOF
 }
 
 # ── --agent parsing (consumed before dispatch) ────────────────────────────
-RIOTBOX_AGENT="${RIOTBOX_AGENT:-claude}"
+agent_flag=""
+agent_flag_given=false
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--agent=*)
-		RIOTBOX_AGENT="${1#--agent=}"
+		agent_flag="${1#--agent=}"
+		agent_flag_given=true
 		shift
 		;;
 	# Shift the flag always, the value only if present, so a trailing bare
-	# `--agent` leaves RIOTBOX_AGENT empty and falls through to validation
+	# `--agent` leaves the agent empty and falls through to validation
 	# below (exit 2 with a message) instead of aborting under `set -e` on a
 	# failed `shift 2`.
 	--agent)
-		RIOTBOX_AGENT="${2:-}"
+		agent_flag="${2:-}"
+		agent_flag_given=true
 		shift
 		[[ $# -gt 0 ]] && shift
 		;;
 	*) break ;;
 	esac
 done
+
+# These are read before launch.sh, which sources the config files, so a launch
+# takes them from the files here. Only a launch does: a config runs as code.
+launches=false
+case "${1:-}" in
+run | shell | resume | audit | anywhere | nested-run | nested-shell | socket-run | socket-shell) launches=true ;;
+*) [[ ! -d "${1:-}" ]] || launches=true ;;
+esac
+case "${2:-}" in -h | --help) launches=false ;; *) ;; esac
+if [[ "${launches}" = true ]]; then
+	# shellcheck source=scripts/lib/host-config.sh disable=SC1091
+	source "${SCRIPTS}/lib/host-config.sh"
+	# Not through a file: a session on a project that holds the temporary
+	# directory could change it.
+	# shellcheck disable=SC2312 # wait gets its status
+	mapfile -d '' -t config_values < <(
+		riotbox_config_values RIOTBOX_AGENT RIOTBOX_CHECKPOINT RIOTBOX_CHECKPOINT_QUIET \
+			RIOTBOX_SNAPSHOT_MAX_MB RIOTBOX_GIT_INIT
+	)
+	wait "$!" || exit 1 # it has already said why it failed
+	for assignment in "${config_values[@]}"; do
+		export "${assignment?}"
+	done
+fi
+if [[ "${agent_flag_given}" = true ]]; then
+	RIOTBOX_AGENT="${agent_flag}"
+else
+	RIOTBOX_AGENT="${RIOTBOX_AGENT:-claude}"
+fi
 # shellcheck disable=SC2310  # agent_is_registered returns non-zero; set -e is suppressed in if-condition intentionally
 if ! agent_is_registered "${RIOTBOX_AGENT}"; then
 	_registry_csv="$(agent_registry_csv)"
@@ -431,6 +463,19 @@ if [[ "${1:-}" = "-h" ]] || [[ "${1:-}" = "--help" ]]; then
 	exit 0
 fi
 
+# Pin the projects (pin_projects) before the checkpoint resolves them, so that
+# the checkpoint and the launch cannot be led elsewhere. In a subshell, to keep
+# what mount-projects.sh defines out of this script.
+pin_launch_projects() {
+	RIOTBOX_PROJECT_PINS="$(
+		# shellcheck source=/dev/null disable=SC2310 # each has already said why it failed
+		source "${SCRIPTS}/mount-projects.sh" &&
+			pin_projects "${RIOTBOX_PROJECTS}" &&
+			printf '%s' "${RIOTBOX_PROJECT_PINS}"
+	)" || exit 1
+	export RIOTBOX_PROJECT_PINS
+}
+
 case "${cmd}" in
 help | -h | --help)
 	if [[ "${1:-}" = "--all" ]]; then
@@ -475,18 +520,21 @@ run)
 shell)
 	ensure_image
 	export RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" bash
 	;;
 anywhere)
 	ensure_image
 	export RIOTBOX_ANYWHERE=1 RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" /home/llm/.riotbox/anywhere.sh
 	;;
 resume)
 	ensure_image
 	export RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/resume.sh"
 	;;
@@ -510,6 +558,7 @@ nested-run)
 nested-shell)
 	ensure_image
 	export RIOTBOX_NESTED=1 RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	nested_warning
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" bash
@@ -523,6 +572,7 @@ socket-run)
 socket-shell)
 	ensure_image
 	export RIOTBOX_SOCKET=1 RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	socket_warning
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" bash
@@ -631,12 +681,12 @@ mounts)
 	echo "  ~/.claude/{skills,agents,commands,output-styles,rules,CLAUDE.md} → session-dir copy"
 	echo "  ~/.claude/plugins/ → ~/.host-plugins (RO bind, when host plugins exist)"
 	echo "  ~/.config/opencode/ → state-dir copy (riotbox-state/<session>/opencode-config)"
-	echo "  ~/.local/share/opencode/auth.json → in-place RW bind (when opencode is registered)"
+	echo "  ~/.local/share/opencode/auth.json → copy made for each launch (riotbox-state/<session>/opencode-auth.json, RW)"
 	echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{settings.json,models.json,mcp.json,"
 	echo "    keybindings.json,AGENTS.md,SYSTEM.md,APPEND_SYSTEM.md,skills,prompts,themes,"
 	echo "    extensions} → state-dir copy (riotbox-state/<session>/pi-agent)"
 	echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{auth.json,mcp-auth.json}"
-	echo "    → in-place RW bind (when present)"
+	echo "    → copy shared by all sessions (riotbox-state/.pi-auth/, RW), when it holds a sign-in or key"
 	;;
 
 *)
@@ -645,6 +695,7 @@ mounts)
 		ensure_image
 		set -- "${cmd}" "$@"
 		export RIOTBOX_PROJECTS="$*"
+		pin_launch_projects
 		"${LIBEXEC}/checkpoint.sh"
 		exec "${LIBEXEC}/launch.sh" bash
 	else

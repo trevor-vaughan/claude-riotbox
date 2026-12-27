@@ -23,6 +23,7 @@ Function names are mechanical: `agent_<name>_<verb>`.
 | [`wrapper_inject`](#agent_name_wrapper_inject) | yes | wrapper, per invocation |
 | [`container_setup`](#agent_name_container_setup) | yes | container start |
 | [`host_sync`](#agent_name_host_sync) | yes | host, before launch |
+| [`host_sync_back`](#agent_name_host_sync_back) | no | host, when a launch ends |
 | [`env_vars`](#agent_name_env_vars) | yes | host, building passthrough |
 | [`headroom_argv`](#agent_name_headroom_argv) | no | wrapper, when `RIOTBOX_HEADROOM=1` |
 | [`context_mode_wire`](#agent_name_context_mode_wire) | no | session start |
@@ -239,8 +240,17 @@ Called by `scripts/mount-projects.sh` on the host as
   `<state_dir>` (the session's `${XDG_DATA_HOME}/riotbox-state/<key>/`), for
   example `<state_dir>/<name>-config`.
 - Print `-v` flags on stdout (one per line) that bind-mount those state-dir
-  copies, or host files in place, into the container's filesystem.
+  copies, or host files in place, into the container's filesystem. Print each
+  with `mount_flag <host path> <container path> [options]`
+  (`scripts/lib/mount-flag.sh`), and stop if it fails: launch.sh splits these
+  lines into words, so a hand-made flag lets a path add engine options.
 - Print notices on stderr if the host has no config to sync.
+- Never mount a host file or directory read-write. Agents run commands named in
+  their own files, credential files included: Pi runs an API key that starts
+  with `!`, and opencode takes config from a server that a credential names.
+  Mount a copy, and take back only what
+  [`host_sync_back`](#agent_name_host_sync_back) has checked. The one exception
+  is Claude's `.credentials.json`; `tests/agents.venom.yml` enforces this.
 - Empty stdout is allowed (means "nothing to mount").
 - Exit non-zero to abort the launch; `setup_projects` stops at the first
   failing `host_sync`.
@@ -297,6 +307,16 @@ agent_<name>_host_sync() {
     :
 }
 ```
+
+### `agent_<name>_host_sync_back`
+
+Optional. `libexec/launch.sh` calls `agent_<name>_host_sync_back <state_root>`
+for every agent that defines it when a launch ends, also when it was cut short.
+It takes back what a session renewed of the sign-ins that `host_sync` handed
+out. All of it was written by an untrusted container, so take single values
+that can only be a token, never an entry or a file (`internal/piauth` does this
+for Pi). A session can outlive its launch, so `host_sync` must do the same
+before it overwrites a copy. A failure is reported and changes nothing else.
 
 ### `agent_<name>_env_vars`
 

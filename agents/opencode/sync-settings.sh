@@ -24,9 +24,11 @@
 #   -v <state>/opencode-config:/home/llm/.config/opencode:z
 #   -v <state>/opencode-data:/home/llm/.local/share/opencode:z
 #
-# If <host-data-dir>/auth.json exists, an additional RW bind is emitted so
-# OAuth refresh tokens write back to the host file:
-#   -v <host-data-dir>/auth.json:/home/llm/.local/share/opencode/auth.json:z
+# If <host-data-dir>/auth.json exists, a fresh copy of it is mounted too:
+#   -v <state>/opencode-auth.json:/home/llm/.local/share/opencode/auth.json:z
+# Never the host's file: opencode takes config, and with it commands to run,
+# from a server an entry can name. Nothing goes back. OpenCode 2 only imports
+# this file, once, into a database of its own in opencode-data/.
 #
 # Exit codes:
 #   0 — success (including the no-host-config case, which prints a notice)
@@ -46,6 +48,8 @@ STATE_DIR="$3"
 RIOTBOX_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/session-state.sh
 source "${RIOTBOX_ROOT}/scripts/lib/session-state.sh"
+# shellcheck source=scripts/lib/mount-flag.sh
+source "${RIOTBOX_ROOT}/scripts/lib/mount-flag.sh"
 
 CONTAINER_HOME="/home/llm"
 STATE_CONFIG="${STATE_DIR}/opencode-config"
@@ -144,11 +148,20 @@ else
 fi
 
 # ── Volume flags for state-dir config and data ──────────────────────────────
-echo "-v ${STATE_CONFIG}:${CONTAINER_HOME}/.config/opencode:z"
-echo "-v ${STATE_DATA}:${CONTAINER_HOME}/.local/share/opencode:z"
+mount_flag "${STATE_CONFIG}" "${CONTAINER_HOME}/.config/opencode" "z"
+mount_flag "${STATE_DATA}" "${CONTAINER_HOME}/.local/share/opencode" "z"
 
-# ── Auth (RW bind, nested mount inside the data dir bind) ───────────────────
-# OAuth refresh writes back to the host file so subsequent runs stay logged in.
+# ── Auth (nested mount inside the data dir bind) ────────────────────────────
+# A new file for each launch, renamed into place: a running session keeps its own.
+STATE_AUTH="${STATE_DIR}/opencode-auth.json"
 if [[ -f "${HOST_DATA_DIR}/auth.json" ]]; then
-	echo "-v ${HOST_DATA_DIR}/auth.json:${CONTAINER_HOME}/.local/share/opencode/auth.json:z"
+	AUTH_STAGE="$(mktemp "${STATE_DIR}/.sync.XXXXXX")"
+	if ! cat -- "${HOST_DATA_DIR}/auth.json" >"${AUTH_STAGE}" || ! mv -T -- "${AUTH_STAGE}" "${STATE_AUTH}"; then
+		rm -f -- "${AUTH_STAGE}"
+		echo "Error: could not copy ${HOST_DATA_DIR}/auth.json for the session; aborting." >&2
+		exit 1
+	fi
+	mount_flag "${STATE_AUTH}" "${CONTAINER_HOME}/.local/share/opencode/auth.json" "z"
+else
+	rm -f -- "${STATE_AUTH}"
 fi

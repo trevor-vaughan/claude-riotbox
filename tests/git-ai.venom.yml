@@ -124,7 +124,7 @@ testcases:
           # On by default: the gate must default to 1, unlike every opt-in flag.
           grep -qF '"${RIOTBOX_GIT_AI:-1}" = "1"' scripts/mount-projects.sh \
             || { echo "FAIL: mount gate does not default to on"; exit 1; }
-          grep -qF '/home/llm/.git-ai:z' scripts/mount-projects.sh \
+          grep -qF '"/home/llm/.git-ai" "z"' scripts/mount-projects.sh \
             || { echo "FAIL: no bind mount for the git-ai store"; exit 1; }
           grep -qF 'ensure_real_dir "${RIOTBOX_STATE_DIR}/git-ai"' scripts/mount-projects.sh \
             || { echo "FAIL: the store dir is not created in the state dir"; exit 1; }

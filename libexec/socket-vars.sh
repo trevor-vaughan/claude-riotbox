@@ -55,6 +55,9 @@
 # socket IS the engine). See THREAT_MODEL.md for the tradeoff.
 # ─────────────────────────────────────────────────────────────────────────────
 
+# shellcheck source=../scripts/lib/mount-flag.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/mount-flag.sh"
+
 socket_detect_host_path() {
 	local candidate
 	if [[ -n "${XDG_RUNTIME_DIR:-}" ]]; then
@@ -97,8 +100,10 @@ socket_flags() {
 		# without it the in-container `container_t` process is denied
 		# connect(2) on the host socket's `user_runtime_t` label even when
 		# Unix permissions match. Safe no-op on hosts without SELinux.
-		printf -- '-v %s:/run/podman/podman.sock:z -e CONTAINER_HOST=unix:///run/podman/podman.sock' \
-			"${host_sock}"
+		local flag
+		# shellcheck disable=SC2310 # it has already said why it refused
+		flag="$(mount_flag "${host_sock}" /run/podman/podman.sock z)" || return 1
+		printf '%s -e CONTAINER_HOST=unix:///run/podman/podman.sock' "${flag}"
 		return 0
 	fi
 	cat >&2 <<'EOF'

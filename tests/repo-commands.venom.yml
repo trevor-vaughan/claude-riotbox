@@ -1,0 +1,526 @@
+name: The warning about what a session makes git run
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+# launch.sh compares repo_commands before and after a session. The engine stub
+# plays the agent: it runs ${AGENT} in the project instead of a container.
+
+testcases:
+  - name: A session that adds commands to the repository is reported, and only what is new
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          riotbox_test_isolate_env "${TMP}"
+          setup_git_test_profile "${TMP}"
+          mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p"
+          printf '#!/bin/sh\n[ "$1" = run ] || exit 0\ncd "%s/p" && sh -c "${AGENT}"\nexit 7\n' "${TMP}" >"${TMP}/bin/podman"
+          chmod +x "${TMP}/bin/podman"
+          git -C "${TMP}/p" init -q
+          git -C "${TMP}/p" config alias.mine '!echo mine'
+          export HOME="${TMP}/home" ROOT_DIR="$(realpath "{{.riotbox_dir}}")" CONTAINER_CMD="${TMP}/bin/podman" \
+            IMAGE_NAME=riotbox RIOTBOX_PROJECTS="${TMP}/p"
+          launch() { rc=0; out="$(bash "${ROOT_DIR}/libexec/launch.sh" bash 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"; }
+
+          AGENT=true; export AGENT; launch
+          [ "${rc}" -eq 7 ]
+          ! grep -q 'what git runs' <<<"${out}" || { echo "BAD: warned without a change"; exit 1; }
+
+          AGENT='git config core.fsmonitor "/tmp/evil $(printf "\033")[2J"; mkdir -p .git/hooks
+            printf "#!/bin/sh\n" >.git/hooks/post-checkout; chmod +x .git/hooks/post-checkout
+            mkdir -p .git/modules/sub/hooks; git config -f .git/modules/sub/config core.sshCommand evil2
+            git config user.name harmless'
+          launch
+          [ "${rc}" -eq 7 ]
+          grep -q 'this session changed what git runs in' <<<"${out}"
+          grep -q 'core.fsmonitor=' <<<"${out}"
+          grep -q 'hook hooks/post-checkout ([0-9a-f]\{12\})$' <<<"${out}"
+          # The warning shortens the hash; what is kept and compared is all of it.
+          grep -qr 'hook hooks/post-checkout ([0-9a-f]\{64\})$' "${XDG_DATA_HOME}/riotbox-state/.git-commands" || { echo "BAD: a hash cut short is kept"; exit 1; }
+          grep -q 'modules/sub/config: core.sshcommand=evil2' <<<"${out}"
+          ! grep -q 'alias.mine\|harmless' <<<"${out}" || { echo "BAD: names what git does not run"; exit 1; }
+          ! grep -q "$(printf '\033')" <<<"${out}" || { echo "BAD: a raw escape character"; exit 1; }
+          echo "warned_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "warned_ok=true"
+
+  - name: Every kind of setting that makes git run something is listed, and no other
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          cd / # git would obey core.worktree while it is set
+          # One for each pattern of the list in _repo_look_config. git gives the
+          # section and the name back in lower case, and the middle as it is.
+          keys=(core.fsmonitor core.hooksPath core.sshCommand core.editor core.pager core.askPass
+            core.gitProxy core.alternateRefsCommand core.worktree gc.recentObjectsHook hook.My.command
+            include.path includeIf.onbranch:X.path alias.St pager.Log filter.My.clean filter.My.smudge filter.My.process
+            diff.external diff.My.command diff.My.textconv merge.My.driver interactive.diffFilter
+            difftool.My.cmd difftool.My.path mergetool.My.cmd mergetool.My.path guitool.My.cmd
+            man.My.cmd man.My.path browser.My.cmd browser.My.path tar.My.command sendemail.smtpServer sendemail.My.toCmd
+            gpg.program gpg.X509.program gpg.ssh.defaultKeyCommand credential.helper credential.https://My.example.helper
+            sequence.editor trailer.My.command trailer.My.cmd uploadpack.packObjectsHook
+            imap.tunnel instaweb.httpd
+            remote.My.uploadpack remote.My.receivepack remote.My.vcs submodule.My.update protocol.allow protocol.My.allow
+            lfs.customtransfer.My.path lfs.extension.My.clean lfs.extension.My.smudge)
+          for key in "${keys[@]}"; do git config -f "${REPO_DIR}/.git/config" "${key}" /none/evil; done
+          for key in user.name core.bare remote.My.url branch.My.merge diff.My.binary merge.My.name credential.useHttpPath imap.host instaweb.port; do
+            git config -f "${REPO_DIR}/.git/config" "${key}" harmless
+          done
+          out="$(repo_commands "${REPO_DIR}")"; echo "${out}"
+          BAD=""
+          for key in "${keys[@]}"; do
+            section="${key%%.*}" name="${key##*.}" middle="${key#*.}"; middle="${middle%"${name}"}"
+            line="${section,,}.${middle}${name,,}"
+            cut -d= -f1 <<<"${out}" | grep -qxF -- "${line}" || { echo "BAD: ${line} is silent"; BAD=1; }
+          done
+          ! grep 'harmless' <<<"${out}" || { echo "BAD: names what git does not run"; BAD=1; }
+          [ -z "${BAD}" ]
+          echo "every_key=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "every_key=ok"
+
+  - name: A look that fails, and a list that cannot be kept, are said and do not stop the session
+    steps:
+      - type: exec
+        timeout: 100
+        script: |
+          set -euo pipefail
+          [ "$(id -u)" -ne 0 ] || { echo "FAILED_LOOK_SKIPPED: root can enter any directory"; exit 0; }
+          TMP="$(mktemp -d)"; trap 'chmod -R u+rwX "${TMP}"; rm -rf "${TMP}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          riotbox_test_isolate_env "${TMP}"; setup_git_test_profile "${TMP}"
+          mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p" "${XDG_CONFIG_HOME}/riotbox"
+          printf '#!/bin/bash\n[ "$1" = run ] || exit 0\necho SESSION-RAN\ncd "%s/p" && eval "${AGENT}"\nexit 7\n' "${TMP}" >"${TMP}/bin/podman"
+          # mktemp fails for the look alone, which makes a directory without a name.
+          printf '#!/bin/bash\n[[ "$*" != -d || -z "${NO_WORK:-}" ]] || exit 1\nexec %s "$@"\n' "$(command -v mktemp)" >"${TMP}/bin/mktemp"
+          printf '#!/bin/bash\n[[ "$1 $2" != "-z -o" || -z "${SORT_SAYS:-}" ]] || { echo "${SORT_SAYS}" >&2; exit 2; }\nexec %s "$@"\n' "$(command -v sort)" >"${TMP}/bin/sort"
+          chmod +x "${TMP}/bin/"*
+          git init -q "${TMP}/p"; git -C "${TMP}/p" config alias.mine '!mine'
+          export AGENT=true HOME="${TMP}/home" ROOT_DIR="$(realpath "{{.riotbox_dir}}")" CONTAINER_CMD="${TMP}/bin/podman" IMAGE_NAME=riotbox RIOTBOX_PROJECTS="${TMP}/p" PATH="${TMP}/bin:${PATH}"
+          launch() { rc=0; out="$(env "${@:2}" bash "${ROOT_DIR}/libexec/launch.sh" bash 2>&1 </dev/null)" || rc=$?; echo "== $1: rc=${rc} ${out}"
+            [ "${rc}" -eq 7 ] && grep -q SESSION-RAN <<<"${out}" || { echo "BAD: $1: the session did not run, or its status is lost"; exit 1; }; }
+          unknown() { grep -n "could not check whether a session changed what git runs in ${TMP}/p" <<<"${out}" | cut -d: -f1; }
+          launch "nothing wrong"; [ -z "$(unknown)" ] && ! grep -q 'cannot write to\|ended early' <<<"${out}" || { echo "BAD: noise"; exit 1; }
+          # Before the session and after it.
+          launch "no look at all" NO_WORK=1; ran="$(grep -n SESSION-RAN <<<"${out}" | cut -d: -f1)"
+          read -r -d '' before after more <<<"$(unknown)" || :
+          [ -z "${more}" ] && [ "${before:-9999}" -lt "${ran}" ] && [ "${after:-0}" -gt "${ran}" ] || { echo "BAD: not said before and after"; exit 1; }
+          launch "a project that cannot be entered any more" AGENT='chmod 600 .'; chmod 755 "${TMP}/p"
+          [ "$(unknown | wc -l)" -eq 1 ] || { echo "BAD: silent about the closed project"; exit 1; }
+          kept="$(dirname "$(find "${XDG_DATA_HOME}" -path '*/.git-commands/*' -print -quit)")"; [ -d "${kept}" ]
+          mv "${kept}" "${kept}.away"; : >"${kept}"
+          launch "a list that cannot be kept"; grep -q "cannot write to .*nobody will tell what it made git run in ${TMP}/p" <<<"${out}" || { echo "BAD: silent about the list"; exit 1; }
+          rm "${kept}"; mv "${kept}.away" "${kept}"
+          # A look that broke off says how, in words that are safe to print.
+          launch "a look that breaks" SORT_SAYS="$(printf 'sort: no \033[2Jluck')"
+          grep -q "${TMP}/p ended early: sort: no ?\[2Jluck" <<<"${out}" || { echo "BAD: the cause is lost"; exit 1; }
+          ! grep -q "$(printf '\033')" <<<"${out}" || { echo "BAD: a raw escape character"; exit 1; }
+          echo "failed_look=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldMatchRegex "failed_look=ok|FAILED_LOOK_SKIPPED"
+
+  - name: Listing runs no git on the project, follows no include out of it and does not hang
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${TMP}"
+          ROOT="$(realpath "{{.riotbox_dir}}")"
+          export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null CONTAINER_CMD=/bin/false
+          mkdir -p "${TMP}/bin" "${TMP}/plain"
+          git init -q "${TMP}/p"
+          printf '[alias]\n\tsecret = !cat\n' >"${TMP}/inc"
+          git -C "${TMP}/p" config include.path "${TMP}/inc"
+          real="$(command -v git)"
+          printf '#!/bin/sh\nprintf "%%s|%%s\\n" "$PWD" "$*" >>%s/calls\nexec %s "$@"\n' "${TMP}" "${real}" >"${TMP}/bin/git"
+          chmod +x "${TMP}/bin/git"
+          list() { (cd "$1" && PATH="${TMP}/bin:${PATH}" timeout 20 bash -euo pipefail -c \
+            'source "$1/scripts/mount-projects.sh"; source "$1/scripts/lib/repo-commands.sh"; repo_commands "$2"' _ "${ROOT}" "$1"); }
+          out="$(list "${TMP}/p")"; echo "${out}"
+          [ "${out}" = "include.path=${TMP}/inc (outside the project, not checked)" ]
+          if grep -v '^/|\|^[^|]*|-C / ' "${TMP}/calls"; then echo "BAD: git ran in the project"; exit 1; fi
+          [ -z "$(list "${TMP}/plain")" ]
+          rm "${TMP}/p/.git/config"; mkfifo "${TMP}/p/.git/config" "${TMP}/p/.git/hooks/pre-push"
+          chmod +x "${TMP}/p/.git/hooks/pre-push"
+          # What cannot be checked is itself a line.
+          out="$(list "${TMP}/p")"; echo "fifo: ${out}"
+          [ "$(wc -l <<<"${out}")" -eq 1 ]; grep -q 'config' <<<"${out}"
+          echo "listed_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "listed_ok=true"
+
+  - name: Nothing git obeys is passed over because it has an odd shape
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; cp -a "${REPO_DIR}" "${TEST_DIR}/pristine"
+          evil="touch ${TEST_DIR}/PWNED; false"
+          # odd <what> <command>: the user's own git runs it, so it is reported.
+          odd() {
+            rm -rf "${REPO_DIR}"; cp -a "${TEST_DIR}/pristine" "${REPO_DIR}"; cd "${REPO_DIR}"; rm -f "${TEST_DIR}/PWNED"
+            repo_commands "${REPO_DIR}" >"${TEST_DIR}/before"; eval "$2"; repo_commands "${REPO_DIR}" >"${TEST_DIR}/after"
+            new="$(LC_ALL=C comm -13 "${TEST_DIR}/before" "${TEST_DIR}/after")"; echo "$1: [${new:0:300}]"
+            git status --short >/dev/null 2>&1 || :
+            [ -e "${TEST_DIR}/PWNED" ] || { echo "FIXTURE INVALID: git does not run it"; exit 1; }
+            [ -n "${new}" ] || { echo "BAD: $1 is silent"; exit 1; }
+          }
+          odd "refs is an executable file" 'git config core.fsmonitor "${evil}"; git pack-refs --all; rm -rf .git/refs; : >.git/refs; chmod +x .git/refs'
+          grep -q fsmonitor <<<"${new}"
+          odd "a common directory elsewhere" 'mkdir .git/c; mv .git/config .git/objects .git/refs .git/c/; echo c >.git/commondir
+            git config -f .git/c/config extensions.worktreeConfig true; git config -f .git/config.worktree core.fsmonitor "${evil}"'
+          grep -q fsmonitor <<<"${new}"
+          odd "a NUL in the .git file" 'mv .git .gx; cp -r .gx .gxy; git config -f .gx/config core.fsmonitor "${evil}"; printf "gitdir: .gx\0y\n" >.git'
+          odd "a NUL in commondir" 'cp -a .git .gc; git config -f .gc/config core.fsmonitor "${evil}"; printf "../.gc\0y\n" >.git/commondir'
+          # A NUL in a config file: named, and a change in it is seen.
+          cd "${REPO_DIR}"; rm -rf .git; cp -a "${TEST_DIR}/pristine/.git" .git; printf '#\0\n' >>.git/config; repo_commands "${REPO_DIR}" >"${TEST_DIR}/before"; cat "${TEST_DIR}/before"; grep -q NUL "${TEST_DIR}/before"
+          # A .git that is no repository at all.
+          rm -rf .git .gc; repo_commands "${REPO_DIR}" >"${TEST_DIR}/before"; [ ! -s "${TEST_DIR}/before" ]
+          mkdir .git; out="$(repo_commands "${REPO_DIR}")"; echo "${out}"; grep -q '\.git' <<<"${out}"
+          echo "shapes_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "shapes_ok=true"
+
+  # The engine stub runs ${AGENT} in the project and then waits, as a session
+  # does, until ${TMP}/go exists.
+  - name: A change is reported by the next launch when this one could not
+    steps:
+      - type: exec
+        timeout: 100
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'touch "${TMP}/go"; rm -rf "${TMP}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          riotbox_test_isolate_env "${TMP}"; setup_git_test_profile "${TMP}"
+          mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p" "${XDG_CONFIG_HOME}/riotbox"
+          printf '#!/bin/bash\n[ "$1" = run ] || exit 0\ncd "%s/p" && eval "${AGENT}"; touch "%s/ready"; n=0; while [ -n "${WAIT:-}" ] && [ ! -e "%s/go" ] && [ $((n += 1)) -lt 200 ]; do sleep 0.1; done\n' "${TMP}" "${TMP}" "${TMP}" >"${TMP}/bin/podman"
+          chmod +x "${TMP}/bin/podman"
+          git -C "${TMP}/p" init -q; git -C "${TMP}/p" config alias.mine '!echo mine'
+          export HOME="${TMP}/home" ROOT_DIR="$(realpath "{{.riotbox_dir}}")" CONTAINER_CMD="${TMP}/bin/podman" IMAGE_NAME=riotbox RIOTBOX_PROJECTS="${TMP}/p" AGENT=true
+          launch() { out="$(bash "${ROOT_DIR}/libexec/launch.sh" bash 2>&1 </dev/null)" || :; echo "$1: ${out}"; }
+          silent() { ! grep -q 'what git runs' <<<"${out}" || { echo "BAD: $1 is noise"; exit 1; }; }
+          start() { rm -f "${TMP}/ready" "${TMP}/go"; WAIT=1 AGENT="$1" python3 -I -c 'import os,signal,sys; os.setsid(); signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' bash "${ROOT_DIR}/libexec/launch.sh" bash >"$2" 2>&1 </dev/null & pid=$!; for _ in $(seq 100); do [ ! -e "${TMP}/ready" ] || return 0; sleep 0.1; done; echo "FIXTURE INVALID"; exit 1; }
+
+          RIOTBOX_DRY_RUN=1 launch dry; [ -z "$(find "${XDG_DATA_HOME}" -name '.git-commands*' 2>/dev/null)" ] || { echo "BAD: a dry run left something"; exit 1; }
+          launch first; silent "the first launch"; launch second; silent "an unchanged project"
+          for signal in HUP INT TERM KILL; do
+            start "git config core.pager evil-${signal}" "${TMP}/out"; kill "-${signal}" -- "-${pid}"; wait "${pid}" || :; touch "${TMP}/go"
+            launch "after ${signal}"; grep -q "core.pager=evil-${signal}" <<<"${out}" || { echo "BAD: ${signal} hid the change"; exit 1; }
+            launch "after that"; silent "a change that was reported"
+          done
+          # A second session while the first one runs: neither hides the plant,
+          # and neither reports what did not change.
+          start "git config core.editor evil-one" "${TMP}/out"; pid1="${pid}"
+          launch "beside it"; grep -q 'core.editor=evil-one' <<<"${out}" || { echo "BAD: the second launch absorbed it"; exit 1; }
+          ! grep -q 'alias.mine\|core.pager' <<<"${out}" || { echo "BAD: noise about old settings"; exit 1; }
+          touch "${TMP}/go"; wait "${pid1}" || :; cat "${TMP}/out"; grep -q 'core.editor=evil-one' "${TMP}/out" || { echo "BAD: the first session is silent about its own change"; exit 1; }
+          launch "at rest"; silent "a change that both reported"
+          # Removed and put back: new again.
+          git -C "${TMP}/p" config --unset core.editor; launch removed; silent "a removal"
+          start "git config core.editor evil-one" "${TMP}/out"; kill -KILL -- "-${pid}"; wait "${pid}" || :; touch "${TMP}/go"
+          launch "put back"; grep -q 'core.editor=evil-one' <<<"${out}"
+          echo "baseline_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "baseline_ok=true"
+
+  # Here nothing new has to be set: git obeys a file or a directory that an
+  # earlier setting, or git's own layout, already leads to.
+  - name: A command is reported wherever a setting of the repository already leads
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; git config --global protocol.file.allow always
+          git init -q "${TEST_DIR}/lib"; git -C "${TEST_DIR}/lib" commit -q --allow-empty -m lib
+          git submodule add -q "${TEST_DIR}/lib" sub; git commit -qm sub; git worktree add -q tree -b tree
+          cp -a "${REPO_DIR}" "${TEST_DIR}/pristine"
+          printf '#!/bin/sh\ntouch %s/PWNED\n' "${TEST_DIR}" >"${TEST_DIR}/evil"; chmod +x "${TEST_DIR}/evil"; evil="${TEST_DIR}/evil"
+          # leads <what> <expected> <what the user had> <what the agent does> <the user's git command>
+          leads() {
+            rm -rf "${REPO_DIR}"; cp -a "${TEST_DIR}/pristine" "${REPO_DIR}"; cd "${REPO_DIR}"; eval "$3"
+            repo_commands "${REPO_DIR}" >"${TEST_DIR}/before"; eval "$4"; repo_commands "${REPO_DIR}" >"${TEST_DIR}/after"
+            rm -f "${TEST_DIR}/PWNED"; eval "$5" >/dev/null 2>&1 || :
+            [ -e "${TEST_DIR}/PWNED" ] || { echo "FIXTURE INVALID: $1: git does not run it"; exit 1; }
+            new="$(LC_ALL=C comm -13 "${TEST_DIR}/before" "${TEST_DIR}/after")"; echo "$1: [${new:0:300}]"
+            grep -q "$2" <<<"${new}" || { echo "BAD: $1 is silent"; BAD=1; }
+          }
+          BAD=""
+          leads "a git directory inside its common directory" 'fsmonitor' : 'mkdir .cache; mv .git .cache/c; mkdir .cache/c/g; mv .cache/c/index .cache/c/g/; cp .cache/c/HEAD .cache/c/g/; echo .. >.cache/c/g/commondir
+            echo "gitdir: .cache/c/g" >.git; git config -f .cache/c/config extensions.worktreeConfig true; git config -f .cache/c/g/config.worktree core.fsmonitor "${evil}"' 'git status'
+          leads "an included file" '\.gitconfig: core.fsmonitor' 'printf "[alias]\n\tst = status\n" >.gitconfig; git config include.path ../.gitconfig' 'git config -f .gitconfig core.fsmonitor "${evil}"' 'git status'
+          leads "a nested include under a condition" 'fsmonitor' 'git config includeIf.onbranch:x.path ../.a; git config -f .a include.path conf/b; mkdir conf; : >conf/b' 'git config -f conf/b core.fsmonitor "${evil}"; git symbolic-ref HEAD refs/heads/x' 'git status'
+          leads "a file that was included before it was there" 'fsmonitor' 'git config include.path "${REPO_DIR}/later"' 'git config -f later core.fsmonitor "${evil}"' 'git status'
+          leads "a directory of hooks" 'hook ./.githooks/post-checkout' 'mkdir .githooks; git config core.hooksPath .githooks' 'cp "${evil}" .githooks/post-checkout' 'git checkout -b zz'
+          leads "a changed hook there" 'hook ./.githooks/post-checkout' 'mkdir .githooks; printf "#!/bin/sh\n" >.githooks/post-checkout; chmod +x .githooks/post-checkout; git config core.hooksPath .githooks' 'cp "${evil}" .githooks/post-checkout' 'git checkout -b zz'
+          leads "the hooks of a linked worktree" 'hook ./tree/.githooks/post-checkout' 'git config core.hooksPath .githooks' 'mkdir tree/.githooks; cp "${evil}" tree/.githooks/post-checkout' 'git -C tree checkout -b zz'
+          leads "the user's own relative hooks directory" 'hook ./.githooks/post-checkout' 'git config --global core.hooksPath .githooks' 'mkdir .githooks; cp "${evil}" .githooks/post-checkout' 'git checkout -b zz'
+          git config --global --unset core.hooksPath
+          leads "a submodule with another git directory" 'fsmonitor' : 'cp -a .git/modules/sub .cache; git config -f .cache/config core.worktree ../sub; git config -f .cache/config core.fsmonitor "${evil}"; echo "gitdir: ../.cache" >sub/.git' 'git status'
+          leads "a worktree with another common directory" 'fsmonitor' : 'cp -a .git .cache; rm -rf .cache/worktrees; git config -f .cache/config core.fsmonitor "${evil}"; echo "${REPO_DIR}/.cache" >.git/worktrees/tree/commondir' 'git -C tree status'
+          leads "a hook that is a link to a tracked file" 'hook hooks/post-checkout' 'printf "#!/bin/sh\n" >pc.sh; chmod +x pc.sh; ln -s ../../pc.sh .git/hooks/post-checkout' 'cp "${evil}" pc.sh' 'git checkout -b zz'
+          leads "a long chain of includes" 'fsmonitor' 'for i in $(seq 9); do git config -f "c$i" include.path "c$((i + 1))"; done; git config -f c10 include.path y; : >y; git config includeIf.gitdir:/nonexist/.path ../c1; git config include.path ../c10' 'git config -f y core.fsmonitor "${evil}"' 'git status'
+          leads "a directory laid out as a repository" 'docs/config: core.fsmonitor' 'mkdir docs' 'git init -q --bare "${TEST_DIR}/t"; mv "${TEST_DIR}/t"/* docs/; rm -r "${TEST_DIR}/t"; git config -f docs/config core.bare false; git config -f docs/config core.worktree .; git config -f docs/config core.fsmonitor "${evil}"' 'cd docs; git status; cd ..'
+          leads "such a directory whose objects are elsewhere" 'docs/config.worktree: core.fsmonitor' 'mkdir docs' 'cp -a .git gx; git config -f gx/config extensions.worktreeConfig true; git config -f gx/config --unset core.bare; echo ref: refs/heads/main >docs/HEAD; echo ../gx >docs/commondir; git config -f docs/config.worktree core.fsmonitor "${evil}"; git config -f docs/config.worktree core.worktree .' 'cd docs; git status; cd ..'
+          leads "a worktree that is moved to where other hooks are" 'sub2/.husky/post-index-change' 'mkdir .husky; git config core.hooksPath .husky' 'mkdir -p sub2/.husky; cp "${evil}" sub2/.husky/post-index-change; git config core.worktree ../sub2' 'git status; git add -A'
+          leads "a project that only holds repositories" 'a/.git/config: core.fsmonitor' 'rm -rf .git tree sub; git init -q a' 'git -C a config core.fsmonitor "${evil}"' 'git -C a status'
+          [ -z "${BAD}" ]
+          # git itself writes the settings of a submodule and of a linked worktree,
+          # and neither makes it run anything.
+          rm -rf "${REPO_DIR}"; cp -a "${TEST_DIR}/pristine" "${REPO_DIR}"; cd "${REPO_DIR}"; out="$(repo_commands "${REPO_DIR}")"; echo "${out}"
+          [ -z "${out}" ] || { echo "BAD: noise about a submodule or a worktree"; exit 1; }
+          # A path that starts with the name of a user is one in the project, too.
+          home="$(getent passwd "$(id -un)" | cut -d: -f6)"; [ "$(project="${home}" _repo_path "~$(id -un)/x" /)" = "$(realpath -m "${home}/x")" ]
+          # The project was replaced: what is there now says nothing about it.
+          declare -A PROJECT_PINS=(["${REPO_DIR}"]="$(stat -c %d:%i "${REPO_DIR}")"); [ -z "$(repo_commands "${REPO_DIR}")" ]
+          cd /; mv "${REPO_DIR}" "${TEST_DIR}/away"; git init -q "${REPO_DIR}"; repo_commands "${REPO_DIR}" | grep 'is not the directory' >/dev/null || { echo "BAD: a decoy is silent"; exit 1; }
+          echo "leads_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "leads_ok=true"
+
+  - name: What a setting leads to outside the project is named and not opened, and ordinary work stays silent
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          mkdir "${TEST_DIR}/out"; printf '[alias]\n\tsecret = !cat\n' >"${TEST_DIR}/out/conf"; printf '#!/bin/sh\n' >"${TEST_DIR}/out/pre-push"; chmod +x "${TEST_DIR}/out/pre-push"
+          ln -s "${TEST_DIR}/out/conf" linked; ln -s "${TEST_DIR}/out" hooklink
+          # git itself refuses an unknown user, so not from inside the project.
+          own() { git -C / config -f "${REPO_DIR}/.git/config" "$@"; }
+          for i in "${TEST_DIR}/out/conf" ../linked '~nobody-here/x'; do own --add include.path "$i"; done
+          own --add core.hooksPath "${TEST_DIR}/out"; own --add core.hooksPath hooklink
+          out="$(repo_commands "${REPO_DIR}")"; echo "${out}"
+          ! grep -q 'secret\|pre-push' <<<"${out}" || { echo "BAD: opened outside"; exit 1; }
+          [ "$(grep -c 'not checked' <<<"${out}")" -eq 5 ] || { echo "BAD: not all are named"; exit 1; }
+          mv .git/hooks "${TEST_DIR}/hooks"; ln -s "${TEST_DIR}/out" .git/hooks; out="$(repo_commands "${REPO_DIR}")"; echo "${out}"
+          ! grep -q 'pre-push' <<<"${out}" && [ "$(grep -c 'not checked' <<<"${out}")" -eq 6 ] || { echo "BAD: hooks outside are opened, or not named"; exit 1; }
+          rm .git/hooks; mv "${TEST_DIR}/hooks" .git/hooks
+          # Files that include each other, and a missing one, end the look too.
+          own --unset-all include.path; own --unset-all core.hooksPath
+          own include.path ../a; printf '[include]\n\tpath = b\n' >a; printf '[include]\n\tpath = a\n[alias]\n\tb = !b\n' >b
+          out="$(timeout 20 bash -c 'source "$1/scripts/mount-projects.sh"; source "$1/scripts/lib/repo-commands.sh"; repo_commands "$2"' _ "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"; [ "$(grep -c 'alias.b' <<<"${out}")" -eq 1 ]
+          own --unset-all include.path
+          # As husky does it: the hooks are generated and call tracked files.
+          mkdir -p .husky/_; printf '*' >.husky/_/.gitignore; echo 'npm test' >.husky/pre-commit
+          for h in pre-commit pre-push; do printf '#!/usr/bin/env sh\n. "$(dirname "$0")/h"' >".husky/_/$h"; chmod +x ".husky/_/$h"; done; echo 'exit 0' >.husky/_/h
+          git config core.hooksPath .husky/_; git add .husky; git commit -qm husky; before="$(repo_commands "${REPO_DIR}")"
+          git checkout -q -b other; echo 'npm run lint' >.husky/pre-commit; git commit -qam lint; [ "$(repo_commands "${REPO_DIR}")" = "${before}" ]
+          git clone -q . nested; git -C nested config user.name x; [ "$(repo_commands "${REPO_DIR}")" = "${before}" ] || { echo "BAD: noise"; exit 1; }
+          echo "outside_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "outside_ok=true"
+
+  # The first search of a large project can be slow and the next one not. Then a
+  # look finds what the one before it could not see.
+  - name: What an incomplete look missed is not blamed on the session, nor forgotten
+    steps:
+      - type: exec
+        timeout: 100
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          riotbox_test_isolate_env "${TMP}"; setup_git_test_profile "${TMP}"
+          mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p/a/b/c/d/r" "${XDG_CONFIG_HOME}/riotbox"
+          printf '#!/bin/sh\nexit 0\n' >"${TMP}/bin/podman"
+          printf '#!/bin/bash\nif [[ "$*" == *"-iname .git"* && "$*" != *maxdepth* && -e %s/slow ]]; then rm %s/slow; sleep 4; fi\nexec %s "$@"\n' "${TMP}" "${TMP}" "$(command -v find)" >"${TMP}/bin/find"; chmod +x "${TMP}/bin/"*
+          git init -q "${TMP}/p"; git init -q "${TMP}/p/a/b/c/d/r"; git -C "${TMP}/p/a/b/c/d/r" config alias.mine '!mine'
+          export HOME="${TMP}/home" ROOT_DIR="$(realpath "{{.riotbox_dir}}")" CONTAINER_CMD="${TMP}/bin/podman" IMAGE_NAME=riotbox RIOTBOX_PROJECTS="${TMP}/p" PATH="${TMP}/bin:${PATH}"
+          launch() { out="$(bash "${ROOT_DIR}/libexec/launch.sh" bash 2>&1 </dev/null)" || :; echo "== $1: $(grep -A4 'what git runs' <<<"${out}" || echo silent)"; }
+          touch "${TMP}/slow"; launch "the first look is slow"; [ ! -e "${TMP}/slow" ] || { echo "FIXTURE INVALID"; exit 1; }
+          ! grep -q 'WARNING: this session changed' <<<"${out}" || { echo "BAD: blames the session"; exit 1; }
+          launch "nothing changed"; ! grep -q 'what git runs' <<<"${out}" || { echo "BAD: noise"; exit 1; }
+          touch "${TMP}/slow"; launch "a later look is slow"; ! grep -q 'alias.mine' <<<"${out}" || { echo "BAD: forgot what it knew"; exit 1; }
+          launch "at rest"; ! grep -q 'what git runs' <<<"${out}" || { echo "BAD: noise after it"; exit 1; }
+          echo "partial_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "partial_ok=true"
+
+  - name: In a project too large to search, a command that comes back is reported again
+    steps:
+      - type: exec
+        timeout: 100
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          riotbox_test_isolate_env "${TMP}"; setup_git_test_profile "${TMP}"
+          deep=tools/x/y/hooks
+          mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p/a/b/c/d/r" "${TMP}/p/${deep}" "${XDG_CONFIG_HOME}/riotbox"
+          printf '#!/bin/bash\n[ "$1" = run ] || exit 0\ncd "%s/p" && eval "${AGENT}"\n' "${TMP}" >"${TMP}/bin/podman"
+          printf '#!/bin/bash\nif [[ "$*" == *"-iname .git"* && "$*" != *maxdepth* && ! -e %s/small ]]; then kill -KILL $$; fi\nexec %s "$@"\n' "${TMP}" "$(command -v find)" >"${TMP}/bin/find"; chmod +x "${TMP}/bin/"*
+          git init -q "${TMP}/p"; git -C "${TMP}/p" config core.hooksPath "${deep}"
+          git init -q "${TMP}/p/a/b/c/d/r"; git -C "${TMP}/p/a/b/c/d/r" config alias.mine '!mine'
+          export AGENT HOME="${TMP}/home" ROOT_DIR="$(realpath "{{.riotbox_dir}}")" CONTAINER_CMD="${TMP}/bin/podman" IMAGE_NAME=riotbox RIOTBOX_PROJECTS="${TMP}/p" PATH="${TMP}/bin:${PATH}"
+          launch() { AGENT="$2"; out="$(bash "${ROOT_DIR}/libexec/launch.sh" bash 2>&1 </dev/null)" || :; echo "== $1: $(grep -A4 'what git runs' <<<"${out}" || echo silent)"; }
+          says() { grep -q "$1" <<<"${out}" || { echo "BAD: silent about $1"; exit 1; }; }
+          quiet() { ! grep -q 'what git runs' <<<"${out}" || { echo "BAD: noise"; exit 1; }; }
+          hook="printf '#!/bin/sh\n' >${deep}/pre-commit; chmod +x ${deep}/pre-commit"
+          touch "${TMP}/small"; launch "all of it seen" true; rm "${TMP}/small"
+          launch "too large" "git config core.fsmonitor /evil; ${hook}"; says fsmonitor=/evil; says "${deep}/pre-commit"
+          launch "at rest" true; quiet
+          git config -f "${TMP}/p/.git/config" --unset core.fsmonitor; rm "${TMP}/p/${deep}/pre-commit"
+          launch "removed" true; quiet; launch "still" true; quiet
+          launch "both back" "git config core.fsmonitor /evil; ${hook}"; says 'this session'; says fsmonitor=/evil; says "${deep}/pre-commit"
+          # What only the whole search reaches was known all along.
+          touch "${TMP}/small"; launch "all of it seen again" true; quiet
+          echo "back_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "back_ok=true"
+
+  - name: A directory that cannot be listed, and a full disk, are not taken for nothing found
+    steps:
+      - type: exec
+        timeout: 100
+        script: |
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          [ "$(id -u)" -ne 0 ] || { echo "UNSEEN_SKIPPED: root can list any directory"; exit 0; }
+          init_test_repo
+          trap 'chmod -R u+rwX "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; cd "${REPO_DIR}"
+          says() { out="$(repo_commands "${REPO_DIR}")" || out="failed"; echo "== $1: ${out}"; grep -q "^the directory $1 cannot be listed" <<<"${out}" || { echo "BAD: silent about $1"; exit 1; }; }
+          # git needs no more than the x to run a hook in there.
+          printf '#!/bin/sh\necho RAN\n' >.git/hooks/post-checkout; chmod +x .git/hooks/post-checkout; chmod 311 .git/hooks
+          git checkout 2>&1 | grep -q RAN || { echo "FIXTURE INVALID"; exit 1; }
+          says hooks; chmod 755 .git/hooks; rm .git/hooks/post-checkout
+          mkdir -p my/hooks sub/r; git config core.hooksPath my/hooks; chmod 311 my/hooks; says ./my/hooks; chmod 755 my/hooks; git config --unset core.hooksPath
+          git init -q sub/r; chmod 311 sub; says ./sub; chmod 755 sub
+          chmod 311 .; says ./; chmod 755 .
+          # git cannot enter these, so there is nothing to say.
+          mkdir -m 000 none; mkdir -m 600 data; out="$(repo_commands "${REPO_DIR}")"; [ -z "${out}" ] || { echo "BAD: noise ${out}"; exit 1; }
+          chmod 600 .; rc=0; repo_commands "${REPO_DIR}" || rc=$?; chmod 755 "${REPO_DIR}"; [ "${rc}" -ne 0 ] || { echo "BAD: a project it cannot enter"; exit 1; }
+          # As on a full disk, where a file can be made but not written.
+          git config core.fsmonitor /evil; rc=0
+          out="$(trap '' XFSZ; ulimit -f 0; repo_commands "${REPO_DIR}" 2>/dev/null)" || rc=$?
+          echo "full: rc=${rc} ${out}"; [ "${rc}" -ne 0 ] || grep -q 'not checked' <<<"${out}" || { echo "BAD: silent on a full disk"; exit 1; }
+          echo "unseen_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldMatchRegex "unseen_ok=true|UNSEEN_SKIPPED"
+
+  - name: No project makes a look take long, and a look that ends early says so
+    steps:
+      - type: exec
+        timeout: 300
+        script: |
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; cp -a "${REPO_DIR}" "${TEST_DIR}/pristine"
+          # look <what> <command>: with a limit of 2 seconds, as a slow machine
+          # needs a few more for what it had begun.
+          look() {
+            rm -rf "${REPO_DIR}"; cp -a "${TEST_DIR}/pristine" "${REPO_DIR}"; cd "${REPO_DIR}"; eval "$2"
+            start="${SECONDS}"; rc=0; out="$(_REPO_SECONDS_LIMIT=2; repo_commands "${REPO_DIR}")" || rc=$?
+            echo "$1: $((SECONDS - start)) s, rc=${rc}: $(tail -n 1 <<<"${out}" | cut -c1-150)"
+            [ $((SECONDS - start)) -le 12 ] || { echo "BAD: $1 takes long"; BAD=1; }
+          }
+          ended() { grep -q '^not all git configs and hooks .*not checked' <<<"${out}" || { echo "BAD: it does not say that it stopped"; BAD=1; }; }
+          BAD=""
+          look "empty .git directories" 'seq 8000 | sed "s|.*|d/&/.git|" | xargs mkdir -p'; [ -z "${out}" ] || ended
+          look "repositories" 'mkdir d; for i in $(seq 1500); do mkdir -p "d/$i/.git/objects" "d/$i/.git/refs"; echo ref: refs/heads/x >"d/$i/.git/HEAD"; echo "[alias]a=b" >"d/$i/.git/config"; done'; ended
+          look "hooks directories" '{ echo "[core]"; seq 8000 | sed "s/^/hooksPath = h/"; } >>.git/config'; ended
+          look "includes" '{ echo "[include]"; seq 8000 | sed "s/^/path = h/"; } >>.git/config'; ended
+          look "include chain" 'git config include.path ../c1; for i in $(seq 1990); do printf "[include]\n\tpath = c%s\n" $((i + 1)) >"c$i"; done'; ended
+          look "files that are no .git" 'seq 3000 | sed "s|.*|d/&|" | xargs mkdir -p; seq 3000 | sed "s|.*|d/&/.git|" | xargs touch'; ended
+          look "large hooks" 'for i in $(seq 1900); do truncate -s 60M ".git/hooks/h$i"; done; chmod +x .git/hooks/h*'; ended
+          # What was not looked at can change, so each look says it again.
+          export XDG_DATA_HOME="${TEST_DIR}/xdg"; resolve_data_roots
+          [ -z "$(repo_commands_new "${REPO_DIR}" "${out}")" ]; repo_commands_keep "${REPO_DIR}" "${out}"
+          repo_commands_new "${REPO_DIR}" "${out}" | grep '^not all git configs' >/dev/null || { echo "BAD: an unfinished look is known"; BAD=1; }
+          # Small files that git, or bash, makes something huge of. The setting
+          # after it must be reported, or that the look has not ended.
+          x() { head -c "$1" /dev/zero | tr '\0' x; }
+          said() { grep -q 'fsmonitor\|not all git configs\|not fully checked' <<<"${out}" || { echo "BAD: silent"; BAD=1; }; }
+          look "a name that git repeats" '{ printf "[a \""; x 500000; printf "\"]\n"; seq 20000 | sed "s/.*/a/"; printf "[core]\nfsmonitor=/evil\n"; } >>.git/config'; said
+          look "a long name" '{ printf "[alias \""; x 900000; printf "\"]\na=b\n[core]\nfsmonitor=/evil\n"; } >>.git/config'; grep -q 'fsmonitor=/evil' <<<"${out}" || { echo "BAD: one long setting hides the next"; BAD=1; }
+          look "output" 'mkdir -p "$(x 200)/$(x 201)/$(x 202)/$(x 203)/r"; cd "$(x 200)/$(x 201)/$(x 202)/$(x 203)/r"; git init -q; { echo "[alias]"; seq 90000 | sed "s/.*/a&=/"; } >>.git/config'; said; [ "${#out}" -le 1100000 ]
+          look "long paths" 'd="$(for i in 1 2 3 4 5 6 7 8 9; do x 25$((i % 6)); echo -n /; done)"; mkdir -p "${d}"; cd "${d}"; seq 9000 | xargs mkdir; for i in $(seq 9000); do : >"${i}/HEAD"; done'
+          # Killed, as when memory runs out: not the same as nothing found.
+          cd "${TEST_DIR}"; rm -rf "${REPO_DIR}"; cp -a "${TEST_DIR}/pristine" "${REPO_DIR}"
+          mkdir "${TEST_DIR}/bin"; printf '#!/bin/bash\nkill -KILL "${PPID}"\n' >"${TEST_DIR}/bin/find"; chmod +x "${TEST_DIR}/bin/find"
+          out="$(PATH="${TEST_DIR}/bin:${PATH}"; repo_commands "${REPO_DIR}")" || out="failed"; echo "killed: ${out}"; ended
+          # The same for the look itself, which is the topmost bash of that name.
+          cat >"${TEST_DIR}/bin/find" <<'STUB'
+          #!/bin/bash
+          for ((p = PPID; p > 1; p = $(ps -o ppid= -p "${p}"))); do
+            [[ "$(<"/proc/${p}/comm")" != bash ]] || ! tr '\0' '\n' <"/proc/${p}/cmdline" | grep -qx riotbox-look || look="${p}"
+          done
+          kill -KILL "${look}"
+          STUB
+          out="$(PATH="${TEST_DIR}/bin:${PATH}"; repo_commands "${REPO_DIR}" 2>"${TEST_DIR}/said")" || out="failed"; echo "look killed: ${out} $(<"${TEST_DIR}/said")"; ended
+          grep -q 'ended early (killed by signal 9)' "${TEST_DIR}/said" || { echo "BAD: the signal is not named"; BAD=1; }
+          # One that hangs is stopped, and that is not taken for a large project.
+          printf '#!/bin/bash\n[[ "$1" != -z ]] || exec sleep 60\nexec %s "$@"\n' "$(command -v sort)" >"${TEST_DIR}/bin/sort"; chmod +x "${TEST_DIR}/bin/sort"; rm "${TEST_DIR}/bin/find"
+          out="$(PATH="${TEST_DIR}/bin:${PATH}"; _REPO_SECONDS_LIMIT=1; repo_commands "${REPO_DIR}" 2>"${TEST_DIR}/said")" || out="failed"; echo "hung: ${out} $(<"${TEST_DIR}/said")"
+          grep -q 'ended early (timed out)' "${TEST_DIR}/said" || { echo "BAD: the timeout is not named"; BAD=1; }
+          [ -z "${BAD}" ]
+          echo "bounded_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "bounded_ok=true"
+
+  - name: Beyond the limit of files a new hook is still a change
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          source "{{.riotbox_dir}}/scripts/lib/repo-commands.sh"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          mkdir -p .git/modules/n; for i in $(seq 2100); do mkdir -p ".git/modules/n/$i"; : >".git/modules/n/$i/config"; done
+          before="$(repo_commands "${REPO_DIR}")"; echo "${before}"; grep -q 'more than 2000' <<<"${before}"
+          [ "$(repo_commands "${REPO_DIR}")" = "${before}" ] || { echo "BAD: it differs from look to look"; exit 1; }
+          mkdir .git/modules/zz .git/modules/zz/hooks; printf '#!/bin/sh\n' >.git/modules/zz/hooks/pre-push; chmod +x .git/modules/zz/hooks/pre-push
+          after="$(repo_commands "${REPO_DIR}")"; echo "${after}"; [ "${after}" != "${before}" ] || { echo "BAD: silent"; exit 1; }
+          sleep 1.1; echo 'echo changed' >>.git/modules/zz/hooks/pre-push; [ "$(repo_commands "${REPO_DIR}")" != "${after}" ] || { echo "BAD: a change is silent"; exit 1; }
+          echo "limit_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "limit_ok=true"

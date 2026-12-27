@@ -2,7 +2,7 @@
 
 Back to the [docs index](../README.md) · [project README](../../README.md).
 
-Eight things this script must keep doing. Each was a bug once, and each is cheap to
+Ten things this script must keep doing. Each was a bug once, and each is cheap to
 reintroduce by a refactor that looks like a simplification. Read this before
 changing the file.
 
@@ -43,7 +43,7 @@ for a session — headroom, git-ai, the Context Mode store, each `overlay/<name>
 and every directory an
 agent's `host_sync` copies — comes from `RIOTBOX_STATE_DIR`
 (`${XDG_DATA_HOME}/riotbox-state/<key>/`), which is never mounted whole. Host
-files bind-mounted in place (credentials, `auth.json`, `~/.claude/plugins/`) and
+files bind-mounted in place (Claude's credentials, `~/.claude/plugins/`), Pi's shared sign-in copies (`.pi-auth/` in the state root) and
 the Context Mode ledger are not session-created and stay where they are.
 
 - Create a source with `ensure_real_dir` (`scripts/lib/session-state.sh`), never
@@ -136,17 +136,24 @@ the session dir itself lies inside the session dir") and the `host_sync` case in
    (`scripts/lib/session-state.sh`), its only caller.
 3. `<state dir>/.sync.lock`, bash: a launch's `host_sync`, taken only after 2
    is released, so the two never nest.
-4. `<state dir>/.overlay-<name>.lock`, bash: one `overlay-accept` or
+4. `<state root>/.pi-auth/<hash>/.lock`, then Pi's own lock, the directory
+   `<file>.lock` beside the host's `auth.json` or `mcp-auth.json`. Go only
+   (`internal/piauth`): `pi-auth-seed` takes them under 3, and `pi-auth-back`
+   takes them at the end of a launch without it. The first is shared by all
+   projects, so one project's launch can wait for another's here. The second
+   is taken only to write a renewed token, and given up after a few seconds.
+   Never take 3 while holding either.
+5. `<state dir>/.overlay-<name>.lock`, bash: one `overlay-accept` or
    `overlay-reject` at a time per overlay (`_overlay_locked` in
    `scripts/overlay.sh`). Taken after `resolve_overlay` has released 1 and 2,
    and never held while taking any other; a second command refuses at once
    rather than waiting. Without it, one command could restore or delete the
    other's live `<name>.rejecting.*` dir or accept snapshot.
 
-Go takes the `.migrate.lock` files with `lock.Acquire` (`internal/lock`), an
-exclusive `flock(2)` lock, the kind `flock(1)` takes on the descriptor
-`_with_migrate_lock` opens, so bash and Go holders of one file exclude each
-other. Both try without blocking first and print the same wait message before
+Go takes the `.migrate.lock` files and the `.pi-auth` lock with `lock.Acquire`
+(`internal/lock`), an exclusive `flock(2)` lock, the kind `flock(1)` takes on
+the descriptor `_with_migrate_lock` opens, so bash and Go holders of one file
+exclude each other. Both try without blocking first and print the same wait message before
 blocking. Go's descriptor is close-on-exec, so a child process such as the `mv`
 it runs cannot keep the lock after `riotbox-core` exits.
 
@@ -225,7 +232,7 @@ record (only a launch may let `overlay-accept` act); it moves the dir holding
 the evidence last so an interrupted move can finish; and it refuses while a
 running container mounts the old dirs. Backup stores
 (`libexec/checkpoint.sh`) keep the unhashed mangling deliberately: each store
-records its project in `remote.origin.url`, and a push into a store whose origin
+records its project in `remote.origin.url`, and an import into a store whose origin
 differs is refused.
 
 ## Package-cache volumes follow `RIOTBOX_CACHE_SCOPE`
@@ -252,18 +259,47 @@ view: [Cache scope](../usage/mounts.md#cache-scope); risk: CT-025 in
 ## Symlink canonicalization invariant
 
 `_mount_path_is_unowned` calls `[ -O "$p" ]`, which follows symlinks.
-This is correct *only because* `resolve_projects` has already
-canonicalized every entry in `PROJECT_DIRS` via `cd "$p" && pwd -P`.
-If a future refactor of `resolve_projects` skips canonicalization,
-the `-O` test could be applied to a symlink whose target is
-foreign-owned and silently take the owned branch (re-introducing the
-original bug). Preserve `pwd -P`.
+This is correct *only because* every entry in `PROJECT_DIRS` is already
+canonical: `resolve_projects` enters each project once and takes the
+kernel's name for that directory from `/proc/self/cwd`. If a future
+refactor of `resolve_projects` skips this, the `-O` test could be applied
+to a symlink whose target is foreign-owned and silently take the owned
+branch. Preserve the single entry and the `/proc/self/cwd` lookup. Do not
+use `pwd -P` instead: it can name another directory than the one entered
+(see [Every directory mount is pinned](#every-directory-mount-is-pinned-introduced-2026-12-24)).
+
+## Every directory mount is pinned (introduced 2026-12-24)
+
+Another session can replace a mount source between `resolve_projects` and the
+moment the engine opens it. `resolve_projects` records each project's device and
+inode in `PROJECT_PINS`, `setup_projects` records every directory it mounts in
+`MOUNT_PINS`, and the container compares them before anything else runs. How and
+why: the header of `scripts/lib/mount-pins.sh`, and *Mount sources* in the
+[THREAT_MODEL](../../THREAT_MODEL.md#mount-sources).
+
+- A command that resolves projects in more than one process calls
+  `pin_projects` once, before the first of them.
+- Mount flags added to the launch outside `PROJECT_VOLUME_FLAGS` need their own
+  `pin_mounts` call in `libexec/launch.sh`.
+- Enter a project once and ask the kernel about `.` there (`/proc/self/cwd`,
+  `stat .`). A second look at the path, and bash's own `pwd -P`, can see another
+  directory. After `resolve_projects`, use `PROJECT_DIRS` and `PROJECT_PINS` and
+  resolve nothing again.
+
+## Every mount flag comes from `mount_flag` (introduced 2026-12-24)
+
+launch.sh splits the flags into words, and an agent can choose the real path a
+project's name leads to. `mount_flag` (`scripts/lib/mount-flag.sh`) refuses a
+path that would become more than one word or mount field. Never build a `-v`
+string by hand, in an agent's `host_sync` neither:
+`tests/engine-args.venom.yml` searches for one. An array needs no `mount_flag`
+against splitting, but a `:` in the path still changes the mount.
 
 ## `chcon` invariant
 
-`mount-projects.sh` must NEVER invoke `chcon` directly. `chcon` runs
-inside podman at runtime when it processes the `:z` flag — that's
-the only place it belongs. The venom suite (`tests/mount-modes.venom.yml`)
+`mount-projects.sh` must NEVER invoke `chcon` directly. The label is set at
+launch: by podman when it processes a `:z` flag, and for projects by
+`mount_pins_prepare` (`scripts/lib/mount-pins.sh`), which then takes `:z` off. The venom suite (`tests/mount-modes.venom.yml`)
 includes a chcon-stub assertion across every testcase that catches
 any direct invocation. If you find yourself wanting to call `chcon`
 from this script, the answer is almost certainly "emit a different

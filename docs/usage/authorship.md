@@ -6,7 +6,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 ## Reclaiming authorship
 
-After a riotbox run, the container's commits will carry its generic identity (`LLM (riotbox)` \<`llm@riotbox`>). Use `riotbox reown` from the project directory to rewrite those commits with your name and email (read from your `~/.gitconfig`).
+After a riotbox run, the container's commits will carry its generic identity (`LLM (riotbox)` \<`llm@riotbox`>). Use `riotbox reown` from the project directory to rewrite those commits with your name and email (from your git config or the repository's; `reown` shows them before it asks).
 
 By default, `reown` finds every commit on the current branch whose author **or committer** is a container identity (an agent's rebase, amend or cherry-pick of one of your commits leaves it as committer only), starts the rewrite from the oldest one's parent (minimising hash changes to pre-container commits), and rewrites the container identity in the author and committer fields. It asks before rewriting; with no terminal to ask on, pass `--force`. Running it twice is safe — the second run is a no-op.
 
@@ -18,7 +18,21 @@ riotbox reown              # rewrites all container-authored commits
 riotbox reown abc123       # rewrites only commits since a specific ref
 ```
 
-> **Note:** This uses `git filter-repo` under the hood, which rewrites commit hashes. Only use this on commits that haven't been pushed to a shared remote, or be prepared to force-push. A backup tag named `backup/pre-reown-<YYYYMMDD-HHMMSS>-<hex>/<branch>` is created before rewriting and printed — use `git diff <backup-tag>..<branch>` to verify the result. The tag points at the pre-reown commits, which carry the container identity: delete it (`git tag -d <backup-tag>`) once you are satisfied, because `git push --tags` would publish it. The pre-push guard below blocks such a push, but only where it is installed.
+`reown`, `repair-notes` and the per-repo `install-hooks` run git in a container without a network, because an agent can change what git runs in the repository. So they need the RiotBox image. Without it they offer to build it on a terminal, and exit with an error otherwise. They work from a linked worktree and from a submodule. A repository that RiotBox [does not open](safety.md#repositories-riotbox-does-not-open), such as a `git clone --shared`, is an error; the message says what to do.
+
+`reown` shows the name and address it will write before it asks. They come from the config git would use in this project: your own, `includeIf` sections included, and the repository's `user.name` and `user.email`. Three things differ from plain git:
+
+- **Signing follows your own config only.** `commit.gpgsign`, `user.signingkey`, `gpg.format` and `gpg.program` are not read from the repository, where an agent could set them. If only the repository asks for signatures, `reown` says so and does not sign. If you sign with SSH keys, turn signing off globally while you reown; it signs with OpenPGP keys only. If those settings come from an `includeIf` on the branch or a remote (`onbranch:`, `hasconfig:`), `reown` stops, because an agent can change both. Repeat them below that include under `includeIf "gitdir:<project>/.git"`.
+- **An `include` in the repository's config that leads outside the project is an error**, also with `--force`. RiotBox does not read such a file, and it could hold your name and address. Set `user.name` and `user.email` in the repository, or move the include to your own config with `includeIf`.
+- **No git filter runs, except that RiotBox compares Git LFS files itself.** If files under one look changed, `reown` says that it cannot tell. `git status` in the project settles it, then run `reown` again. `git status` runs the filter as you. If the project's own config sets the filter, the message says so: look at the command first, because an agent can have written it.
+
+Nothing in the repository changes until the rewrite is complete: `reown` prepares it in a scratch copy, lists the commits, asks, and then writes the backup tag, the branch and the attribution notes in one step. If it fails, or you answer no or press Ctrl-C at the prompt, everything is as it was. Merges, remotes and upstream settings are kept.
+
+Every commit keeps its author date and its committer date, signed or not. A signature carries the time you made it.
+
+If `commit.gpgsign` is on, every commit in the range is signed with your key, by your own `gpg` on the host, and you become its committer. The list you confirm then also names the files that each commit changes, up to 10 for a commit and 200 in all. `reown` signs a commit only if its files, parents and message are those of the commit listed and no header was added. Only OpenPGP keys are supported. A `gpg.program` set in the repository is ignored; set it in your own git config.
+
+> **Note:** This uses `git filter-repo` under the hood, which rewrites commit hashes. Install it outside the project: `reown` does not use a copy or a Python inside it, such as an active virtualenv's, because an agent can change those. Only use this on commits that haven't been pushed to a shared remote, or be prepared to force-push. A backup tag named `backup/pre-reown-<YYYYMMDD-HHMMSS>-<hex>/<branch>` is created with the rewrite and printed — use `git diff <backup-tag>..<branch>` to verify the result. The tag points at the pre-reown commits, which carry the container identity: delete it (`git tag -d <backup-tag>`) once you are satisfied, because `git push --tags` would publish it. The pre-push guard below blocks such a push, but only where it is installed.
 >
 > `reown` recognises the current container identity (`llm@riotbox`) and three legacy identities used by older RiotBox versions (`claude@riotbox`, `llm@localhost`, `riotbox@local`), so old commits are also caught.
 
@@ -33,11 +47,13 @@ riotbox install-hooks
 riotbox install-hooks global
 ```
 
+The hook is a copy. After you upgrade RiotBox, run the same command again, in each repository where you installed it or once with `global`; until then the old check stays in use.
+
 The hook checks the push range for any commit whose author or committer email is a container identity (whole-address match; the commit subject is not searched) and aborts the push with a hint to run `riotbox reown` if it finds any. Pushed annotated tags are checked too: the tagger email is matched the same way.
 
 Where it goes depends on where git looks for hooks:
 
-- **Per-repo** installs into the directory git resolves, so a `core.hooksPath` set in the repo, your global config or the system config is honoured. If that directory is not the repo's own `.git/hooks` (a hook manager's `.husky/`, say), `install-hooks` writes nothing, exits 1 and prints a snippet that calls the RiotBox hook from the pre-push file you own. If the global RiotBox hook already covers the repo, it says so instead.
+- **Per-repo** installs into the directory git resolves, so a `core.hooksPath` set in the repo, your global config or the system config is honoured. If that directory is not the repo's own `.git/hooks` (a hook manager's `.husky/`, say), `install-hooks` writes nothing, exits 1 and prints a snippet that calls the RiotBox hook from the pre-push file you own. If the global RiotBox hook already covers the repo, it says so instead. If the repo's git config includes a file outside the project, which RiotBox does not read, it stops as well: that file could point git at other hooks. It prints how to check. An empty `core.hooksPath` turns `.git/hooks` off, so it stops there too, also with `--force`. For the other cases `--force` installs anyway, with a warning, and also replaces a pre-push hook that is not RiotBox's.
 - **`global`** sets git's global `core.hooksPath`. Git then stops running every per-repo `.git/hooks/*` hook other than `pre-push` (`pre-commit` and the rest) in **all** your repositories, so `install-hooks global` asks first (default No) and, without a terminal, needs `--force`. The global hook runs a repo's own `.git/hooks/pre-push` after its own check, passing the same arguments and stdin. If a global `core.hooksPath` that is not RiotBox's is already set, nothing is changed and the command exits 1 with the same snippet.
 
 Existing hook managers (lefthook, husky, pre-commit) are detected and a hint is printed. `riotbox install-hooks --help` lists the options.

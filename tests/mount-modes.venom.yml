@@ -684,3 +684,34 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldNotContainSubstring ".riotbox-ledger"
           - result.systemout ShouldContainSubstring "readonly_withheld=ok"
+
+  # `0` is the documented way to say "not read-only", so it must not cost the
+  # record. A value launch.sh would refuse still withholds the mount.
+  - name: RIOTBOX_READONLY=0 keeps the Context Mode ledger and an unknown value does not
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          BASE="$(mktemp -d)"
+          STORE="$(mktemp -d)"
+          LEDGER="$(mktemp -d)"
+          trap 'rm -rf "${BASE}" "${STORE}" "${LEDGER}" "${CHCON_STUB_DIR:-}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/chcon-stub.sh"
+          mkdir -p "${BASE}/proj"
+          export XDG_DATA_HOME="${STORE}"
+          export ROOT_DIR="{{.riotbox_dir}}"
+          export RIOTBOX_CONTEXT_MODE=1
+          export RIOTBOX_CONTEXT_LEDGER="${LEDGER}/ledger"
+          # shellcheck disable=SC1091
+          source "{{.riotbox_dir}}/scripts/mount-projects.sh"
+          RIOTBOX_READONLY=yes
+          setup_projects "${BASE}/proj"
+          [[ "${PROJECT_VOLUME_FLAGS}" != *.riotbox-ledger* ]] || { echo "BAD: unknown value: ${PROJECT_VOLUME_FLAGS}"; exit 1; }
+          RIOTBOX_READONLY=0
+          setup_projects "${BASE}/proj"
+          [[ "${PROJECT_VOLUME_FLAGS}" == *"${LEDGER}/ledger/runs:/home/llm/.riotbox-ledger:z"* ]] || { echo "BAD: 0: ${PROJECT_VOLUME_FLAGS}"; exit 1; }
+          echo "readonly_zero=ok"
+          chcon_marker_clean
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "readonly_zero=ok"

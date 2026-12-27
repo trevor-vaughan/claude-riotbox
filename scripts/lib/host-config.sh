@@ -14,6 +14,10 @@
 #                 set RIOTBOX_CONFIG_FILES to the config files to source, in
 #                 order; return 1, saying why, when one is not safe to
 #                 source. The caller sources each at its own scope.
+#   riotbox_config_values <NAME>...
+#                 vet the config files and source them in a subshell; print
+#                 NAME=value, NUL-terminated, for each of these variables that
+#                 is not empty then. Return 1 when one is refused or fails.
 #   config_protect_mounts
 #                 set CONFIG_PROTECT_FLAGS so no agent mount lets the agent
 #                 change the user config; return 1, saying why, for what
@@ -129,6 +133,26 @@ riotbox_config_vet() {
 		RIOTBOX_CONFIG_FILES+=("${real}")
 	done
 }
+
+# riotbox_config_values <NAME>... — print NAME=value, NUL-terminated, for each
+# named variable that is set and not empty once the config files are sourced on
+# top of the environment. For what runs before launch.sh, which sources them
+# itself: in a subshell, so nothing else a config does reaches the caller, and
+# with its output on stderr. Return 1 when a config is refused or fails.
+riotbox_config_values() (
+	exec 3>&1 1>&2
+	# shellcheck disable=SC2310 # it has already said why it failed
+	riotbox_config_vet || exit 1
+	for _riotbox_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
+		# Without 3, which a program that the config leaves running would hold
+		# open: the caller reads to the end.
+		# shellcheck disable=SC1090
+		source "${_riotbox_config}" 3>&- || exit 1
+	done
+	for _riotbox_name in "$@"; do
+		[[ -z "${!_riotbox_name:-}" ]] || printf '%s=%s\0' "${_riotbox_name}" "${!_riotbox_name}" >&3
+	done
+)
 
 # _config_walk <path> — resolve the absolute <path> as the kernel does,
 # component by component, following every link: an absolute target restarts

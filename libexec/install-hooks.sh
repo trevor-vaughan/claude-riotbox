@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
+# Functions tested in a condition say themselves why they failed (SC2310), and
+# the BOX_ and GIT_BOX_ variables are scripts/lib/git-box.sh's (SC2154).
+# shellcheck disable=SC2154,SC2310
 set -euo pipefail
 # Install the RiotBox git pre-push hook (blocks pushes containing commits
 # authored by any riotbox container identity).
 #
+# For one repository, git and every write run in the git box
+# (scripts/lib/git-box.sh, scripts/lib/git-box-hooks.sh): the agent can change
+# the repository's config and plant links in its hooks directory. `global`
+# touches only the user's own configuration and needs no container.
+#
 # Required env: ROOT_DIR
+# Optional env: CONTAINER_CMD, IMAGE_NAME (as bin/riotbox exports them)
 # Arguments: [global] [--force]
 #   global   install to the user-global core.hooksPath instead of the
 #            current repo's hooks dir.
 #   --force  overwrite an existing hook that wasn't installed by RiotBox; with
-#            global, also skip the confirmation (required without a terminal).
+#            global, also skip the confirmation (required without a terminal);
+#            in a repo, install although its config includes an outside file.
 
 scope=""
 force=0
@@ -34,7 +44,9 @@ container-identity commits (llm@riotbox, etc.) the user hasn't reowned.
   --force   Overwrite a pre-existing pre-push that was not installed by
             RiotBox (the hook content is replaced). Use only if you do
             not need the existing hook's behavior. With global, also
-            confirms the core.hooksPath change.
+            confirms the core.hooksPath change. In a repo, also install when
+            its git config includes a file outside the project: RiotBox does
+            not read that file, and it could point git at other hooks.
 
 The hook is installed where git actually looks for it. If the repo has a
 core.hooksPath (a hook manager's directory, say) the hook is not written
@@ -87,6 +99,46 @@ rest of that hook rather than from stdin. Works in sh as well as bash.
 EOF
 }
 
+# has_marker <hook-file> — is it RiotBox's hook? A file inside the project is
+# read without following a link. grep reads to the end: with -q it would leave
+# early, and pipefail then reports the reader's broken pipe.
+has_marker() {
+	if [[ "${global}" != true && ("$1" == "${BOX_COMMON}"/* || "$1" == "${BOX_TOP}"/*) ]]; then
+		# shellcheck disable=SC2312 # a file that cannot be read has no marker
+		git_box_read "$1" 1048576 | grep 'RIOTBOX-HOOK' >/dev/null
+	elif [[ "${global}" != true ]]; then
+		# The project's config may have named it, so it can be anything.
+		# shellcheck disable=SC2312 # as above
+		git_box_read "$(realpath -m -- "$1")" 1048576 | grep 'RIOTBOX-HOOK' >/dev/null
+	else
+		grep -qs 'RIOTBOX-HOOK' "$1"
+	fi
+}
+
+# is_hook <hook-file> — does git run this release's hook there? The mark alone
+# proves nothing: an agent can write it into a file that does nothing.
+is_hook() {
+	local file
+	file="$(realpath -m -- "$1")"
+	[[ -x "${file}" ]] && (set -o pipefail; _git_box_bytes "${file}" 1048576 | cmp -s -- - "${hook_src}")
+}
+
+# hook_setting <kind> [<value>] — one message of the reading box.
+hook_setting() {
+	case "$1" in
+	hookspath) hooks_dir="${2:-}" hooks_path_empty="$([[ -n "${2:-}" ]] || echo 1)" ;;
+	rewriteref) notes_refs+=("${2:-}") ;;
+	outside)
+		# A file that is not there is not in use by the user's git either.
+		if [[ "${2:-}" == include && -z "${hidden_include}" ]] && git_box_exists "${3:-}"; then hidden_include="$3"; fi
+		;;
+	*) ;;
+	esac
+}
+
+notes_refs=()
+hidden_include=""
+hooks_path_empty=""
 default_global_dir="${HOME}/.config/git/hooks"
 global_needs_hookspath=false
 
@@ -94,12 +146,13 @@ if [[ "${scope}" = "global" ]]; then
 	global=true
 	repo_root="${HOME}"
 	# Expand ~ if present
-	hooks_dir="$(git config --global core.hooksPath 2>/dev/null || true)"
+	# From /, or git would look for a repository in the current directory.
+	hooks_dir="$(git -C / config --global core.hooksPath 2>/dev/null || true)"
 	hooks_dir="${hooks_dir/#\~/$HOME}"
 	if [[ -z "${hooks_dir}" ]]; then
 		# A global value would override the system one, silently displacing
 		# whatever the administrator (or their hook manager) set up.
-		system_hooks_dir="$(git config --system core.hooksPath 2>/dev/null || true)"
+		system_hooks_dir="$(git -C / config --system core.hooksPath 2>/dev/null || true)"
 		if [[ -n "${system_hooks_dir}" ]]; then
 			echo "ERROR: core.hooksPath is already set system-wide to ${system_hooks_dir}; a global value would override it." >&2
 			echo "       Nothing was changed." >&2
@@ -112,16 +165,84 @@ if [[ "${scope}" = "global" ]]; then
 	fi
 else
 	global=false
-	git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || {
+	# shellcheck source=../scripts/mount-projects.sh disable=SC1091
+	source "${ROOT_DIR}/scripts/mount-projects.sh"
+	# shellcheck source=../scripts/lib/git-box.sh disable=SC1091
+	source "${ROOT_DIR}/scripts/lib/git-box.sh"
+	resolve_data_roots
+	trap git_box_cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	here="$(pwd -P)"
+	named="$(pwd)"
+	# Host git must not find the project here.
+	cd /
+	git_box_locate "${here}" "${named}"
+	identity="${BOX_IDENTITY}"
+	if [[ "${BOX_KIND}" = none ]]; then
 		echo "ERROR: not a git repository" >&2
 		exit 1
-	}
+	fi
+	if [[ -n "${BOX_TOP}" ]]; then git_box_require; fi
+	hooks_dir=""
+	git_box_read_only
+	if [[ -z "${BOX_TOP}" ]] || ! git_box_prepare || ! git_box_task 300 hook_setting git-box-hooks.sh -- read; then
+		# shellcheck disable=SC2312 # display only
+		echo "ERROR: $(git_box_clean "${BOX_WHY:-git cannot read the repository}")." >&2
+		git_box_show_fix >&2
+		exit 1
+	fi
+	git_common_dir="${BOX_COMMON}"
+	repo_root="${here}"
+	[[ "${BOX_KIND}" != repo ]] || repo_root="${BOX_TOP}"
 	# Where git itself looks for hooks: honours core.hooksPath from the repo,
 	# global or system config, which a hard-coded .git/hooks does not.
-	hooks_dir="$(git rev-parse --path-format=absolute --git-path hooks)"
-	repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+	if [[ -n "${hooks_path_empty}" ]]; then
+		echo "ERROR: core.hooksPath is set to nothing, so git does not run hooks from .git/hooks. Nothing was installed." >&2
+		# No pager: the project's config can name one, and git would run it.
+		echo "       Remove the setting, then run this again. To see where it is:" >&2
+		echo "         git --no-pager config --show-origin --get-all core.hooksPath" >&2
+		exit 1
+	elif [[ -z "${hooks_dir}" ]]; then
+		hooks_dir="${git_common_dir}/hooks"
+	else
+		[[ "${hooks_dir}" = /* ]] || hooks_dir="${BOX_TOP}/${hooks_dir}"
+		hooks_dir="$(realpath -ms -- "${hooks_dir}")"
+		# shellcheck disable=SC2312 # when that fails, the two differ
+		if [[ "$(git_box_clean "${hooks_dir}")" != "${hooks_dir}" ]]; then
+			echo "ERROR: core.hooksPath has characters that cannot be shown: $(git_box_word "${hooks_dir}"). Nothing was installed." >&2
+			exit 1
+		fi
+	fi
+	if [[ "${hooks_dir}" = "${git_common_dir}/hooks" && (-L "${hooks_dir}" || -L "${hooks_dir}/pre-push") ]]; then
+		echo "ERROR: ${hooks_dir}, or the pre-push hook in it, is a symbolic link. Nothing was installed:" >&2
+		echo "       the hook would be written to wherever the link points. Remove the link first." >&2
+		exit 1
+	fi
 fi
 hook_dst="${hooks_dir}/pre-push"
+
+# An agent may have chosen the file the config names, so it is not read. If it
+# sets core.hooksPath, the hook would be in place and never run.
+if [[ -n "${hidden_include}" ]]; then
+	# shellcheck disable=SC2312 # display only
+	included="this repository's git config includes $(git_box_clean "${hidden_include}"),"
+	if [[ "${force}" = "1" ]]; then
+		echo "WARNING: ${included}" >&2
+		echo "         which RiotBox does not read. If it sets core.hooksPath, git does not run this hook." >&2
+	else
+		{
+			echo "ERROR: ${included}"
+			echo "       which is outside the project, so RiotBox does not read it. It could set core.hooksPath,"
+			echo "       and git would then never run the hook. Nothing was installed. See where git looks:"
+			# shellcheck disable=SC2312 # display only
+			echo "  git -C $(git_box_word "${repo_root}") config --get core.hooksPath"
+			echo "If that prints nothing, re-run with --force, which also replaces a pre-push hook that is not"
+			echo "RiotBox's. If it prints a directory, call this from the pre-push hook there: ${hook_src}"
+		} >&2
+		exit 1
+	fi
+fi
 
 # ── Detect known hook managers ──────────────────────────────────────────
 # Auto-merging into a managed hook tree (lefthook.yml, .husky/, etc.) is
@@ -166,6 +287,19 @@ EOF
 	)
 fi
 
+# change_repo <setting> <what a failure leaves> — git-box-hooks.sh install, or
+# exit with the reason.
+change_repo() {
+	if git_box_relocate "${here}" "${named}" "${identity}" && git_box_allow_write entry && git_box_prepare && cp -- "${hook_src}" "${GIT_BOX_IN}/pre-push" &&
+		git_box_task 300 : git-box-hooks.sh "$1" -- install; then
+		return 0
+	fi
+	[[ "${GIT_BOX_FAIL:-}" != hook-link ]] || BOX_WHY="${hooks_dir}, or the pre-push hook in it, is a symbolic link"
+	# shellcheck disable=SC2312 # display only
+	echo "ERROR: $2: $(git_box_clean "${BOX_WHY}")." >&2
+	exit 1
+}
+
 # ── Refuse a target git will not run, or must not be overwritten ───────────
 # Writing to .git/hooks while core.hooksPath points elsewhere would install a
 # hook git never runs, and writing into a directory a manager or another tool
@@ -173,7 +307,7 @@ fi
 hook_needed=true
 if [[ "${global}" = true ]]; then
 	if [[ "${global_needs_hookspath}" = false && "${hooks_dir}" != "${default_global_dir}" ]] &&
-		! grep -qs 'RIOTBOX-HOOK' "${hook_dst}"; then
+		! has_marker "${hook_dst}"; then
 		echo "ERROR: core.hooksPath is already set globally to ${hooks_dir}, which is not RiotBox's." >&2
 		echo "       Nothing was changed." >&2
 		echo "" >&2
@@ -181,12 +315,18 @@ if [[ "${global}" = true ]]; then
 		exit 1
 	fi
 elif [[ "${hooks_dir}" != "${git_common_dir}/hooks" ]]; then
-	if grep -qs 'RIOTBOX-HOOK' "${hook_dst}"; then
+	# shellcheck disable=SC2310 # an answer
+	if is_hook "${hook_dst}"; then
 		echo "The RiotBox pre-push hook already guards this repo through core.hooksPath (${hooks_dir}); no repo hook needed."
 		hook_needed=false
 	else
 		echo "ERROR: core.hooksPath points git at ${hooks_dir}, not .git/hooks, so a hook installed" >&2
 		echo "       in .git/hooks would never run. Nothing was installed." >&2
+		if has_marker "${hook_dst}"; then
+			echo "       The pre-push hook there names RiotBox but is not the hook of this release, or" >&2
+			echo "       cannot be executed. It can be an older one (for your global hook, run" >&2
+			echo "       'riotbox install-hooks global'), or a session changed it." >&2
+		fi
 		echo "" >&2
 		if [[ -n "${detected_manager}" ]]; then
 			echo "Detected hook manager: ${detected_manager}" >&2
@@ -200,7 +340,7 @@ fi
 
 if [[ "${hook_needed}" = true ]]; then
 	if [[ -f "${hook_dst}" ]]; then
-		if grep -q 'RIOTBOX-HOOK' "${hook_dst}"; then
+		if has_marker "${hook_dst}"; then
 			echo "Updating existing RiotBox pre-push hook."
 		elif [[ "${force}" = "1" ]]; then
 			echo "Overwriting existing pre-push hook at ${hook_dst} (--force)."
@@ -237,13 +377,17 @@ if [[ "${hook_needed}" = true ]]; then
 				exit 1
 			fi
 		fi
-		git config --global core.hooksPath "${hooks_dir}"
+		git -C / config --global core.hooksPath "${hooks_dir}"
 		echo "Set core.hooksPath to ${hooks_dir}"
 	fi
 
-	mkdir -p "${hooks_dir}"
-	cp "${hook_src}" "${hook_dst}"
-	chmod +x "${hook_dst}"
+	if [[ "${global}" = true ]]; then
+		mkdir -p "${hooks_dir}"
+		cp "${hook_src}" "${hook_dst}"
+		chmod +x "${hook_dst}"
+	else
+		change_repo GB_HOOK=1 "nothing was changed"
+	fi
 	echo "Installed pre-push hook to ${hook_dst}"
 	if [[ -n "${detected_manager}" ]]; then
 		echo ""
@@ -272,36 +416,42 @@ fi
 AI_NOTES_REF="refs/notes/ai"
 NOTES_REF_GLOB="refs/notes/*"
 
+# set_rewrite_ref <value>
+set_rewrite_ref() {
+	if [[ "${global}" = true ]]; then
+		git -C / config --global --add notes.rewriteRef "$1"
+	else
+		change_repo "GB_REWRITEREF=$1" "the pre-push hook is in place, but notes.rewriteRef was not set (you can run this again)"
+	fi
+}
+
 if [[ "${global}" = true ]]; then
-	notes_scope=(--global)
-else
-	notes_scope=(--local)
+	# shellcheck disable=SC2312 # not set is an answer
+	mapfile -t notes_refs < <(git -C / config --global --get-all notes.rewriteRef 2>/dev/null)
 fi
 
 # Setting this key REPLACES git's default rather than extending it, so what is
 # already there decides what is safe to write.
-notes_refs_raw="$(git config "${notes_scope[@]}" --get-all notes.rewriteRef 2>/dev/null || true)"
-
-if [[ -z "${notes_refs_raw}" ]]; then
+if [[ ${#notes_refs[@]} -eq 0 ]]; then
 	# Unset: the glob covers the ai ref AND keeps refs/notes/commits working,
 	# which naming the ai ref alone would silently switch off.
-	git config "${notes_scope[@]}" notes.rewriteRef "${NOTES_REF_GLOB}"
+	set_rewrite_ref "${NOTES_REF_GLOB}"
 	echo "Set notes.rewriteRef to ${NOTES_REF_GLOB} so attribution notes survive a rebase."
 else
 	notes_covered=false
-	while IFS= read -r ref; do
+	for ref in "${notes_refs[@]}"; do
 		if [[ "${ref}" = "${AI_NOTES_REF}" || "${ref}" = "${NOTES_REF_GLOB}" ]]; then
 			notes_covered=true
 			break
 		fi
-	done <<<"${notes_refs_raw}"
+	done
 
 	if [[ "${notes_covered}" = true ]]; then
 		echo "notes.rewriteRef already carries ${AI_NOTES_REF} — left as configured."
 	else
 		# Appended, never overwritten: the existing value is carrying the
 		# user's own notes and replacing it would strand those instead.
-		git config "${notes_scope[@]}" --add notes.rewriteRef "${AI_NOTES_REF}"
+		set_rewrite_ref "${AI_NOTES_REF}"
 		echo "Added ${AI_NOTES_REF} to notes.rewriteRef so attribution notes survive a rebase."
 	fi
 fi

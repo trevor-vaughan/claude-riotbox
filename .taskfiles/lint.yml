@@ -30,6 +30,8 @@ tasks:
         {{.ROOT_DIR}}/os/*/*.sh \
         {{.ROOT_DIR}}/tests/lib/*.sh \
         {{.ROOT_DIR}}/tests/lib/engine-stub/podman \
+        {{.ROOT_DIR}}/tests/lib/git-box-engine/local/podman \
+        {{.ROOT_DIR}}/tests/lib/git-box-engine/real/podman \
         {{.ROOT_DIR}}/internal/sessionkey/testdata/*.sh
 
   hadolint:
