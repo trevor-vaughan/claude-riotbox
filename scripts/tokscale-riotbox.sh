@@ -53,6 +53,9 @@ trap 'echo "tokscale-riotbox: failed at line ${LINENO}" >&2' ERR
 RIOTBOX_DATA_DIR="${RIOTBOX_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/riotbox}"
 RIOTBOX_STATE_ROOT="${RIOTBOX_STATE_ROOT:-${XDG_DATA_HOME:-${HOME}/.local/share}/riotbox-state}"
 TOKSCALE_BIN="${TOKSCALE_BIN:-}"
+# A relative cache would be looked up in the current directory, which can be a
+# project, and what is found there is run.
+[[ "${NPM_CONFIG_CACHE:-/}" == /* ]] || export NPM_CONFIG_CACHE="${HOME}/.npm"
 NPX_CACHE="${NPM_CONFIG_CACHE:-${HOME}/.npm}/_npx"
 
 # Resolve a runnable tokscale binary, priming the npx cache if needed. Any
@@ -79,7 +82,9 @@ resolve_tokscale_bin() {
 	cached="$(find "${NPX_CACHE}" -type f -path '*@tokscale/cli-*/bin/tokscale' -print -quit 2>/dev/null || true)"
 	if [[ -z "${cached}" ]] && command -v npx >/dev/null 2>&1; then
 		echo "tokscale-riotbox: priming tokscale via npx (one-time, needs network)…" >&2
-		npx --yes tokscale@latest --version >/dev/null 2>&1 || true
+		# Not in the current directory: npx obeys the .npmrc and the node_modules
+		# of a project, which name the program it runs, and the agent writes both.
+		(cd / && npx --yes tokscale@latest --version) >/dev/null 2>&1 || true
 		cached="$(find "${NPX_CACHE}" -type f -path '*@tokscale/cli-*/bin/tokscale' -print -quit 2>/dev/null || true)"
 	fi
 	[[ -n "${cached}" ]] && printf '%s\n' "${cached}"

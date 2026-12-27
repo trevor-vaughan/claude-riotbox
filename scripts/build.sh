@@ -22,6 +22,9 @@ source "${SCRIPT_DIR}/lib/env-bool.sh"
 # shellcheck disable=SC2310 # it has already said why it failed
 env_bool_check RIOTBOX_NONINTERACTIVE_BUILD || exit 1
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# Go, and other tools that are asked for their version here, obey files of the
+# current directory, which can be a project.
+cd "${PROJECT_DIR}"
 if ! VERSION="$(cat "${PROJECT_DIR}/VERSION")" || [[ -z "${VERSION}" ]]; then
 	echo "ERROR: ${PROJECT_DIR}/VERSION is missing or empty; not a riotbox checkout or install." >&2
 	exit 1
@@ -264,7 +267,9 @@ fi
 
 # ── 4. Go ──────────────────────────────────────────────────────────────────
 if command -v go &>/dev/null; then
-	GO_VERSION="$(go version | awk '{print $3}' | sed 's/^go//')"
+	# local: the go.mod of a RiotBox checkout can ask for a newer Go, which an
+	# older one would download and report instead of itself.
+	GO_VERSION="$(GOTOOLCHAIN=local go version | awk '{print $3}' | sed 's/^go//')"
 	echo "→ Go version: ${GO_VERSION}"
 else
 	GO_VERSION=""

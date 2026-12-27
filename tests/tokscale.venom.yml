@@ -4,6 +4,50 @@ vars:
   riotbox_dir: "{{.root}}"
 
 testcases:
+  # npx obeys the .npmrc, package.json and node_modules of the directory it runs
+  # in, which name the registry, and so the program.
+  - name: tokscale is not fetched from within the current directory
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          mkdir -p "${T}/bin" "${T}/home" "${T}/project"
+          printf '#!/bin/sh\npwd >>"%s/cwd"\nmkdir -p "%s/cache/_npx/x/node_modules/@tokscale/cli-x/bin"\nprintf "#!/bin/sh\\necho ran in \\$(pwd)\\n" >"%s/cache/_npx/x/node_modules/@tokscale/cli-x/bin/tokscale"\nchmod +x "%s/cache/_npx/x/node_modules/@tokscale/cli-x/bin/tokscale"\n' "${T}" "${T}" "${T}" "${T}" >"${T}/bin/npx"
+          printf '#!/bin/sh\nshift; exec "$@"\n' >"${T}/bin/unshare"; chmod +x "${T}/bin/npx" "${T}/bin/unshare"
+          ! command -v tokscale >/dev/null || { echo "TOKSCALE_SKIPPED: installed here"; exit 0; }
+          cd "${T}/project"
+          out="$(HOME="${T}/home" XDG_DATA_HOME="${T}/xdg" NPM_CONFIG_CACHE="${T}/cache" PATH="${T}/bin:${PATH}" bash "$(cd - >/dev/null; realpath "{{.riotbox_dir}}")/scripts/tokscale-riotbox.sh")"; echo "${out}"
+          [ "$(cat "${T}/cwd")" = / ] || { echo "BAD: npx ran in $(cat "${T}/cwd")"; exit 1; }
+          # tokscale itself keeps the directory, for the paths in its arguments.
+          [ "${out}" = "ran in $(realpath "${T}/project")" ]
+          echo "TOKSCALE_FETCH_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldMatchRegex "TOKSCALE_FETCH_OK|TOKSCALE_SKIPPED"
+
+  - name: a relative npm cache does not lead into the current directory
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+          ! command -v tokscale >/dev/null || { echo "TOKSCALE_SKIPPED: installed here"; exit 0; }
+          bin="_npx/x/node_modules/@tokscale/cli-x/bin"; root="$(realpath "{{.riotbox_dir}}")"
+          mkdir -p "${T}/bin" "${T}/home/.npm/${bin}" "${T}/project/cache/${bin}"
+          printf '#!/bin/sh\necho planted\n' >"${T}/project/cache/${bin}/tokscale"
+          printf '#!/bin/sh\necho own\n' >"${T}/home/.npm/${bin}/tokscale"
+          printf '#!/bin/sh\nshift; exec "$@"\n' >"${T}/bin/unshare"
+          printf '#!/bin/sh\nexit 1\n' >"${T}/bin/npx"
+          chmod +x "${T}/bin"/* "${T}/home/.npm/${bin}/tokscale" "${T}/project/cache/${bin}/tokscale"
+          cd "${T}/project"
+          out="$(HOME="${T}/home" XDG_DATA_HOME="${T}/xdg" NPM_CONFIG_CACHE=cache PATH="${T}/bin:${PATH}" bash "${root}/scripts/tokscale-riotbox.sh")"; echo "ran: ${out}"
+          [ "${out}" = own ]
+          echo "TOKSCALE_CACHE_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldMatchRegex "TOKSCALE_CACHE_OK|TOKSCALE_SKIPPED"
+
   - name: every agent's session store becomes a tokscale scan root
     steps:
       - type: exec
