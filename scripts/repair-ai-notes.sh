@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Functions here return their verdict, so testing one in a condition is its
 # use, and every one handles its own failures. git_box_run and git_box_task
-# call the ones that take a line or a message (SC2317).
-# shellcheck disable=SC2310,SC2312,SC2317
+# call the ones that take a line or a message (SC2317,
+# SC2329).
+# shellcheck disable=SC2310,SC2312,SC2317,SC2329
 # ─────────────────────────────────────────────────────────────────────────────
 # repair-ai-notes.sh — Reattach orphaned git-ai attribution notes.
 #

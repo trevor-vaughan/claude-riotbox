@@ -28,6 +28,9 @@ FROM quay.io/centos/centos:stream10
 # failure is the same deceptive shape: `file x | grep -q text` cannot tell
 # "binary" from "file is not installed", so every file reports
 # "(binary file)" and the text-diff path goes untested.
+#
+# procps-ng is here for `ps`, which cases in git-box and repo-commands use to
+# find the process to signal. The base image does not ship it.
 RUN dnf -y install \
         acl \
         bash \
@@ -36,6 +39,7 @@ RUN dnf -y install \
         git \
         gnupg2 \
         podman \
+        procps-ng \
         fuse-overlayfs \
         jq \
         util-linux \

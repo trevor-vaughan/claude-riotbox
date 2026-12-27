@@ -470,7 +470,7 @@ config_copy_src="${RIOTBOX_ACTIVE_CONFIG_DIR}"
 # _agents_sync_back — let each agent take back what a session renewed of the
 # sign-ins its host_sync gave out. When the terminal closes before the session
 # ends, the next launch's host_sync does it.
-# shellcheck disable=SC2317 # called by _launch_on_exit
+# shellcheck disable=SC2317,SC2329 # called by _launch_on_exit
 _agents_sync_back() {
 	local agent
 	# shellcheck disable=SC2154 # AGENT_REGISTRY is set by agents/registry.sh, sourced by setup_projects
@@ -479,7 +479,7 @@ _agents_sync_back() {
 		! declare -F "agent_${agent}_host_sync_back" >/dev/null || agent_call "${agent}" host_sync_back "${RIOTBOX_STATE_ROOT}" || :
 	done
 }
-# shellcheck disable=SC2317 # called by the EXIT trap
+# shellcheck disable=SC2317,SC2329 # called by the EXIT trap
 _launch_on_exit() {
 	local rc=$?
 	trap '' INT TERM HUP
