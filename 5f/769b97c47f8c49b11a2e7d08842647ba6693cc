@@ -1,0 +1,49 @@
+THREAT_MODEL.md
+  s_2a363cc5c5375e::t_ea6cd62c12e81b 243,263-273,282-285,363-369,371-372,553,799-802,823-831,836-838,840-848,1159-1164,1250-1252,1865
+docs/dev/adding-an-agent.md
+  s_2a363cc5c5375e::t_9d586f0aa376cf 21,60
+docs/dev/agent-contract.md
+  s_2a363cc5c5375e::t_4274a8b50ae160 5-6,331-334,360,363-365,389
+docs/dev/host-config.md
+  s_2a363cc5c5375e::t_b5daf80f4e2fc5 35-36,66-67,73
+docs/dev/mount-projects.md
+  s_2a363cc5c5375e::t_c40a071f6ec7c8 39-45,47-49,118-126,172,177-178
+docs/usage/commands-and-tools.md
+  s_2a363cc5c5375e::t_6a4f5fb5539dad 99,124,128
+docs/usage/egress.md
+  s_2a363cc5c5375e::t_45ce86d7a347e9 631-637,730
+docs/usage/getting-started.md
+  s_2a363cc5c5375e::t_86d16e949b1d2e 105
+docs/usage/installation.md
+  s_2a363cc5c5375e::t_f5b5521d7d81e9 150-151
+docs/usage/mounts.md
+  s_2a363cc5c5375e::t_c4fb66b37575f5 13,29-30,37
+docs/usage/session-state.md
+  s_2a363cc5c5375e::t_36dd2d1865cffa 69
+libexec/host-config-notice.sh
+  s_2a363cc5c5375e::t_0110e1d8c48989 5-6,8-11,15,24,27-39
+libexec/setup.sh
+  s_2a363cc5c5375e::t_8006965ac3e599 369
+tests/agents.venom.yml
+  s_2a363cc5c5375e::t_b1f76e991eccf0 248-272
+tests/host-config-optin.venom.yml
+  s_2a363cc5c5375e::t_919c8c51254312 50,56,143-146,197-201,211-218,224-279,320,325,332-336
+tests/setup.venom.yml
+  s_2a363cc5c5375e::t_7d3634c1abadfe 45-46,62-63,78-79,97-98,102,115-119,454-455,1006-1007,1150-1151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5f769b97c47f8c49b11a2e7d08842647ba6693cc",
+  "prompts": {},
+  "sessions": {
+    "s_2a363cc5c5375e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbbbecfa-12c5-4860-8df5-21a52295b174",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
