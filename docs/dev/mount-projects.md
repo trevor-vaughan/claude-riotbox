@@ -225,7 +225,7 @@ record (only a launch may let `overlay-accept` act); it moves the dir holding
 the evidence last so an interrupted move can finish; and it refuses while a
 running container mounts the old dirs. Backup stores
 (`libexec/checkpoint.sh`) keep the unhashed mangling deliberately: each store
-records its project in `remote.origin.url`, and a push into a store whose origin
+records its project in `remote.origin.url`, and an import into a store whose origin
 differs is refused.
 
 ## Package-cache volumes follow `RIOTBOX_CACHE_SCOPE`

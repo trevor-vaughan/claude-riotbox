@@ -193,6 +193,10 @@ testcases:
           printf 'RIOTBOX_AGENT="no such\nagent"\nRIOTBOX_OTHER=x\n' >"${conf}"; chmod 600 "${conf}"
           rc=0; out="$(HOME="${TMP}/home" TMPDIR="${TMP}/none" "{{.root}}/bin/riotbox" "${TMP}/p" 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"
           [ "${rc}" -eq 2 ] && grep -q 'got: no such' <<<"${out}" || { echo "BAD: the config's value did not arrive"; exit 1; }
+          # What a config leaves running does not hold the launch up.
+          printf 'sleep 30 &\nRIOTBOX_AGENT=left\n' >"${conf}"
+          rc=0; out="$(HOME="${TMP}/home" timeout 10 "{{.root}}/bin/riotbox" "${TMP}/p" 2>"${TMP}/err" </dev/null)" || rc=$?; echo "rc=${rc} $(<"${TMP}/err")"
+          [ "${rc}" -eq 2 ] && grep -q 'got: left' "${TMP}/err" || { echo "BAD: waits for a program of the config"; exit 1; }
           # A config that fails ends the launch.
           echo 'return 3' >"${conf}"
           rc=0; out="$(HOME="${TMP}/home" TMPDIR="${TMP}/none" "{{.root}}/bin/riotbox" --agent none "${TMP}/p" 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"

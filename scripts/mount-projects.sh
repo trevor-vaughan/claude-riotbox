@@ -7,6 +7,8 @@
 #   1. Sourced (existing taskfile scripts). Sets these variables:
 #        PROJECT_DIRS         — bash array of resolved host paths, each once
 #        PROJECT_DIRS_GIVEN   — the same, as given: repeats kept
+#        PROJECT_NAMED        — for each of PROJECT_DIRS, the absolute path it
+#                               was given by, links kept
 #        PROJECT_VOLUME_FLAGS — -v flags for podman/docker run (includes
 #                               riotbox session mount)
 #        PROJECT_SUMMARY      — human-readable list for status output
@@ -150,6 +152,8 @@ generate_container_name() {
 #   RIOTBOX_TRACE_ROOT  one dir per RIOTBOX_EXEC_TRACE launch (libexec/trace-lib.sh)
 # plus the Context Mode ledger root shared by every session:
 #   RIOTBOX_LEDGER_ROOT $RIOTBOX_CONTEXT_LEDGER, else beside the others
+# and RIOTBOX_DATA_ROOTS, an array of all of them, for whoever guards them: a new
+# root belongs in it too.
 # The one place any of them is spelled out for the launch and the session
 # commands, which call this rather than deriving the paths again
 # (scripts/ctx-stats.sh does not source this file and keeps its own ledger
@@ -163,6 +167,7 @@ resolve_data_roots() {
 	# shellcheck disable=SC2034  # used by caller after sourcing
 	RIOTBOX_TRACE_ROOT="${data_home}/riotbox-trace"
 	RIOTBOX_LEDGER_ROOT="${RIOTBOX_CONTEXT_LEDGER:-${data_home}/riotbox-context-mode}"
+	RIOTBOX_DATA_ROOTS=("${RIOTBOX_DATA_DIR}" "${RIOTBOX_STATE_ROOT}" "${RIOTBOX_EGRESS_ROOT}" "${RIOTBOX_TRACE_ROOT}" "${RIOTBOX_LEDGER_ROOT}")
 }
 
 # Lightweight resolver: populates PROJECT_DIRS (each project once), PROJECT_DIRS_GIVEN, PROJECT_SUMMARY,
@@ -174,6 +179,7 @@ resolve_projects() {
 	local -A _seen=()
 	PROJECT_DIRS=()
 	PROJECT_DIRS_GIVEN=()
+	declare -gA PROJECT_NAMED=()
 	PROJECT_SUMMARY=""
 
 	# Default to current directory if no projects specified
@@ -204,6 +210,8 @@ resolve_projects() {
 		# mounted once, counted once, keyed once. PROJECT_DIRS_GIVEN keeps
 		# the list as given, which older releases keyed (legacy_session_key).
 		PROJECT_DIRS_GIVEN+=("${resolved}")
+		# shellcheck disable=SC2034  # used by caller after sourcing
+		PROJECT_NAMED["${resolved}"]="$(cd "${p}" && pwd)"
 		if [[ -z "${_seen["${resolved}"]:-}" ]]; then
 			_seen["${resolved}"]=1
 			PROJECT_DIRS+=("${resolved}")
@@ -451,7 +459,7 @@ warn_projects_containing_data() {
 	local root path ancestor real label proj hits i k warned=0
 	local -a chain labels=() anc_paths=() anc_roots=()
 	local seen=$'\n'
-	for root in "${RIOTBOX_DATA_DIR}" "${RIOTBOX_STATE_ROOT}" "${RIOTBOX_LEDGER_ROOT}"; do
+	for root in "${RIOTBOX_DATA_ROOTS[@]}"; do
 		path="${root}"
 		[[ "${path}" == /* ]] || path="${PWD}/${path}"
 		while [[ "${path}" == *//* ]]; do

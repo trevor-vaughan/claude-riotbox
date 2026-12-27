@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Stand-in engine for the git box (scripts/lib/git-box.sh), so that suites
+# which only need a checkpoint run where podman cannot. A box sees the same
+# paths inside as outside, so `run` executes the box's command right here.
+# Nothing is confined: anything about isolation must run on real podman
+# (tests/host-git.venom.yml, tests/git-box-e2e.venom.yml).
+#
+# It refuses a flag it does not know and a run without the box's isolation
+# flags, so the flags cannot change unnoticed. For tests of the host side:
+#   GIT_BOX_STUB_LOG=<file>     append each mount and flag, one per line
+#   GIT_BOX_STUB_FAIL=1         fail as an engine without the image does
+#   GIT_BOX_STUB_PATH=<dir>     put this directory in front of the box's PATH
+#   GIT_BOX_STUB_AFTER=<script> after the box's command, run this with OUT set
+#                               to the box's output directory: a lying box
+set -euo pipefail
+
+case "${1:-}" in
+rm) exit 0 ;;
+images)
+	[[ -n "${GIT_BOX_STUB_FAIL:-}" ]] || echo 0123456789ab
+	exit 0
+	;;
+run) shift ;;
+*)
+	echo "git-box stub: unexpected command: $*" >&2
+	exit 125
+	;;
+esac
+if [[ -n "${GIT_BOX_STUB_FAIL:-}" ]]; then
+	echo "Error: ${IMAGE_NAME:-riotbox}: image not known" >&2
+	exit 125
+fi
+
+seen=" " entry="" out=""
+note() { [[ -z "${GIT_BOX_STUB_LOG:-}" ]] || printf '%s\n' "$1" >>"${GIT_BOX_STUB_LOG}"; }
+while [[ "${1:-}" == -* ]]; do
+	case "$1" in
+	--name | --user | --tmpfs | -v)
+		note "$1 $2"
+		seen+="$1=${2} "
+		if [[ "$1" == -v ]]; then
+			[[ -e "${2%%:*}" ]] || {
+				echo "Error: statfs ${2%%:*}: no such file or directory" >&2
+				exit 125
+			}
+			[[ "${2%%:*}" != */out ]] || out="${2%%:*}"
+		fi
+		shift 2
+		;;
+	--entrypoint=*)
+		entry="${1#*=}"
+		shift
+		;;
+	--rm | --pull=never | --network=none | --cap-drop=ALL | --security-opt=no-new-privileges | \
+		--security-opt=label=disable | --read-only | --init=false | --log-driver=none | \
+		--http-proxy=false | --sig-proxy=false | --userns=keep-id:*)
+		note "$1"
+		seen+="$1 "
+		shift
+		;;
+	*)
+		echo "git-box stub: unexpected flag: $1" >&2
+		exit 125
+		;;
+	esac
+done
+for flag in --rm --pull=never --network=none --cap-drop=ALL --security-opt=no-new-privileges --read-only --log-driver=none; do
+	[[ "${seen}" == *" ${flag} "* ]] || {
+		echo "git-box stub: the box runs without ${flag}" >&2
+		exit 125
+	}
+done
+shift # the image
+rc=0
+command=("$@")
+if [[ -n "${GIT_BOX_STUB_PATH:-}" ]]; then
+	command=("${command[@]/#PATH=/PATH=${GIT_BOX_STUB_PATH}:}")
+fi
+"${entry}" "${command[@]}" || rc=$?
+[[ -z "${GIT_BOX_STUB_AFTER:-}" || -z "${out}" ]] || OUT="${out}" bash "${GIT_BOX_STUB_AFTER}"
+exit "${rc}"

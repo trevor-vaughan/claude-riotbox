@@ -144,8 +144,10 @@ riotbox_config_values() (
 	# shellcheck disable=SC2310 # it has already said why it failed
 	riotbox_config_vet || exit 1
 	for _riotbox_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
+		# Without 3, which a program that the config leaves running would hold
+		# open: the caller reads to the end.
 		# shellcheck disable=SC1090
-		source "${_riotbox_config}" || exit 1
+		source "${_riotbox_config}" 3>&- || exit 1
 	done
 	for _riotbox_name in "$@"; do
 		[[ -z "${!_riotbox_name:-}" ]] || printf '%s=%s\0' "${_riotbox_name}" "${!_riotbox_name}" >&3

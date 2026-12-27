@@ -115,6 +115,15 @@ jobs:
       - name: Config protection end-to-end (host podman)
         run: task test:config-e2e MODE=llm
 
+      - name: Git box and hostile repositories end-to-end (host podman)
+        run: |
+          set -euo pipefail
+          # reown needs git-filter-repo on the host; the test image has it.
+          podman run --rm --entrypoint cat localhost/riotbox-test /usr/local/bin/git-filter-repo |
+            sudo tee /usr/local/bin/git-filter-repo >/dev/null
+          sudo chmod 0755 /usr/local/bin/git-filter-repo
+          task test:gitbox-e2e MODE=llm
+
       - name: Run Go suites (LLM-readable copy of failures)
         if: failure() && steps.tests.outcome == 'failure'
         run: task go:test MODE=llm

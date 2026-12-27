@@ -24,6 +24,10 @@ set -euo pipefail
 # Keep this list in sync with scripts/reown-commits.sh CONTAINER_EMAILS.
 CONTAINER_EMAIL_REGEX='^(llm@riotbox|claude@riotbox|llm@localhost|riotbox@local)$'
 
+# A replacement ref shows another object than the one that is pushed. The
+# repository's own hook, called below, gets the setting as it was.
+raw_git() { GIT_NO_REPLACE_OBJECTS=1 git "$@"; }
+
 # git sends the pushed refs on stdin; read it once so the chained hook can
 # be given the same lines.
 push_refs="$(cat)"
@@ -42,8 +46,8 @@ while read -r _local_ref local_oid _remote_ref _remote_oid; do
 	# An annotated tag carries its own identity (the tagger), which the commit
 	# range below never sees. Check every tag object in the chain.
 	tag_oid="${local_oid}"
-	while [[ "$(git cat-file -t "${tag_oid}" 2>/dev/null)" = "tag" ]]; do
-		if ! tag_header="$(git cat-file tag "${tag_oid}" 2>/dev/null)"; then
+	while [[ "$(raw_git cat-file -t "${tag_oid}" 2>/dev/null)" = "tag" ]]; do
+		if ! tag_header="$(raw_git cat-file tag "${tag_oid}" 2>/dev/null)"; then
 			echo "ERROR: Push blocked — could not inspect the tag ${tag_oid}." >&2
 			exit 1
 		fi
@@ -64,19 +68,32 @@ while read -r _local_ref local_oid _remote_ref _remote_oid; do
 	# already on this remote's tracking refs. A URL remote matches no refs, so
 	# it scans the full history, the strict choice.
 	zero_oid="0000000000000000000000000000000000000000"
-	if [[ "${_remote_oid}" = "${zero_oid}" ]] || ! git cat-file -e "${_remote_oid}^{commit}" 2>/dev/null; then
+	if [[ "${_remote_oid}" = "${zero_oid}" ]] || ! raw_git cat-file -e "${_remote_oid}^{commit}" 2>/dev/null; then
 		range=("${local_oid}" --not "--remotes=${1:-}")
 	else
 		range=("${_remote_oid}..${local_oid}")
 	fi
 
-	# Look for commits authored or committed by any riotbox container identity.
-	# A failing git log blocks the push: an unchecked push is not a passing one.
-	if ! log_out="$(git log --format='%h%x09%ae%x09%ce%x09%s' "${range[@]}" -- 2>/dev/null)"; then
+	# Look for commits authored or committed by any riotbox container identity,
+	# in the raw objects: the config or a commit can name an encoding in which
+	# git log shows no address. A line of a message that looks like the start of
+	# an object can at most block a push.
+	# A failure here blocks the push: an unchecked push is not a passing one.
+	if ! bad_commits="$(raw_git rev-list "${range[@]}" -- 2>/dev/null | raw_git cat-file --batch 2>/dev/null |
+		LC_ALL=C tr '\000-\010\013-\037\177' '?' | LC_ALL=C awk -v re="${CONTAINER_EMAIL_REGEX}" '
+			function email(line) { return match(line, /<[^>]*>/) ? substr(line, RSTART + 1, RLENGTH - 2) : "" }
+			function report() { if (bad) print oid " " author " " committer " " subject; bad = 0 }
+			/^[0-9a-f]+ commit [0-9]+$/ && length($1) >= 40 {
+				report(); oid = substr($1, 1, 12); header = 1; author = committer = subject = ""; next
+			}
+			header == 1 && /^author / { author = email($0) }
+			header == 1 && /^committer / { committer = email($0); bad = (author ~ re || committer ~ re) }
+			header == 1 && /^$/ { header = 2; next }
+			header == 2 { subject = $0; header = 0 }
+			END { report() }')"; then
 		echo "ERROR: Push blocked — could not inspect the commits being pushed (${range[*]})." >&2
 		exit 1
 	fi
-	bad_commits="$(awk -F'\t' -v re="${CONTAINER_EMAIL_REGEX}" '$2 ~ re || $3 ~ re { print $1 " " $2 " " $3 " " $4 }' <<<"${log_out}")"
 	if [[ -n "${bad_commits}" ]]; then
 		echo "ERROR: Push blocked — found commits authored or committed by a riotbox container identity:" >&2
 		echo "" >&2

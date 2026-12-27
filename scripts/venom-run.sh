@@ -66,8 +66,8 @@ done
 # that launch without setting them fail. Unset every inherited RIOTBOX_*
 # variable except the test opt-ins below, which suites read from the caller;
 # suites export anything else they need themselves. A new caller opt-in must
-# be added to this allowlist. The config lookups point at an empty directory.
-allowed_opt_ins=" RIOTBOX_CONFIG_E2E RIOTBOX_EGRESS_E2E RIOTBOX_EGRESS_IMAGE RIOTBOX_REQUIRE_GIT_AI RIOTBOX_REQUIRE_CM_NODE RIOTBOX_TEST_NVAPIKEY "
+# be added to this allowlist. RiotBox's config lookups point at an empty directory.
+allowed_opt_ins=" RIOTBOX_CONFIG_E2E RIOTBOX_EGRESS_E2E RIOTBOX_EGRESS_IMAGE RIOTBOX_GITBOX_E2E RIOTBOX_GITBOX_IMAGE RIOTBOX_REQUIRE_GIT_AI RIOTBOX_REQUIRE_CM_NODE RIOTBOX_TEST_NVAPIKEY "
 # shellcheck disable=SC2312  # grep exits 1 when no RIOTBOX_* variable is set
 while IFS= read -r inherited_var; do
 	if [[ "${allowed_opt_ins}" != *" ${inherited_var} "* ]]; then
@@ -76,6 +76,17 @@ while IFS= read -r inherited_var; do
 done < <(compgen -e | grep '^RIOTBOX_')
 EMPTY_CONFIG_DIR="${OUTPUT_DIR}/empty-config"
 mkdir -p "${EMPTY_CONFIG_DIR}"
+# The one thing linked into it is podman's own configuration: storage.conf says
+# where the images are, so without it a suite on real podman does not find the
+# image its task has just built. A run started by a suite keeps the link.
+caller_config="${XDG_CONFIG_HOME:-${HOME}/.config}"
+if [[ "${caller_config}" != "${EMPTY_CONFIG_DIR}" ]]; then
+	if [[ -d "${caller_config}/containers" ]]; then
+		ln -sfn "${caller_config}/containers" "${EMPTY_CONFIG_DIR}/containers"
+	else
+		rm -f "${EMPTY_CONFIG_DIR}/containers"
+	fi
+fi
 export XDG_CONFIG_HOME="${EMPTY_CONFIG_DIR}" RIOTBOX_SYSCONF_DIR="${EMPTY_CONFIG_DIR}"
 
 cd "${OUTPUT_DIR}"

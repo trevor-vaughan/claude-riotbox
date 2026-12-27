@@ -102,3 +102,42 @@ tasks:
       TEST_MODE: '{{.MODE | default "human"}}'
     cmds:
       - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/config-protect-e2e.venom.yml"
+
+  gitbox-e2e:
+    desc: "Run the git box and hostile-repository suites against this host's podman (needs git-lfs, gpg and git-filter-repo; IMAGE=<image with git> skips the test image build; MODE=human|llm)"
+    deps:
+      - task: gitbox-image
+        vars:
+          IMAGE: "{{.IMAGE}}"
+      - ":go:build"
+    env:
+      RIOTBOX_GITBOX_E2E: "1"
+      RIOTBOX_GITBOX_IMAGE: '{{.IMAGE | default (printf "localhost/%s" .TEST_IMAGE)}}'
+      TEST_MODE: '{{.MODE | default "human"}}'
+      # Git isolation, as in `run`.
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_SYSTEM: /dev/null
+    cmds:
+      # The first container of a new image can take minutes from a slow disk.
+      # Have that behind us before the cases, which have a time limit, start.
+      - 'podman run --rm --pull=never --network=none --read-only --userns="keep-id:uid=$(id -u),gid=$(id -g)" --user "$(id -u):$(id -g)" --entrypoint=/usr/bin/env "${RIOTBOX_GITBOX_IMAGE}" git --version'
+      # One after the other: each box holds pipes, and podman runs in parallel
+      # suites can use up the user's quota of them.
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/git-box-e2e.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/git-box-attacks.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/git-box-parity.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/host-git.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/checkpoint-snapshot.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/checkpoint-init.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/checkpoints-verb.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/backup-prune.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/repair-ai-notes.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/install-hooks.venom.yml"
+      - "{{.ROOT_DIR}}/scripts/venom-run.sh tests/reown-commits.venom.yml"
+
+  gitbox-image:
+    internal: true
+    status:
+      - test -n "{{.IMAGE}}"
+    cmds:
+      - task: build

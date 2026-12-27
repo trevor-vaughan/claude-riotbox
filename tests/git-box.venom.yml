@@ -1,0 +1,1053 @@
+name: The git box — layouts, features and hostile output, without a container engine
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+  helpers: "{{.root}}/tests/lib/git-test-helpers.sh"
+
+# scripts/lib/git-box.sh runs a project's git in a container and
+# libexec/checkpoint.sh imports what comes out. Here a stand-in engine
+# (tests/lib/git-box-engine/local) runs the box's command locally, so these
+# cases cover everything but the confinement itself; that is the job of
+# tests/host-git.venom.yml and tests/git-box-e2e.venom.yml on real podman.
+
+testcases:
+  - name: Without a box there is no checkpoint, and that is said
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          before="$(cd "${REPO_DIR}" && find . -type f | sort | xargs sha256sum)"
+          out="$(GIT_BOX_STUB_FAIL=1 run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")" && rc=0 || rc=$?
+          echo "${out}"
+          [ "${rc}" -eq 0 ]
+          [ "$(cd "${REPO_DIR}" && find . -type f | sort | xargs sha256sum)" = "${before}" ] || { echo "BAD: the project was touched"; exit 1; }
+          out="$(CONTAINER_CMD=/nonexistent/podman run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q 'no container could start' <<<"${out}"
+          mkdir "${TEST_DIR}/plain"
+          out="$(GIT_BOX_STUB_FAIL=1 RIOTBOX_GIT_INIT=1 run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/plain")"; echo "${out}"
+          grep -q 'no checkpoint protection' <<<"${out}"
+          [ ! -e "${TEST_DIR}/plain/.git" ]
+          echo "nobox_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "nobox_ok=true"
+          - result.systemout ShouldContainSubstring "no container could start to run git in"
+          - result.systemout ShouldContainSubstring "image not known"
+          - result.systemout ShouldNotContainSubstring "(backed up"
+
+  # The rule itself. The box's PATH is fixed, so this wrapper sees host git only.
+  - name: On the host no git command runs in or on a project
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side; mkdir "${TEST_DIR}/plain"
+          for i in 1 2; do
+            (cd "${REPO_DIR}" && host_git_spy "${TEST_DIR}" && RIOTBOX_GIT_INIT=1 run_checkpoint "{{.riotbox_dir}}" . "${TEST_DIR}/linked" "${TEST_DIR}/plain")
+            sleep 1.1; echo x >>tracked.txt
+          done
+          [ "$(wc -l <"${TEST_DIR}/calls")" -gt 20 ] || { echo "FIXTURE INVALID: the wrapper saw nothing"; exit 1; }
+          # Every project is in there, and nothing else that git may touch.
+          host_git_untouched "${TEST_DIR}" "${TEST_DIR}"
+          echo "rule_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rule_ok=true"
+
+  - name: A self-contained project is mounted read-write, one that reaches outside read-only
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export GIT_BOX_STUB_LOG="${TEST_DIR}/flags"
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          cat "${GIT_BOX_STUB_LOG}"
+          grep -qx -- "-v ${REPO_DIR}:${REPO_DIR}:rw" "${GIT_BOX_STUB_LOG}"
+          grep -qx -- "--security-opt=label=disable" "${GIT_BOX_STUB_LOG}"
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          echo new >"${TEST_DIR}/linked/new.txt"
+          : >"${GIT_BOX_STUB_LOG}"
+          common="$(cd "${REPO_DIR}/.git" && find . -type f | sort | xargs sha256sum)"
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/linked")"
+          echo "${out}"; cat "${GIT_BOX_STUB_LOG}"
+          grep -qx -- "-v ${TEST_DIR}/linked:${TEST_DIR}/linked:ro" "${GIT_BOX_STUB_LOG}"
+          grep -qx -- "-v ${REPO_DIR}/.git:${REPO_DIR}/.git:ro" "${GIT_BOX_STUB_LOG}"
+          grep -qx -- "--security-opt=label=disable" "${GIT_BOX_STUB_LOG}"
+          [ "$(cd "${REPO_DIR}/.git" && find . -type f | sort | xargs sha256sum)" = "${common}" ] || { echo "BAD: store mode wrote to the repository"; exit 1; }
+          store="$(backup_path "${TEST_DIR}/linked")"
+          [ "$(git -C "${store}" show "$(snapshot_ref "${store}"):new.txt")" = new ]
+          echo "mounts_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "mounts_ok=true"
+          - result.systemout ShouldContainSubstring "The project itself holds no copy"
+
+  - name: A main checkout and its linked worktree launched together both back up, every time
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side; echo new >"${TEST_DIR}/linked/new.txt"
+          for i in 1 2; do
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" "${TEST_DIR}/linked")"; echo "${out}"
+            [ "$(grep -c '(backed up)' <<<"${out}")" -eq 2 ]
+            sleep 1.1
+          done
+          store="$(backup_path "${TEST_DIR}/linked")"
+          [ "$(git -C "${store}" show "$(snapshot_ref "${store}"):new.txt")" = new ]
+          store="$(backup_path "${REPO_DIR}")"
+          git -C "${store}" cat-file -e "$(snapshot_ref "${store}"):untracked.txt"
+          echo "together_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "together_ok=true"
+          - result.systemout ShouldNotContainSubstring "rejected"
+
+  # Whatever an agent makes a repository name must not become a mount.
+  - name: Git directories RiotBox must not open are refused
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export XDG_RUNTIME_DIR="${TEST_DIR}/runtime" GIT_BOX_STUB_LOG="${TEST_DIR}/flags"
+          fake() { mkdir -p "$1"/{objects/info,refs}; echo "ref: refs/heads/main" >"$1/HEAD"; }
+          refused() {
+            : >"${GIT_BOX_STUB_LOG}"
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "$1: ${out}"
+            [ ! -s "${GIT_BOX_STUB_LOG}" ] || { echo "BAD: $1: a box started"; exit 1; }
+            grep -q 'no checkpoint protection' <<<"${out}"
+          }
+          alt=.git/objects/info/alternates
+          fake "${XDG_RUNTIME_DIR}/r"; fake "${XDG_DATA_HOME}/riotbox/x"; fake "${XDG_DATA_HOME}/riotbox-state/x"
+          mkdir -p "${TEST_DIR}/home/info" "${TEST_DIR}/ob:j/info"; echo secret >"${TEST_DIR}/home/secret"
+          for path in "${XDG_RUNTIME_DIR}/r/objects" "${XDG_DATA_HOME}/riotbox/x/objects" "${TEST_DIR}/home" "${TEST_DIR}/ob:j" /proc/self/task; do
+            echo "${path}" >"${alt}"; refused "alternate ${path}"
+          done
+          rm "${alt}"; ln -s "${TEST_DIR}/home/secret" "${alt}"; refused "alternates as a link"; rm "${alt}"
+          # Seven stores in a chain, each borrowing from the next.
+          for i in 1 2 3 4 5 6 7; do
+            mkdir -p "${TEST_DIR}/chain${i}/info"; echo "${TEST_DIR}/chain$((i + 1))" >"${TEST_DIR}/chain${i}/info/alternates"
+          done
+          echo "${TEST_DIR}/chain1" >"${alt}"; refused "a chain of alternates"; rm "${alt}"
+          mv .git "${TEST_DIR}/saved"
+          for path in "${XDG_RUNTIME_DIR}/r" "${XDG_DATA_HOME}/riotbox/x" "${XDG_DATA_HOME}/riotbox-state/x" "${TEST_DIR}/home" "${TEST_DIR}/nothing"; do
+            echo "gitdir: ${path}" >.git; refused "gitdir ${path}"
+          done
+          printf 'gitdir: %s\nmore\n' "${TEST_DIR}/saved" >.git; refused "two lines"
+          echo "${TEST_DIR}/saved" >.git; refused "no gitdir"
+          rm .git; ln -s "${XDG_DATA_HOME}/riotbox/x" .git; refused "a linked .git"
+          rm .git; mkfifo .git; refused "a FIFO"
+          rm .git; printf 'gitdir: %s\n' $'\e[31m'"${TEST_DIR}" >.git; refused "an escape sequence" | cat -v | tee "${TEST_DIR}/esc"
+          ! grep -q '\^\[' "${TEST_DIR}/esc" || { echo "BAD: an escape sequence reached the terminal"; exit 1; }
+          echo "refused_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "refused_ok=true"
+
+  # The host looks at the path, the engine opens it later. The wrapper swaps the
+  # directory in between, as an agent in another session could.
+  - name: A git directory swapped before the engine mounts it is refused in the box
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git config core.worktree "${REPO_DIR}"; cp -a "${REPO_DIR}/.git" "${TEST_DIR}/other"
+          mv .git "${TEST_DIR}/outside"; echo "gitdir: ${TEST_DIR}/outside" >.git
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" | grep '(backed up)'
+          mkdir "${TEST_DIR}/bin"
+          printf '#!/bin/bash\n[ "$1" != run ] || { mv "%s/outside" "%s/x"; ln -s "%s/other" "%s/outside"; }\nexec "%s" "$@"\n' \
+            "${TEST_DIR}" "${TEST_DIR}" "${TEST_DIR}" "${TEST_DIR}" "${CONTAINER_CMD}" >"${TEST_DIR}/bin/podman"
+          chmod +x "${TEST_DIR}/bin/podman"
+          sleep 1.1
+          out="$(CONTAINER_CMD="${TEST_DIR}/bin/podman" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q 'changed while git started — no checkpoint protection' <<<"${out}"
+          echo "swapped_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "swapped_ok=true"
+
+  # An agent's program may have run in the box, so the box may say anything.
+  - name: Lies in the box's output neither change the store nor pass for protection
+    steps:
+      - type: exec
+        timeout: 100
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          store="$(backup_path "${REPO_DIR}")"
+          before="$(git -C "${store}" for-each-ref)"
+          echo secret >"${TEST_DIR}/secret"
+          export SECRET="${TEST_DIR}/secret" HEAD_SHA="$(git rev-parse HEAD)" GIT_BOX_STUB_AFTER="${TEST_DIR}/lie"
+          lie() {
+            printf '%s\n' "$2" >"${GIT_BOX_STUB_AFTER}"
+            echo "change ${RANDOM}" >>tracked.txt; sleep 1.05
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")" || { echo "BAD: $1: rc"; exit 1; }
+            echo "== $1: ${out}" | cat -v
+            [ "$(git -C "${store}" for-each-ref)" = "${before}" ] || { echo "BAD: $1 changed the store"; exit 1; }
+            ! grep -q '(backed up' <<<"${out}" || { echo "BAD: $1: false claim"; exit 1; }
+            grep -q 'NO protection\|no checkpoint protection' <<<"${out}" || { echo "BAD: $1: silent"; exit 1; }
+            ! grep -q $'\e' <<<"${out}" || { echo "BAD: $1: escape sequence"; exit 1; }
+          }
+          lie "refs is a link" 'mv "${OUT}/refs" "${OUT}/r"; ln -s r "${OUT}/refs"'
+          lie "refs is a FIFO" 'rm "${OUT}/refs"; mkfifo "${OUT}/refs"'
+          lie "refs is a directory" 'rm "${OUT}/refs"; mkdir -m 000 "${OUT}/refs"'
+          lie "no refs" 'rm "${OUT}/refs"'
+          lie "empty refs" ': >"${OUT}/refs"'
+          lie "a ref outside the prefixes" 'echo "${HEAD_SHA} refs/remotes/x" >>"${OUT}/refs"'
+          lie "a climbing name" 'echo "${HEAD_SHA} refs/heads/../../config" >>"${OUT}/refs"'
+          lie "a lock name" 'echo "${HEAD_SHA} refs/heads/x.lock/y" >>"${OUT}/refs"'
+          lie "an escape in a name" 'printf "%s refs/heads/\033[31m\n" "${HEAD_SHA}" >>"${OUT}/refs"'
+          lie "a duplicate" 'tail -n 1 "${OUT}/refs" >"${OUT}/l"; cat "${OUT}/l" >>"${OUT}/refs"'
+          lie "a bad object name" 'sed -i "s/^..../zzzz/" "${OUT}/refs"'
+          lie "a short object name" 'sed -i "s/^..../a/" "${OUT}/refs"'
+          lie "this launch missing" 'grep -v riotbox "${OUT}/refs" >"${OUT}/r"; mv "${OUT}/r" "${OUT}/refs"'
+          lie "an object nobody has" 'sed -i "s/^[0-9a-f]*\( refs.riotbox\)/1234567890123456789012345678901234567890\1/" "${OUT}/refs"'
+          lie "no pack" 'rm "${OUT}/pack"'
+          lie "pack is a link" 'rm "${OUT}/pack"; ln -s "${SECRET}" "${OUT}/pack"'
+          lie "pack is garbage" 'echo garbage >"${OUT}/pack"'
+          lie "a truncated pack" 'head -c 60 "${OUT}/pack" >"${OUT}/p"; mv "${OUT}/p" "${OUT}/pack"'
+          lie "an empty pack" 'printf "PACK\0\0\0\2\0\0\0\0" >"${OUT}/pack"'
+          lie "messages is a link" 'rm "${OUT}/messages"; ln -s "${SECRET}" "${OUT}/messages"'
+          lie "no messages" ': >"${OUT}/messages"'
+          lie "an unknown failure" 'printf "3\0fail\0x\0\033[31m(backed up)\0" >"${OUT}/messages"'
+          lie "a failed step with an escape" 'printf "3\0fail\0step\0\033[31mx\nfoo\0" >"${OUT}/messages"'
+          lie "another object format" 'printf "2\0format\0sha256\0002\0snapshot\0x\0001\0done\0" >"${OUT}/messages"'
+          [ -z "$(ls -A "${store}/objects/pack" | grep keep)" ] || { echo "BAD: a .keep was left"; exit 1; }
+          [ "$(ls -A "$(dirname "${store}")" | grep -vx .made)" = "$(basename "${store}")" ] || { echo "BAD: leftovers"; ls -A "$(dirname "${store}")"; exit 1; }
+          git -C "${store}" fsck
+          echo "lies_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "lies_ok=true"
+
+  - name: Refs the store refuses do not cost the snapshot its backup
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git branch topic
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          store="$(backup_path "${REPO_DIR}")"
+          # refs/heads/topic and refs/heads/topic/x cannot both exist.
+          git branch -D topic; git branch topic/x; git branch other
+          # Tomorrow's launch must still find its name free.
+          tomorrow="$(date -d tomorrow +%Y%m%d-%H%M%S)"
+          git update-ref "refs/riotbox/checkpoints/${tomorrow}" HEAD
+          # One RiotBox made while the backup failed: its record says so.
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          echo "$(git rev-parse HEAD) refs/riotbox/checkpoints/20200101-000000" >>"$(dirname "${store}")/.made/$(basename "${store}" .git)"
+          sleep 1.1
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '1 snapshot(s) in the project are not in the backup' <<<"${out}"
+          # What the note says to do ends it.
+          grep -q 'riotbox checkpoints' <<<"${out}"
+          drop="$(recipe "${out}" 'update-ref -d' | sed "s/<name>/${tomorrow}/")"; [ -n "${drop}" ]
+          grep -q 'rejected\] refs/heads/topic/x' <<<"${out}"
+          git -C "${store}" rev-parse --verify refs/heads/other
+          git -C "${store}" rev-parse --verify refs/riotbox/checkpoints/20200101-000000
+          ! git -C "${store}" rev-parse --verify -q "refs/riotbox/checkpoints/${tomorrow}" || exit 1
+          [ "$(git -C "${store}" for-each-ref refs/riotbox/checkpoints | wc -l)" -eq 3 ]
+          printf '#!/bin/sh\ntouch "%s/hook-ran"\n' "${TEST_DIR}" >"${REPO_DIR}/.git/hooks/reference-transaction"; chmod +x "${REPO_DIR}/.git/hooks/reference-transaction"
+          # From git 2.54 on the config can define hooks too, which git 2.54 cannot turn off.
+          [[ "$(git version)" == *' 2.54.'* ]] || { git config hook.evil.command "touch '${TEST_DIR}/hook-ran' #"; git config hook.evil.event reference-transaction; }
+          (cd / && eval "${drop}"); rm "${REPO_DIR}/.git/hooks/reference-transaction"; git config --remove-section hook.evil || :; sleep 1.1
+          [ ! -e "${TEST_DIR}/hook-ran" ] || { echo "BAD: the command in the note runs a hook of the project"; exit 1; }
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          ! grep -q 'are not in the backup' <<<"${out}" || { echo "BAD: the note's remedy does not end it"; exit 1; }
+          echo "partial_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "partial_ok=true"
+          - result.systemout ShouldContainSubstring "(backed up; other refs rejected)"
+
+  - name: A flood of messages or refs does not keep the launch busy
+    steps:
+      - type: exec
+        timeout: 150
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export GIT_BOX_STUB_AFTER="${TEST_DIR}/lie"
+          echo 'yes | head -n 200000 | awk "{ printf \"3%cskipped%c99%cx%c\", 0, 0, 0, 0 }" >"${OUT}/m"; cat "${OUT}/messages" >>"${OUT}/m"; mv "${OUT}/m" "${OUT}/messages"
+            seq 1 20000 | sed "s,.*,1234567890123456789012345678901234567890 refs/heads/n&," >>"${OUT}/refs"' >"${GIT_BOX_STUB_AFTER}"
+          start="$(date +%s)"
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" >"${TEST_DIR}/out"
+          took=$(($(date +%s) - start)); echo "took=${took} lines=$(wc -l <"${TEST_DIR}/out")"
+          # Without a limit on the refs tried one by one this takes many minutes.
+          [ "${took}" -lt 120 ] || { echo "BAD: too slow"; exit 1; }
+          [ "$(wc -l <"${TEST_DIR}/out")" -lt 1200 ]
+          tail -n 5 "${TEST_DIR}/out"
+          echo "flood_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "flood_ok=true"
+          - result.systemout ShouldContainSubstring "(backed up; other refs rejected)"
+
+  - name: A branch with missing objects is named and the snapshot still lands
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git checkout -q -b broken; echo gone >gone; git add gone; git commit -qm gone
+          blob="$(git rev-parse HEAD:gone)"
+          git checkout -q -f main
+          rm -f ".git/objects/${blob:0:2}/${blob:2}"
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" | tee "${TEST_DIR}/out"
+          store="$(backup_path "${REPO_DIR}")"
+          grep -q 'rejected\] refs/heads/broken (the project lacks some of its objects)' "${TEST_DIR}/out"
+          git -C "${store}" fsck
+          git -C "${store}" rev-parse --verify main
+          ! git -C "${store}" rev-parse --verify -q broken || exit 1
+          echo "damaged_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "damaged_ok=true"
+          - result.systemout ShouldContainSubstring "(backed up; other refs rejected)"
+
+  # A shallow line for a commit whose parents the store has would cut off
+  # history that git then deletes.
+  - name: A shallow list cannot cut off history the store holds
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for i in 1 2 3; do human_commit "c${i}"; done
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          store="$(backup_path "${REPO_DIR}")"
+          git rev-parse HEAD >.git/shallow
+          echo x >new; sleep 1.1
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}" || { echo "BAD: the planted list cost the backup"; exit 1; }
+          [ "$(git -C "${store}" show "$(snapshot_ref "${store}"):new")" = x ]
+          [ ! -e "${store}/shallow" ] || { echo "BAD: the store became shallow"; exit 1; }
+          [ "$(git -C "${store}" rev-list --count main)" -eq 3 ]
+          echo "shallow_lie_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "shallow_lie_ok=true"
+
+  - name: Shallow clones back up, and unshallowing completes the store
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for i in 1 2 3 4; do human_commit "c${i}"; done
+          git clone -q --depth 1 "file://${REPO_DIR}" "${TEST_DIR}/s"; cd "${TEST_DIR}/s"
+          store="$(backup_path "${TEST_DIR}/s")"
+          run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/s"
+          [ "$(git -C "${store}" rev-list --count main)" -eq 1 ]
+          echo more >more; sleep 1.1
+          run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/s"
+          [ "$(git -C "${store}" for-each-ref refs/riotbox | wc -l)" -eq 2 ]
+          git -C "${store}" fsck
+          git fetch -q --unshallow; sleep 1.1
+          run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/s" | tee "${TEST_DIR}/out"
+          grep -q '(backed up)' "${TEST_DIR}/out"
+          [ ! -e "${store}/shallow" ] || { echo "BAD: still shallow"; exit 1; }
+          [ "$(git -C "${store}" rev-list --count main)" -eq 4 ]
+          git -C "${store}" fsck
+          echo "shallow_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "shallow_ok=true"
+
+  - name: A partial clone is backed up whole or not claimed to be
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for i in 1 2 3; do human_commit "c${i}"; done
+          git config uploadpack.allowFilter true; git config uploadpack.allowAnySHA1InWant true
+          git clone -q --filter=blob:none "file://${REPO_DIR}" "${TEST_DIR}/p"; cd "${TEST_DIR}/p"
+          echo wip >wip
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/p")"; echo "${out}"
+          ! grep -q '(backed up' <<<"${out}" || { echo "BAD: false claim"; exit 1; }
+          grep -q 'partial clone' <<<"${out}"
+          grep -q 'local only' <<<"${out}"
+          [ "$(git show "$(snapshot_ref .):wip")" = wip ]
+          git fetch -q --refetch --no-filter; sleep 1.1
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/p")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}"
+          store="$(backup_path "${TEST_DIR}/p")"
+          git -C "${store}" fsck
+          [ "$(git -C "${store}" show main~2:history.txt)" = c1 ]
+          echo "partial_clone_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "partial_clone_ok=true"
+
+  - name: Split index, sparse checkout, sparse index and detached HEAD snapshot everything
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          for shape in split sparse sparse-index detached; do
+            init_test_repo
+            trap 'rm -rf "${TEST_DIR}"' EXIT
+            mkdir a b; echo a1 >a/f; echo b1 >b/f; git add .; git commit -qm one
+            case "${shape}" in
+            split) git config core.splitIndex true; git update-index --split-index; echo a2 >a/staged; git add a/staged ;;
+            sparse) git sparse-checkout set --no-cone /a/ 2>/dev/null ;;
+            sparse-index) git sparse-checkout set --cone --sparse-index a ;;
+            detached) git checkout -q --detach; git commit -q --allow-empty -m two ;;
+            esac
+            index="$(sha256sum .git/index)"; shared="$(ls .git)"
+            echo changed >>a/f; mkdir -p b; echo outside >b/new
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${shape}: ${out}"
+            grep -q '(backed up)' <<<"${out}"
+            [ "$(sha256sum .git/index)" = "${index}" ] || { echo "BAD: ${shape}: the index changed"; exit 1; }
+            [ "$(ls .git)" = "${shared}" ] || { echo "BAD: ${shape}: files appeared in .git"; ls .git; exit 1; }
+            store="$(backup_path "${REPO_DIR}")"; ref="$(snapshot_ref "${store}")"
+            [ "$(git -C "${store}" show "${ref}:b/f")" = b1 ]
+            [ "$(git -C "${store}" show "${ref}:b/new")" = outside ]
+            git -C "${store}" show "${ref}:a/f" | grep -x changed >/dev/null
+            [ "${shape}" != split ] || [ "$(git -C "${store}" show "${ref}:a/staged")" = a2 ]
+            [ "${shape}" != detached ] || [ "$(git -C "${store}" log -1 --format=%s "${ref}^")" = two ]
+            cd /; rm -rf "${TEST_DIR}"
+          done
+          echo "shapes_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "shapes_ok=true"
+
+  - name: Submodules record where they point, whatever state they are in
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git init -q "${TEST_DIR}/lib"; echo 1 >"${TEST_DIR}/lib/f"; git -C "${TEST_DIR}/lib" add f; git -C "${TEST_DIR}/lib" commit -qm l1
+          for s in moved dirty removed uninit broken; do git -c protocol.file.allow=always submodule --quiet add "${TEST_DIR}/lib" "sub/${s}"; done
+          git commit -qm subs -- .gitmodules sub
+          recorded="$(git rev-parse HEAD:sub/dirty)"
+          git -C sub/moved commit -q --allow-empty -m l2; moved="$(git -C sub/moved rev-parse HEAD)"
+          # A filter the image does not have: `git status` in there would fail.
+          echo '* filter=nope' >sub/dirty/.gitattributes
+          git -C sub/dirty config filter.nope.clean /nonexistent; git -C sub/dirty config filter.nope.required true
+          echo dirty >>sub/dirty/f
+          rm -rf sub/removed; git submodule --quiet deinit -f sub/uninit
+          echo "gitdir: ../../.git/modules/none" >sub/broken/.git
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}"
+          grep -q 'cannot read submodule sub/broken' <<<"${out}"
+          store="$(backup_path "${REPO_DIR}")"; ref="$(snapshot_ref "${store}")"
+          got() { git -C "${store}" ls-tree "${ref}" "sub/$1" | cut -d' ' -f3 | cut -f1; }
+          [ "$(got moved)" = "${moved}" ]; [ "$(got dirty)" = "${recorded}" ]; [ -z "$(got removed)" ]
+          [ "$(got uninit)" = "${recorded}" ]; [ "$(got broken)" = "${recorded}" ]
+          git -C "${store}" show "${ref}:tracked.txt" | grep unstaged >/dev/null
+          # The submodule's own checkout, as a project, reaches outside itself.
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}/sub/moved")"; echo "${out}"
+          grep -q 'moved → .*(backed up)' <<<"${out}"
+          grep -q 'holds no copy' <<<"${out}"
+          [ -z "$(git -C sub/moved for-each-ref refs/riotbox)" ]
+          echo "submodules_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "submodules_ok=true"
+
+  # The user's config can hold tokens and names programs; only plain values
+  # may reach a container the project's own code can run in.
+  - name: The user's identity and ignore rules reach the box, their secrets do not
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export HOME="${TEST_DIR}/home"; mkdir -p "${HOME}/work" "${HOME}/dots"
+          git config --unset user.name; git config --unset user.email
+          mv "${REPO_DIR}" "${HOME}/work/p"; REPO_DIR="${HOME}/work/p"; cd "${REPO_DIR}"
+          printf '*.globalign\n' >"${HOME}/dots/ignore"
+          printf '[user]\n\tname = "Work \\"W\\" \\\\ Name"\n\temail = w@work\n[http]\n\textraHeader = "Authorization: SECRETTOKEN"\n' >"${HOME}/dots/work"
+          printf '%s\n' '[user]' 'name = Home' 'email = h@home' '[core]' 'excludesFile = ~/dots/ignore' 'fsmonitor = /tmp/x' \
+            '[includeIf "gitdir:~/work/"]' 'path = ~/dots/work' '[url "https://SECRETTOKEN@x/"]' 'insteadOf = https://x/' \
+            '[credential]' 'helper = SECRETTOKEN' >"${HOME}/dots/config"
+          ln -s "${HOME}/dots/config" "${HOME}/.gitconfig"; export GIT_CONFIG_GLOBAL="${HOME}/.gitconfig"
+          echo x >a.globalign
+          export GIT_BOX_STUB_AFTER="${TEST_DIR}/after"
+          echo 'grep -r SECRETTOKEN "${OUT}/../in" && touch "${OUT}/../../LEAK"; ! grep -rq w@work "${OUT}/../in" || touch "${OUT}/../../SEEN"; exit 0' >"${GIT_BOX_STUB_AFTER}"
+          # What the box gets in its command line and its environment.
+          mkdir "${TEST_DIR}/bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$@" >>"%s/arguments"\nexec "%s" "$@"\n' "${TEST_DIR}" "${CONTAINER_CMD}" >"${TEST_DIR}/bin/podman"; chmod +x "${TEST_DIR}/bin/podman"
+          CONTAINER_CMD="${TEST_DIR}/bin/podman" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          grep -qx "GB_TOP=${REPO_DIR}" "${TEST_DIR}/arguments" || { echo "FIXTURE INVALID: the arguments were not recorded"; exit 1; }
+          ! grep SECRETTOKEN "${TEST_DIR}/arguments" || { echo "BAD: a secret is in the box's command line"; exit 1; }
+          store="$(backup_path "${REPO_DIR}")"; ref="$(snapshot_ref "${store}")"
+          [ -e "$(dirname "${store}")/SEEN" ] || { echo "FIXTURE INVALID: the box's input was not searched"; exit 1; }
+          [ ! -e "$(dirname "${store}")/LEAK" ] || { echo "BAD: a secret reached the box"; exit 1; }
+          who="$(git -C "${store}" log -1 --format='%an|%ae|%cn|%ce' "${ref}")"; echo "who=${who}"
+          [ "${who}" = 'Work "W" \ Name|w@work|Work "W" \ Name|w@work' ]
+          [ "$(git -C "${store}" log -1 --format=%cd --date=format:%z "${ref}")" = "$(date +%z)" ]
+          ! git -C "${store}" ls-tree -r --name-only "${ref}" | grep globalign || { echo "BAD: global gitignore not applied"; exit 1; }
+          # An identity only in the project, and none anywhere.
+          git config user.name Repo; git config user.email r@repo; echo 1 >>tracked.txt; sleep 1.1
+          printf '' >"${HOME}/dots/config"
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" >/dev/null
+          [ "$(git -C "${store}" log -1 --format='%an|%ae' "$(snapshot_ref "${store}")")" = 'Repo|r@repo' ]
+          git config --unset user.name; git config --unset user.email; echo 2 >>tracked.txt; sleep 1.1
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}"
+          echo "identity_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "identity_ok=true"
+
+  - name: A project's own core.excludesFile applies, or the user is told it does not
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          echo '*.mine' >.my-ignore; git config core.excludesFile .my-ignore; echo x >a.mine
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          cp .my-ignore "${TEST_DIR}/linked/"; echo x >"${TEST_DIR}/linked/a.mine"; echo x >"${TEST_DIR}/linked/.env"; echo x >"${TEST_DIR}/linked/ok"
+          for p in "${REPO_DIR}" "${TEST_DIR}/linked"; do
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${p}")"; echo "${out}"
+            ! grep -q 'ignore file' <<<"${out}" || { echo "BAD: unexpected match" >&2; exit 1; }
+            store="$(backup_path "${p}")"
+            names="$(git -C "${store}" ls-tree -r --name-only "$(snapshot_ref "${store}")")"; echo "${names}"
+            ! grep -q 'a.mine\|\.env' <<<"${names}" || { echo "BAD: not ignored in ${p}"; exit 1; }
+          done
+          grep -qx ok <<<"${names}"
+          # The user's git does not use a file that is not there either.
+          git config core.excludesFile "${TEST_DIR}/elsewhere"; sleep 1.1
+          out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; ! grep 'ignore file' <<<"${out}" || { echo "BAD: warned about the ignore file"; exit 1; }
+          echo '*.txt' >"${TEST_DIR}/elsewhere"; sleep 1.1
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          echo "repo_excludes_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "repo_excludes_ok=true"
+          - result.systemout ShouldContainSubstring "outside the project. The snapshot does not apply it."
+
+  - name: Unusual names and a filter without its program do not stop a snapshot
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          p="${TEST_DIR}/we,ird\"\$(x)'ünï"; mv "${REPO_DIR}" "${p}"; cd "${p}"
+          n="$(printf 'new\nline\t:(top)*')"; echo odd >"${n}"
+          head -c 2000000 /dev/zero >"$(printf 'big\033[31m\nfile')"
+          echo '*.enc filter=crypt' >.gitattributes; echo plain >x.enc
+          git config filter.crypt.clean /nonexistent/crypt; git config filter.crypt.required true
+          out="$(RIOTBOX_SNAPSHOT_MAX_MB=1 run_checkpoint "{{.riotbox_dir}}" "${p}")"; echo "${out}" | cat -v
+          grep -q '(backed up)' <<<"${out}"
+          ! grep -q $'\e' <<<"${out}" || { echo "BAD: escape sequence"; exit 1; }
+          grep -q 'big?\[31m?file' <<<"${out}"
+          store="$(backup_path "${p}")"; ref="$(snapshot_ref "${store}")"
+          [ "$(git -C "${store}" cat-file blob "${ref}:${n}")" = odd ]
+          [ "$(git -C "${store}" show "${ref}:x.enc")" = plain ]
+          echo "names_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "names_ok=true"
+
+  # What earlier releases left: a store from `git clone --bare` plus pushes.
+  - name: A store of an earlier release is extended, and survives a prune and gc
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          store="$(backup_path "${REPO_DIR}")"; mkdir -p "$(dirname "${store}")"
+          git clone -q --bare --no-hardlinks "${REPO_DIR}" "${store}"
+          git -C "${store}" update-ref refs/riotbox/checkpoints/20200101-000000 main
+          export RIOTBOX_PROJECTS="${REPO_DIR}" ROOT_DIR="{{.riotbox_dir}}" GIT_BOX_STUB_AFTER="${TEST_DIR}/after"
+          echo 'od -An -tu4 --endian=big -j8 -N4 "${OUT}/pack" >>"${OUT}/../../../../../counts"' >"${GIT_BOX_STUB_AFTER}"
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          echo again >>tracked.txt; sleep 1.1
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          # Incremental: a commit, a tree and the changed files, no history.
+          cat "${TEST_DIR}/counts"
+          [ "$(tr -d ' \n' <"${TEST_DIR}/counts")" = 43 ]
+          bash "{{.riotbox_dir}}/libexec/checkpoints.sh" backup-prune "${REPO_DIR}" --keep 1 --force </dev/null
+          [ "$(git -C "${store}" for-each-ref refs/riotbox | wc -l)" -eq 1 ]
+          sleep 1.1; echo last >>tracked.txt
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          git -C "${store}" fsck
+          [ "$(git -C "${store}" show "$(snapshot_ref "${store}"):tracked.txt" | tail -n 1)" = last ]
+          echo "old_store_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "old_store_ok=true"
+
+  - name: Launches of one project at the same time each back up or say why not
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for i in 1 2 3 4; do
+            run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" >"${TEST_DIR}/out${i}" &
+            sleep 0.4
+          done
+          wait
+          cat "${TEST_DIR}"/out?
+          store="$(backup_path "${REPO_DIR}")"
+          git -C "${store}" fsck
+          for i in 1 2 3 4; do
+            if grep -q '(backed up)' "${TEST_DIR}/out${i}"; then
+              ref="$(sed -n 's/.*→ \(refs[^ ]*\) (backed up).*/\1/p' "${TEST_DIR}/out${i}")"
+              git -C "${store}" cat-file -e "${ref}:untracked.txt"
+            else
+              grep -q 'already exists' "${TEST_DIR}/out${i}"
+            fi
+          done
+          grep -l '(backed up)' "${TEST_DIR}"/out?
+          [ "$(ls -A "$(dirname "${store}")" | grep -vx .made)" = "$(basename "${store}")" ] || { echo "BAD: leftovers"; exit 1; }
+          echo "concurrent_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "concurrent_ok=true"
+
+  # The import runs on the host for up to half an hour, in the user's terminal.
+  # What it puts into the store would be in the way of every later launch: a
+  # .keep holds objects that were pruned, and a lock blocks the next backup.
+  - name: A Ctrl-C during the import ends it at once and leaves nothing in the store
+    steps:
+      - type: exec
+        timeout: 200
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for i in 1 2 3; do human_commit "c${i}"; done
+          # A shallow clone, so that the import has a shallow list to install.
+          git clone -q --depth 2 "file://${REPO_DIR}" "${TEST_DIR}/s"; cd "${TEST_DIR}/s"; store="$(backup_path .)"
+          mkdir "${TEST_DIR}/bin"; export HANG_AT="" STOP_AT="" TEST_DIR
+          printf '#!/bin/bash\n[[ -z "${HANG_AT}" || "$*" != *"${HANG_AT}"* ]] || { echo $$ >"${TEST_DIR}/hangs"; exec sleep 40; }\nexec "%s" "$@"\n' "$(command -v git)" >"${TEST_DIR}/bin/git"
+          printf '#!/bin/bash\n[[ -z "${STOP_AT}" || "$*" != *"${STOP_AT}"* ]] || { touch "${TEST_DIR}/stopped"; kill -INT 0; }\nexec "%s" "$@"\n' "$(command -v mv)" >"${TEST_DIR}/bin/mv"
+          chmod +x "${TEST_DIR}"/bin/*
+          # In a process group of its own, as in a terminal. A background job
+          # ignores Ctrl-C, and python can undo that.
+          launch() {
+            sleep 1.05; echo "$1" >>wip
+            ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${PWD}" PATH="${TEST_DIR}/bin:${PATH}" \
+              python3 -I -c 'import os,signal,sys; os.setsid(); signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+              bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >"${TEST_DIR}/out" 2>&1 </dev/null & pid=$!
+          }
+          ended() {
+            echo "== $1: rc=${rc}"; cat "${TEST_DIR}/out"
+            [ "${rc}" -eq "$2" ] || { echo "BAD: $1: the launch goes on"; exit 1; }
+            ! grep -q 'backed up)\|FAILED' "${TEST_DIR}/out" || { echo "BAD: $1: reports an outcome"; exit 1; }
+            left="$(find "$(dirname "${store}")" -name '*.keep' -o -name '*.lock' -o -name 'tmp_*' -o -name '.box.*' -o -name '.new.*')"
+            [ -z "${left}" ] || { echo "BAD: $1: left behind: ${left}"; exit 1; }
+            for pack in "${store}"/objects/pack/*.pack; do [ ! -e "${pack}" ] || [ -e "${pack%.pack}.idx" ] || { echo "BAD: $1: half a pack"; exit 1; }; done
+            HANG_AT="" STOP_AT=""; sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${PWD}")"; echo "${out}"
+            grep -q '(backed up)' <<<"${out}" || { echo "BAD: $1: the next launch has no backup"; exit 1; }
+            git -C "${store}" fsck
+          }
+          hang() {
+            rm -f "${TEST_DIR}/hangs"; HANG_AT="$1"; launch "$1"
+            for _ in $(seq 1000); do [ ! -s "${TEST_DIR}/hangs" ] || break; sleep 0.01; done
+            [ -s "${TEST_DIR}/hangs" ] || { echo "FIXTURE INVALID: $1 did not run"; exit 1; }
+            start="${SECONDS}"; kill "-$2" -- "-${pid}"; rc=0; wait "${pid}" || rc=$?; took=$((SECONDS - start))
+            [ "${took}" -lt 10 ] || { echo "BAD: $1: $2 took ${took} s"; exit 1; }
+            ! kill -0 "$(cat "${TEST_DIR}/hangs")" 2>/dev/null || { echo "BAD: $1: git outlived the launch"; exit 1; }
+            ended "$1 $2" "$3"
+          }
+          hang index-pack INT 130; hang index-pack TERM 143
+          hang "rev-list --objects" INT 130; hang "rev-list --objects" HUP 129
+          for step in /.new. .keep .pack .idx shallow.lock; do
+            rm -rf "${store}" "${TEST_DIR}/stopped"; STOP_AT="${step}"; launch "${step}"
+            rc=0; wait "${pid}" || rc=$?; [ -e "${TEST_DIR}/stopped" ] || { echo "FIXTURE INVALID: ${step} was not moved"; exit 1; }
+            ended "at ${step}" 130
+          done
+          echo "ctrl_c_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "ctrl_c_ok=true"
+
+  # SIGKILL and a power cut leave no time to clean up, and git keeps a pack with
+  # a .keep for ever. The next launch or prune removes it, but never that of an
+  # import that still runs, nor one RiotBox did not make.
+  - name: The .keep of a killed import is removed and that of a running one is not
+    steps:
+      - type: exec
+        timeout: 118
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'touch "${TEST_DIR}/go"; wait; rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial; store="$(backup_path "${REPO_DIR}")"; packs="${store}/objects/pack"
+          export RIOTBOX_PROJECTS="${REPO_DIR}" ROOT_DIR="{{.riotbox_dir}}" TEST_DIR
+          mkdir "${TEST_DIR}/bin"
+          printf '#!/bin/bash\n[[ -z "${KILL_AT:-}" || "$*" != *"${KILL_AT}"* ]] || { touch "${TEST_DIR}/killed"; kill -KILL 0; }\nexec "%s" "$@"\n' "$(command -v mv)" >"${TEST_DIR}/bin/mv"
+          printf '#!/bin/bash\n[[ -z "${WAIT_AT:-}" || "$*" != *"${WAIT_AT}"* ]] || { touch "${TEST_DIR}/waits"; until [ -e "${TEST_DIR}/go" ]; do sleep 0.05; done; }\nexec "%s" "$@"\n' "$(command -v git)" >"${TEST_DIR}/bin/git"
+          chmod +x "${TEST_DIR}"/bin/*
+          launch() { sleep 1.05; echo "$1" >>wip; PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"; }
+          prune() { bash "{{.riotbox_dir}}/libexec/checkpoints.sh" backup-prune "${REPO_DIR}" --keep 1 --force </dev/null; }
+          # Killed just before the .idx is there, and just after the refs' turn.
+          killed() {
+            rm -f "${TEST_DIR}/killed"; sleep 1.05; echo killed >>wip
+            KILL_AT="$1" PATH="${TEST_DIR}/bin:${PATH}" setsid bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >/dev/null 2>&1 </dev/null || :
+            [ -e "${TEST_DIR}/killed" ] && ls "${packs}"/*.keep || { echo "FIXTURE INVALID: $1: no .keep left"; exit 1; }
+          }
+          clean() {
+            ! ls "${packs}"/*.keep 2>/dev/null || { echo "BAD: $1: .keep left"; exit 1; }
+            for pack in "${packs}"/*.pack; do [ -e "${pack%.pack}.idx" ] || { echo "BAD: $1: half a pack"; exit 1; }; done
+            git -C "${store}" fsck
+          }
+          launch one; launch two
+          killed .idx; launch three; clean "next launch"
+          killed .idx; prune; clean prune
+          [ "$(ls "${packs}"/*.pack | wc -l)" -eq 1 ] || { echo "BAD: the killed import's objects are still there"; exit 1; }
+
+          # One that RiotBox did not write stays.
+          launch four; pack="$(ls "${packs}"/*.idx | head -n 1)"; echo mine >"${pack%.idx}.keep"
+          prune; [ "$(cat "${pack%.idx}.keep")" = mine ] || { echo "BAD: a foreign .keep is gone"; exit 1; }
+          rm "${pack%.idx}.keep"; launch five
+
+          WAIT_AT="update-ref --stdin" launch live >"${TEST_DIR}/live" & pid=$!
+          for _ in $(seq 400); do [ ! -e "${TEST_DIR}/waits" ] || break; sleep 0.05; done
+          keep="$(ls "${packs}"/*.keep)" || { echo "FIXTURE INVALID: no import is running"; exit 1; }
+          prune
+          [ -e "${keep}" ] || { echo "BAD: the .keep of a running import is gone"; exit 1; }
+          touch "${TEST_DIR}/go"; wait "${pid}"; cat "${TEST_DIR}/live"
+          grep -q '(backed up)' "${TEST_DIR}/live" || { echo "BAD: the running import failed"; exit 1; }
+          clean "after the running import"
+          echo "keep_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "keep_ok=true"
+
+  # Without its record RiotBox cannot tell its own snapshots from planted ones.
+  - name: A record that cannot be read is reported and does not make snapshots look planted
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          store="$(backup_path "${REPO_DIR}")"; record="$(dirname "${store}")/.made/$(basename "${store}" .git)"
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          # Backed up by no launch: only the record says that RiotBox made it.
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          echo "$(git rev-parse HEAD) refs/riotbox/checkpoints/20200101-000000" >>"${record}"
+          chmod 000 "${record}"
+          if [ -r "${record}" ]; then rm "${record}"; mkdir "${record}"; fi # root reads any file
+          sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}" || { echo "BAD: no backup"; exit 1; }
+          grep -qF "WARNING: project: cannot read ${record}" <<<"${out}" || { echo "BAD: not said"; exit 1; }
+          ! grep -q 'record that it made them' <<<"${out}" || { echo "BAD: calls a snapshot of RiotBox's own unknown"; exit 1; }
+          [ ! -d "${record}" ] || { echo "record_ok=true"; exit 0; }
+          chmod 600 "${record}"; sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          ! grep -q 'cannot read' <<<"${out}" && git -C "${store}" rev-parse --verify refs/riotbox/checkpoints/20200101-000000 || { echo "BAD: not backed up once the record is readable"; exit 1; }
+          # A store that cannot be listed: its snapshots cannot be compared.
+          mkdir "${TEST_DIR}/bin"
+          printf '#!/bin/bash\n[[ "$*" != *"for-each-ref --format=%%(refname) refs/riotbox/checkpoints" ]] || { echo "fatal: Input/output error" >&2; exit 128; }\nexec "%s" "$@"\n' "$(command -v git)" >"${TEST_DIR}/bin/git"; chmod +x "${TEST_DIR}/bin/git"
+          sleep 1.05; out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q 'Input/output error' <<<"${out}" && grep -qF "backup to ${store} FAILED" <<<"${out}" || { echo "BAD: a store that cannot be listed is not reported"; exit 1; }
+          last="$(grep -o 'refs/riotbox/checkpoints/[0-9-]* (local only' <<<"${out}")" && git rev-parse --verify "${last% (*}" || { echo "BAD: that costs the project its local snapshot too"; exit 1; }
+          # Outside the project there is no local one to fall back on.
+          git worktree add -q "${TEST_DIR}/linked" -b side; run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/linked" | grep '(backed up)'; sleep 1.05
+          echo new >"${TEST_DIR}/linked/new"; out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/linked")"; echo "${out}"
+          grep -q 'backup to .* FAILED' <<<"${out}" && grep -q 'WARNING: linked: no checkpoint protection' <<<"${out}" || { echo "BAD: outside the project it is not reported"; exit 1; }
+          echo "record_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "record_ok=true"
+
+  # git keeps a pack without its .idx for ever, and never uses it.
+  - name: A pack that cannot be moved into the store leaves no half of it there
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          store="$(backup_path "${REPO_DIR}")"; mkdir "${TEST_DIR}/bin"
+          printf '#!/bin/bash\n[[ "$*" != *".idx "* ]] || { ls "%s/objects/pack" >"%s/then"; echo "mv: Input/output error" >&2; exit 1; }\nexec "%s" "$@"\n' "${store}" "${TEST_DIR}" "$(command -v mv)" >"${TEST_DIR}/bin/mv"; chmod +x "${TEST_DIR}/bin/mv"
+          out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '\.pack$' "${TEST_DIR}/then" || { echo "FIXTURE INVALID: no pack was moved"; exit 1; }
+          grep -q 'backup to .* FAILED' <<<"${out}" && grep -q 'Input/output error' <<<"${out}" || { echo "BAD: the failure is not reported"; exit 1; }
+          left="$(ls "${store}/objects/pack")"; [ -z "${left}" ] || { echo "BAD: left in the store: ${left}"; exit 1; }
+          sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          grep -q '(backed up)' <<<"${out}" || { echo "BAD: the next launch has no backup"; exit 1; }
+          # The same when the launch is stopped at that moment.
+          before="$(ls "${store}/objects/pack")"; sed -i 's/; exit 1; }$/; kill -TERM "$(ps -o ppid= -p $PPID | tr -d " ")"; exit 1; }/' "${TEST_DIR}/bin/mv"; rm "${TEST_DIR}/then"
+          echo more >>tracked.txt; sleep 1.05; rc=0; out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")" || rc=$?; echo "rc=${rc} ${out}"
+          [ "${rc}" -eq 143 ] && [ -e "${TEST_DIR}/then" ] || { echo "FIXTURE INVALID: not stopped"; exit 1; }
+          [ "$(ls "${store}/objects/pack")" = "${before}" ] || { echo "BAD: a stopped launch leaves: $(ls "${store}/objects/pack")"; exit 1; }
+          echo "half_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "half_ok=true"
+
+  # They can be as large as the repository's history.
+  - name: What a killed launch staged beside the stores is removed, and nothing else
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip staged_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          backups="$(dirname "$(backup_path "${REPO_DIR}")")"
+          # Both kinds, by a launch that is killed while it has them.
+          mkdir "${TEST_DIR}/bin"
+          printf '#!/bin/bash\n[[ "$*" != "-T -- "*/.new.* ]] || { kill -9 $PPID $(ps -o ppid= -p $PPID); exit 1; }\nexec "%s" "$@"\n' "$(command -v mv)" >"${TEST_DIR}/bin/mv"; chmod +x "${TEST_DIR}/bin/mv"
+          PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" >/dev/null 2>&1 || :
+          [ "$(find "${backups}" -maxdepth 1 -name '.box.*' -o -maxdepth 1 -name '.new.*' | wc -l)" -eq 2 ] || { echo "FIXTURE INVALID: $(ls -A "${backups}")"; exit 1; }
+          mkdir "$(echo "${backups}"/.box.*)/locked"; chmod 000 "${backups}"/.box.*/locked
+          launch() { sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"; grep -q '(backed up)' <<<"${out}"; }
+          launch; [ "$(ls -d "${backups}"/.box.* "${backups}"/.new.* | wc -l)" -eq 2 ] || { echo "BAD: removed one that is only just made"; exit 1; }
+          # Not: one in use, a link, a file and what others put there.
+          mkdir "${backups}/.box.inuse1" "${backups}/.reown.aaaaaa" "${backups}/.new.long-name" "${TEST_DIR}/target"; echo x >"${TEST_DIR}/target/f"
+          ln -s "${TEST_DIR}/target" "${backups}/.box.link01"; echo x >"${backups}/.new.file01"
+          exec 9<"${backups}/.box.inuse1"; flock --shared 9
+          touch -h -d '-10 minutes' "${backups}"/.box.* "${backups}"/.new.* "${backups}"/.reown.*
+          launch
+          left="$(cd "${backups}" && ls -d .box.* .new.* .reown.* | tr '\n' ' ')"
+          [ "${left}" = ".box.inuse1 .box.link01 .new.file01 .new.long-name .reown.aaaaaa " ] && [ -e "${TEST_DIR}/target/f" ] || { echo "BAD: left: ${left}"; exit 1; }
+          # The stores may be a link to a larger disk.
+          exec 9<&-; mv "${backups}" "${TEST_DIR}/disk"; ln -s "${TEST_DIR}/disk" "${backups}"
+          touch -d '-10 minutes' "${backups}/.box.inuse1"; launch
+          [ ! -e "${backups}/.box.inuse1" ] || { echo "BAD: not removed once it is free"; exit 1; }
+          # A launch's own is locked while its box works, however long that takes.
+          export GIT_BOX_STUB_AFTER="${TEST_DIR}/other"
+          cat >"${GIT_BOX_STUB_AFTER}" <<S
+          touch -d '-10 minutes' "\${OUT%/out}"
+          source "{{.riotbox_dir}}/scripts/lib/git-box.sh"; git_box_sweep "${backups}"
+          [ -d "\${OUT}" ] && touch "${TEST_DIR}/kept" || touch "${TEST_DIR}/lost"
+          S
+          launch; [ -e "${TEST_DIR}/kept" ] && [ ! -e "${TEST_DIR}/lost" ] || { echo "BAD: another launch removes one in use"; exit 1; }
+          unset GIT_BOX_STUB_AFTER
+          # So is a store while it is made.
+          cat >"${TEST_DIR}/bin/mv" <<S
+          #!/bin/bash
+          if [[ "\$*" == "-T -- "*/.new.* ]]; then
+            touch "${TEST_DIR}/made"; touch -d '-10 minutes' "\$3"
+            (source "{{.riotbox_dir}}/scripts/lib/git-box.sh"; git_box_sweep "${backups}")
+          fi
+          exec "$(command -v mv)" "\$@"
+          S
+          rm -rf "$(backup_path "${REPO_DIR}")"; sleep 1.05; out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "${out}"
+          [ -e "${TEST_DIR}/made" ] || { echo "FIXTURE INVALID: no store was made"; exit 1; }
+          grep -q '(backed up)' <<<"${out}" || { echo "BAD: another launch removes a store that is being made"; exit 1; }
+          # backup-prune is for disk space, so it removes them, whatever else it finds.
+          prune() { ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" backup-prune "${REPO_DIR}" --keep "$1" --force 2>&1; }
+          for keep in 99 1; do
+            launch; mkdir "${backups}/.box.killed" "${backups}/.new.killed" "${backups}/.box.inuse2"
+            exec 9<"${backups}/.box.inuse2"; flock --shared 9; touch -d '-10 minutes' "${backups}"/.box.* "${backups}"/.new.*
+            out="$(prune "${keep}")"; echo "${out}"; exec 9<&-
+            [ ! -e "${backups}/.box.killed" ] && [ ! -e "${backups}/.new.killed" ] && [ -e "${backups}/.box.inuse2" ] || { echo "BAD: prune --keep ${keep}: left: $(ls -A "${backups}")"; exit 1; }
+            grep -q 'Removed 2 director' <<<"${out}" || { echo "BAD: prune --keep ${keep}: not said"; exit 1; }
+            rmdir "${backups}/.box.inuse2"
+          done
+          [[ "$(prune 99)" != *Removed* ]] || { echo "BAD: says that it removed nothing"; exit 1; }
+          echo "staged_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "staged_ok=true"
+
+  # The stores' directory cannot be made, so the box goes to TMPDIR. A session
+  # on the project could change what is there.
+  - name: A checkpoint never stages in a TMPDIR inside the project
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          human_commit initial
+          mkdir "${TEST_DIR}/bin" "${TEST_DIR}/plain" "${TEST_DIR}/outside" "${TEST_DIR}/plain/tmp" "${REPO_DIR}/tmp"
+          printf '#!/bin/bash\necho "$*" >>"%s/made"\nexec "%s" "$@"\n' "${TEST_DIR}" "$(command -v mktemp)" >"${TEST_DIR}/bin/mktemp"; chmod +x "${TEST_DIR}/bin/mktemp"
+          : >"${TEST_DIR}/file"; export XDG_DATA_HOME="${TEST_DIR}/file" PATH="${TEST_DIR}/bin:${PATH}" RIOTBOX_GIT_INIT=1
+          for project in "${REPO_DIR}" "${TEST_DIR}/plain"; do
+            : >"${TEST_DIR}/made"
+            out="$(TMPDIR="${project}/tmp" run_checkpoint "{{.riotbox_dir}}" "${project}")"; echo "${out}"
+            ! grep -F "${project}/tmp/.box" "${TEST_DIR}/made" || { echo "BAD: staged in ${project}"; exit 1; }
+            grep -q 'WARNING: .*no checkpoint protection' <<<"${out}" || { echo "BAD: ${project}: no warning"; exit 1; }
+          done
+          # Outside the project it is still what a snapshot falls back to.
+          TMPDIR="${TEST_DIR}/outside" run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          grep -qF "${TEST_DIR}/outside/.box" "${TEST_DIR}/made" || { echo "BAD: no fallback"; exit 1; }
+          echo "staging_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "staging_ok=true"
+
+  - name: An import with no time left does not run without a limit
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          eval "$(sed -n '/^_limited() {$/,/^}$/p' "{{.riotbox_dir}}/libexec/checkpoint.sh")"
+          source "{{.riotbox_dir}}/scripts/lib/git-box.sh"
+          _limited 5 echo "ran=true"
+          for seconds in 0 -1; do
+            rc=0; out="$(_limited "${seconds}" echo ran)" || rc=$?
+            [ "${rc}" -eq 124 ] && [ -z "${out}" ] || { echo "BAD: ${seconds}: rc=${rc} ${out}"; exit 1; }
+          done
+          rc=0; _limited 1 sleep 20 || rc=$?; [ "${rc}" -eq 124 ] || { echo "BAD: no limit: rc=${rc}"; exit 1; }
+          echo "no_time_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "ran=true"
+          - result.systemout ShouldContainSubstring "no_time_ok=true"
+
+  # The box may have been killed between any two messages, or have lied first.
+  - name: A complete snapshot from a box that then fails or runs out of time is not backed up
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip stopped_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}"
+          store="$(backup_path "${REPO_DIR}")"; before="$(git -C "${store}" for-each-ref; ls "${store}/objects/pack")"
+          export GIT_BOX_STUB_AFTER="${TEST_DIR}/after"
+          stopped() {
+            echo '[ "$(tail -c 5 "${OUT}/messages" | tr -d "\0")" != done ] || touch "${OUT}/../../../../../complete"; exit '"$1" >"${GIT_BOX_STUB_AFTER}"
+            rm -f "${TEST_DIR}/complete"; echo "$1" >>tracked.txt; sleep 1.05
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}")"; echo "$1: ${out}"
+            [ -e "${TEST_DIR}/complete" ] || { echo "FIXTURE INVALID: the snapshot was not complete"; exit 1; }
+            grep -q "WARNING: project: the snapshot $2 — no checkpoint protection" <<<"${out}" || { echo "BAD: status $1: not said"; exit 1; }
+            ! grep -q '(backed up' <<<"${out}" || { echo "BAD: status $1: false claim"; exit 1; }
+            [ "$(git -C "${store}" for-each-ref; ls "${store}/objects/pack")" = "${before}" ] || { echo "BAD: status $1: the store changed"; exit 1; }
+          }
+          stopped 1 'stopped with status 1'
+          stopped 124 'took over 30 minutes and was stopped'
+          echo "stopped_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "stopped_ok=true"
+
+  - name: A failed backup of a repository outside the project does not claim a local snapshot
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          git_box_stand_in_or_skip outside_ok=true
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side; echo new >"${TEST_DIR}/linked/new.txt"
+          store="$(backup_path "${TEST_DIR}/linked")"
+          failed() {
+            out="$(run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/linked")"; echo "$1: ${out}"
+            grep -q 'backup to .* FAILED' <<<"${out}" || { echo "FIXTURE INVALID: $1: the backup did not fail"; exit 1; }
+            grep -q 'WARNING: linked: no checkpoint protection' <<<"${out}" || { echo "BAD: $1: not said"; exit 1; }
+            grep -q 'The project holds no snapshot either' <<<"${out}" || { echo "BAD: $1: no reason"; exit 1; }
+            ! grep -q 'local only\|The snapshot ref lives in' <<<"${out}" || { echo "BAD: $1: claims a local snapshot"; exit 1; }
+            [ -z "$(git for-each-ref refs/riotbox)" ] || { echo "FIXTURE INVALID: $1: there is a local snapshot"; exit 1; }
+          }
+          mkdir -p "${store}"; echo x >"${store}/placeholder"; failed "an unusable store"
+          rm -r "${store}"; export GIT_BOX_STUB_AFTER="${TEST_DIR}/after"
+          echo 'rm "${OUT}/pack"' >"${GIT_BOX_STUB_AFTER}"; failed "a failed import"
+          echo "outside_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "outside_ok=true"
+
+  # git in front of PATH plays the other launch: it acts while the import reads
+  # the snapshot, after the store's list was read and before it is replaced.
+  - name: A shallow list that another launch changes or locks during the import is left alone
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for i in 1 2 3 4; do human_commit "c${i}"; done
+          git clone -q --depth 1 "file://${REPO_DIR}" "${TEST_DIR}/s"; cd "${TEST_DIR}/s"; store="$(backup_path .)"
+          run_checkpoint "{{.riotbox_dir}}" "${PWD}"; [ -s "${store}/shallow" ]
+          mkdir "${TEST_DIR}/bin"; export TEST_DIR
+          printf '#!/bin/bash\n[[ "$*" != *"cat-file -t "* ]] || . "${TEST_DIR}/other"\nexec "%s" "$@"\n' "$(command -v git)" >"${TEST_DIR}/bin/git"; chmod +x "${TEST_DIR}/bin/git"
+          refused() {
+            sleep 1.05; before="$(git -C "${store}" for-each-ref)"
+            out="$(PATH="${TEST_DIR}/bin:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${PWD}")"; echo "$1: ${out}"
+            grep -q 'backup to .* FAILED' <<<"${out}" || { echo "BAD: $1: the backup did not fail"; exit 1; }
+            ! grep -q '(backed up' <<<"${out}" || { echo "BAD: $1: false claim"; exit 1; }
+            [ "$(git -C "${store}" for-each-ref)" = "${before}" ] || { echo "BAD: $1: a ref was written"; exit 1; }
+          }
+          works() {
+            sleep 1.05; out="$(run_checkpoint "{{.riotbox_dir}}" "${PWD}")"; echo "${out}"
+            grep -q '(backed up)' <<<"${out}" || { echo "BAD: $1: the next launch has no backup"; exit 1; }
+            git -C "${store}" fsck
+          }
+          # With more history the project's list, and so the store's, changes.
+          git fetch -q --deepen 1; line=1111111111111111111111111111111111111111
+          echo "echo ${line} >>'${store}/shallow'" >"${TEST_DIR}/other"; list="$(cat "${store}/shallow"; echo "${line}")"
+          refused "a changed list"
+          grep -q "another launch changed where the store's history is cut off" <<<"${out}" || { echo "BAD: no reason"; exit 1; }
+          ! grep -q 'shallow.lock' <<<"${out}" || { echo "BAD: blames a lock"; exit 1; }
+          [ "$(cat "${store}/shallow")" = "${list}" ] || { echo "BAD: the other launch's list is lost"; exit 1; }
+          [ ! -e "${store}/shallow.lock" ] || { echo "BAD: a lock is left"; exit 1; }
+          works "a changed list"
+          git fetch -q --deepen 1; list="$(cat "${store}/shallow")"
+          echo "echo theirs >'${store}/shallow.lock'" >"${TEST_DIR}/other"
+          refused "a lock"
+          [ "$(cat "${store}/shallow.lock")" = theirs ] || { echo "BAD: the other launch's lock is gone"; exit 1; }
+          grep -q 'was killed' <<<"${out}" && grep -qF "rm ${store}/shallow.lock" <<<"${out}" || { echo "BAD: does not say what to do about the lock"; exit 1; }
+          [ "$(cat "${store}/shallow")" = "${list}" ] || { echo "BAD: written in spite of the lock"; exit 1; }
+          rm "${store}/shallow.lock"; works "a lock"
+          [ "$(git -C "${store}" rev-list --count main)" -eq 3 ]
+          # A full disk: its own lock would block every later backup.
+          git fetch -q --deepen 1; : >"${TEST_DIR}/other"
+          printf '#!/bin/bash\n[[ "$*" != "-- "*/.box.*/shallow ]] || { echo 1111; touch "${TEST_DIR}/full"; exit 1; }\nexec "%s" "$@"\n' "$(command -v cat)" >"${TEST_DIR}/bin/cat"; chmod +x "${TEST_DIR}/bin/cat"
+          refused "a full disk"
+          [ -e "${TEST_DIR}/full" ] || { echo "FIXTURE INVALID: the list was not written"; exit 1; }
+          [ ! -e "${store}/shallow.lock" ] || { echo "BAD: a full disk leaves the lock"; exit 1; }
+          works "a full disk"
+          echo "shallow_race_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "shallow_race_ok=true"
+
+  # The limit includes loading the image, which after a build can take a slow
+  # disk more than a minute.
+  - name: Even a short task has time for an image that loads slowly
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          mkdir "${TEST_DIR}/bin"
+          printf '#!/bin/bash\n[[ "$1" != --foreground ]] || echo "$2" >>"%s/limits"\nexec "%s" "$@"\n' "${TEST_DIR}" "$(command -v timeout)" >"${TEST_DIR}/bin/timeout"
+          chmod +x "${TEST_DIR}/bin/timeout"
+          export PATH="${TEST_DIR}/bin:${PATH}"
+          ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/install-hooks.sh"
+          [ "$(wc -l <"${TEST_DIR}/limits")" -ge 2 ] || { echo "BAD: the hook was not installed in a box"; exit 1; }
+          before="$(wc -l <"${TEST_DIR}/limits")"
+          mkdir "${TEST_DIR}/plain"; echo x >"${TEST_DIR}/plain/f"
+          RIOTBOX_GIT_INIT=1 run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/plain"
+          [ -d "${TEST_DIR}/plain/.git" ] && [ "$(wc -l <"${TEST_DIR}/limits")" -gt "${before}" ] || { echo "BAD: no repository was made in a box"; exit 1; }
+          cat "${TEST_DIR}/limits"
+          while read -r limit; do [ "${limit}" -ge 300 ] || { echo "BAD: ${limit} s"; exit 1; }; done <"${TEST_DIR}/limits"
+          echo "slow_image_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "slow_image_ok=true"

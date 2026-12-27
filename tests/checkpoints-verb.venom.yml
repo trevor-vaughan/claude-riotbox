@@ -29,7 +29,7 @@ testcases:
           out="$(ROOT_DIR="{{.riotbox_dir}}" "${script}" list "${REPO_DIR}" 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q 'refs/riotbox/checkpoints/20260101-010101'
+          grep -q 'refs/riotbox/checkpoints/20260101-010101' <<<"${out}"
           # ...and the other two verbs reach their dispatch the same way.
           out="$(ROOT_DIR="{{.riotbox_dir}}" "${script}" tag 20260101-010101 "${REPO_DIR}" 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "tag rc=${rc}"
@@ -80,22 +80,22 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -Eq '20260103-030303 +clean +refs/riotbox/checkpoints/20260103-030303'
-          printf '%s\n' "${out}" | grep -Eq '20260102-020202 +2 files +refs/riotbox/checkpoints/20260102-020202'
-          printf '%s\n' "${out}" | grep -Eq '20260101-010101 +initial +refs/riotbox/checkpoints/20260101-010101'
+          grep -Eq '20260103-030303 +clean +refs/riotbox/checkpoints/20260103-030303' <<<"${out}"
+          grep -Eq '20260102-020202 +2 files +refs/riotbox/checkpoints/20260102-020202' <<<"${out}"
+          grep -Eq '20260101-010101 +initial +refs/riotbox/checkpoints/20260101-010101' <<<"${out}"
           # Each row names the commit HEAD was on before the session: the clean
           # snapshot IS it, the dirty one has it as parent, the parentless one has none.
           short="$(git -C "${REPO_DIR}" rev-parse --short "${head}")"
-          printf '%s\n' "${out}" | grep -Eq "20260103-030303 .*pre-session HEAD ${short}\$"
-          printf '%s\n' "${out}" | grep -Eq "20260102-020202 .*pre-session HEAD ${short}\$"
-          printf '%s\n' "${out}" | grep -Eq '20260101-010101 .*pre-session HEAD none$'
+          grep -Eq "20260103-030303 .*pre-session HEAD ${short}  \(no record\)\$" <<<"${out}"
+          grep -Eq "20260102-020202 .*pre-session HEAD ${short}  \(no record\)\$" <<<"${out}"
+          grep -Eq '20260101-010101 .*pre-session HEAD none  \(no record\)$' <<<"${out}"
           # Newest first.
           seq="$(printf '%s\n' "${out}" | awk '/refs\/riotbox\/checkpoints\//{printf "%s ", $1}')"
           echo "seq=[${seq}]"
           [ "${seq}" = "20260103-030303 20260102-020202 20260101-010101 " ]
           # Restore hints, so a listing is actionable on its own.
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=<ref> --staged --worktree -- ."
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} diff <ref>"
+          grep -q "git -C ${REPO_DIR} restore --source=<ref> --staged --worktree -- ." <<<"${out}"
+          grep -q "git -C ${REPO_DIR} diff <ref>" <<<"${out}"
           echo "list_shapes_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -124,13 +124,13 @@ testcases:
           # it. Pin it against the real script here, so a change to the message
           # goes red instead of silently relabelling every snapshot `clean`.
           echo "subject=$(git -C "${REPO_DIR}" log -1 --format=%s "${ref}")"
-          git -C "${REPO_DIR}" log -1 --format=%s "${ref}" | grep -q '^checkpoint: pre-riotbox-'
+          git -C "${REPO_DIR}" log -1 --format=%s "${ref}" | grep '^checkpoint: pre-riotbox-' >/dev/null
           out="$(ROOT_DIR="{{.riotbox_dir}}" \
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q "${ref}"
-          printf '%s\n' "${out}" | grep -Eq "${ref##*/} +1 file "
+          grep -q "${ref}" <<<"${out}"
+          grep -Eq "${ref##*/} +1 file " <<<"${out}"
           echo "list_integration_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -153,13 +153,13 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q 'refs/tags/riotbox-checkpoint/20250101-000000'
-          printf '%s\n' "${out}" | grep -qi 'legacy'
-          printf '%s\n' "${out}" | grep -q 'git describe --tags'
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} tag -d riotbox-checkpoint/<timestamp>"
+          grep -q 'refs/tags/riotbox-checkpoint/20250101-000000' <<<"${out}"
+          grep -qi 'legacy' <<<"${out}"
+          grep -q 'git describe --tags' <<<"${out}"
+          grep -q "git -C ${REPO_DIR} tag -d riotbox-checkpoint/<timestamp>" <<<"${out}"
           # The modern snapshot is still listed, and is NOT mixed in with the
           # legacy block — they need different actions from the user.
-          printf '%s\n' "${out}" | grep -q 'refs/riotbox/checkpoints/20260101-010101'
+          grep -q 'refs/riotbox/checkpoints/20260101-010101' <<<"${out}"
           echo "legacy_listing_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -179,8 +179,8 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q "${REPO_DIR}"
-          printf '%s\n' "${out}" | grep -q 'No checkpoint snapshots'
+          grep -q "${REPO_DIR}" <<<"${out}"
+          grep -q 'No checkpoint snapshots' <<<"${out}"
           echo "empty_listing_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -197,8 +197,8 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${WORK_DIR}" 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q "${WORK_DIR}"
-          printf '%s\n' "${out}" | grep -q 'Not a git repository'
+          grep -q "${WORK_DIR}" <<<"${out}"
+          grep -q 'Not a git repository' <<<"${out}"
           echo "non_git_listing_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -234,9 +234,9 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
           # All three rows survive; the broken one reports an unknown size.
-          printf '%s\n' "${out}" | grep -Eq '20260103-030303 +clean '
-          printf '%s\n' "${out}" | grep -Eq '20260102-020202 +\? '
-          printf '%s\n' "${out}" | grep -Eq '20260101-010101 +clean '
+          grep -Eq '20260103-030303 +clean ' <<<"${out}"
+          grep -Eq '20260102-020202 +\? ' <<<"${out}"
+          grep -Eq '20260101-010101 +clean ' <<<"${out}"
           echo "broken_row_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -262,9 +262,9 @@ testcases:
           [ "$(git -C "${REPO_DIR}" rev-parse refs/tags/riotbox-snapshot/20260101-010101)" = "${head}" ]
           # Lightweight, not annotated: the tag ref IS the commit.
           [ "$(git -C "${REPO_DIR}" cat-file -t refs/tags/riotbox-snapshot/20260101-010101)" = "commit" ]
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 --staged --worktree -- ."
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} tag -d riotbox-snapshot/20260101-010101"
-          printf '%s\n' "${out}" | grep -q 'git describe --tags'
+          grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 --staged --worktree -- ." <<<"${out}"
+          grep -q "git -C ${REPO_DIR} tag -d riotbox-snapshot/20260101-010101" <<<"${out}"
+          grep -q 'git describe --tags' <<<"${out}"
           # The snapshot ref is untouched — tagging copies, it does not move.
           [ "$(git -C "${REPO_DIR}" rev-parse refs/riotbox/checkpoints/20260101-010101)" = "${head}" ]
           echo "tag_ok=true"
@@ -287,7 +287,7 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 1 ]
           [ -z "$(git -C "${REPO_DIR}" tag -l)" ]
-          printf '%s\n' "${out}" | grep -q '20260101-010101'
+          grep -q '20260101-010101' <<<"${out}"
           echo "tag_missing_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -315,7 +315,7 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 1 ]
           [ "$(git -C "${REPO_DIR}" rev-parse refs/tags/riotbox-snapshot/20260101-010101)" = "${head}" ]
-          printf '%s\n' "${out}" | grep -q 'already exists'
+          grep -q 'already exists' <<<"${out}"
           echo "tag_exists_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -413,7 +413,7 @@ testcases:
           [ "$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)" = "refs/riotbox/checkpoints/20260103-030303" ]
           [ "$(git -C "${other}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)" = "refs/riotbox/checkpoints/20260105-050505" ]
           # The user is told the backup store was not touched.
-          printf '%s\n' "${out}" | grep -qi 'backup'
+          grep -qi 'backup' <<<"${out}"
           echo "prune_keep_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -549,15 +549,15 @@ testcases:
           [ "${rc}" -eq 0 ]
           [ -z "$(git -C "${REPO_DIR}" rev-parse --verify --quiet refs/riotbox/checkpoints/20260101-010101 || true)" ]
           [ -n "$(git -C "${REPO_DIR}" rev-parse --verify --quiet refs/riotbox/checkpoints/keep-me-forever)" ]
-          printf '%s\n' "${out}" | grep -q 'refs/riotbox/checkpoints/keep-me-forever'
-          printf '%s\n' "${out}" | grep -qi 'unrecognised'
+          grep -q 'refs/riotbox/checkpoints/keep-me-forever' <<<"${out}"
+          grep -qi 'unrecognised' <<<"${out}"
           # ... and the same rule holds for the legacy tag namespace.
           out2="$(ROOT_DIR="{{.riotbox_dir}}" \
                   bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune "${REPO_DIR}" --legacy --force 2>&1)" && rc2=0 || rc2=$?
           echo "${out2}"; echo "rc2=${rc2}"
           [ "${rc2}" -eq 0 ]
           [ "$(git -C "${REPO_DIR}" rev-parse refs/tags/riotbox-checkpoint/hand-made)" = "${head}" ]
-          printf '%s\n' "${out2}" | grep -qi 'unrecognised'
+          grep -qi 'unrecognised' <<<"${out2}"
           echo "prune_unrecognised_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -585,7 +585,7 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 1 ]
           [ -n "$(git -C "${REPO_DIR}" rev-parse --verify --quiet refs/riotbox/checkpoints/20260101-010101)" ]
-          printf '%s\n' "${out}" | grep -q -- '--force'
+          grep -q -- '--force' <<<"${out}"
           echo "prune_non_interactive_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -607,7 +607,7 @@ testcases:
           out="$(run_under_pty "n" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune "${REPO_DIR}" --keep 0)" && rc=0 || rc=$?
           echo "${out}"; echo "answer-n rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q 'Aborted'
+          grep -q 'Aborted' <<<"${out}"
           [ -n "$(git -C "${REPO_DIR}" rev-parse --verify --quiet refs/riotbox/checkpoints/20260101-010101)" ]
           out="$(run_under_pty "y" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune "${REPO_DIR}" --keep 0)" && rc=0 || rc=$?
           echo "${out}"; echo "answer-y rc=${rc}"
@@ -666,13 +666,11 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
           # The backed-up ref is NOT marked; the two unbacked ones are.
-          printf '%s\n' "${out}" | grep -- "${backed}" | grep -qv 'NO BACKUP COPY'
-          printf '%s\n' "${out}" | grep 'refs/riotbox/checkpoints/20260101-010101' | grep -q 'NO BACKUP COPY'
-          printf '%s\n' "${out}" | grep 'refs/riotbox/checkpoints/20260102-020202' | grep -q 'NO BACKUP COPY'
-          printf '%s\n' "${out}" | grep -q '2 of the 3 ref(s) above have no copy in the backup store'
-          printf '%s\n' "${out}" | grep -q 'irreversible'
-          # And the banner never claims a copy exists that was not checked.
-          printf '%s\n' "${out}" | grep -qv 'keeps its own copies'
+          printf '%s\n' "${out}" | grep -- "${backed}" | grep -v 'NO BACKUP COPY' >/dev/null
+          printf '%s\n' "${out}" | grep 'refs/riotbox/checkpoints/20260101-010101' | grep 'NO BACKUP COPY' >/dev/null
+          printf '%s\n' "${out}" | grep 'refs/riotbox/checkpoints/20260102-020202' | grep 'NO BACKUP COPY' >/dev/null
+          grep -q '2 of the 3 ref(s) above have no copy in the backup store' <<<"${out}"
+          grep -q 'irreversible' <<<"${out}"
           # The store itself is untouched: prune deletes in the project only.
           git -C "${backup}" rev-parse --verify --quiet "${backed}" >/dev/null
           echo "backup_marker_ok=true"
@@ -714,7 +712,7 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
           # Two refs existed, two were deleted, and the report says two.
-          printf '%s\n' "${out}" | grep -q 'Deleted 2 ref(s)'
+          grep -q 'Deleted 2 ref(s)' <<<"${out}"
           [ -z "$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)" ]
           # One ref store, so one gc hint.
           [ "$(printf '%s\n' "${out}" | grep -c 'gc --prune=now')" -eq 1 ]
@@ -724,7 +722,7 @@ testcases:
                   bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune "${REPO_DIR}" "${REPO_DIR}" --keep 0 --force 2>&1)" && rc2=0 || rc2=$?
           echo "${out2}"; echo "rc2=${rc2}"
           [ "${rc2}" -eq 0 ]
-          printf '%s\n' "${out2}" | grep -q 'Deleted 1 ref(s)'
+          grep -q 'Deleted 1 ref(s)' <<<"${out2}"
           echo "worktree_dedupe_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -788,6 +786,7 @@ testcases:
       - type: exec
         script: |
           source "{{.helpers}}"
+          git_box_stand_in_or_skip stale_sha_refused_ok=true
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
           echo base > "${REPO_DIR}/f.txt"
@@ -812,7 +811,7 @@ testcases:
           exec "${real_git}" "\$@"
           SHIM
           chmod +x "${shim}/git"
-          out="$(PATH="${shim}:${PATH}" ROOT_DIR="{{.riotbox_dir}}" \
+          out="$(GIT_BOX_STUB_PATH="${shim}" ROOT_DIR="{{.riotbox_dir}}" \
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune "${REPO_DIR}" --keep 0 --force 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           # Prove the injection took: the ref really did move under the prune.
@@ -823,8 +822,7 @@ testcases:
           # Refused: the ref survives, the failure is reported, and the exit
           # code says so rather than claiming a clean prune.
           [ "${rc}" -eq 1 ]
-          printf '%s\n' "${out}" | grep -q 'not the ref that was listed'
-          printf '%s\n' "${out}" | grep -qv 'Deleted 1 ref(s)'
+          grep -q 'not the ref that was listed' <<<"${out}"
           echo "stale_sha_refused_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -843,6 +841,7 @@ testcases:
       - type: exec
         script: |
           source "{{.helpers}}"
+          git_box_stand_in_or_skip reflog_order_ok=true
           init_test_repo
           trap 'rm -rf "${TEST_DIR}"' EXIT
           echo base > "${REPO_DIR}/f.txt"
@@ -860,14 +859,14 @@ testcases:
           exec "${real_git}" "\$@"
           SHIM
           chmod +x "${shim}/git"
-          out="$(PATH="${shim}:${PATH}" ROOT_DIR="{{.riotbox_dir}}" \
+          out="$(GIT_BOX_STUB_PATH="${shim}" ROOT_DIR="{{.riotbox_dir}}" \
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune "${REPO_DIR}" --keep 0 --force 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
           # Prove the shim was actually used; without it the greps below would
           # find nothing and the ordering check would be vacuous.
           if [ ! -s "${calls}" ]; then
-            echo "FIXTURE INVALID: the git shim recorded no calls — PATH did not take" >&2
+            echo "FIXTURE INVALID: the git shim recorded no calls — GIT_BOX_STUB_PATH did not take" >&2
             exit 1
           fi
           echo "--- recorded git calls"; cat "${calls}"
@@ -929,7 +928,7 @@ testcases:
             exit 1
           fi
           # And the user was told how to reclaim the space.
-          printf '%s\n' "${out}" | grep -q 'gc --prune=now'
+          grep -q 'gc --prune=now' <<<"${out}"
           echo "prune_reclaims_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -963,7 +962,7 @@ testcases:
           git -C "${REPO_DIR}" update-ref --create-reflog refs/riotbox/checkpoints/20260101-010101 "${root}"
           phase_a="$(list)"
           echo "--- phase A (HEAD is the snapshotted root commit) ---"; echo "${phase_a}"
-          printf '%s\n' "${phase_a}" | grep -Eq '20260101-010101 +clean '
+          grep -Eq '20260101-010101 +clean ' <<<"${phase_a}"
 
           # The user commits. Two files, so a parent-relative count is visibly
           # not "clean". Then a clean-tree snapshot on THAT commit, which is the
@@ -994,9 +993,9 @@ testcases:
           fi
           phase_b="$(list)"
           echo "--- phase B (HEAD has moved past the root snapshot) ---"; echo "${phase_b}"
-          printf '%s\n' "${phase_b}" | grep -Eq '20260101-010101 +clean '
-          printf '%s\n' "${phase_b}" | grep -Eq '20260102-020202 +clean '
-          printf '%s\n' "${phase_b}" | grep -Eq "${dirty##*/} +1 file "
+          grep -Eq '20260101-010101 +clean ' <<<"${phase_b}"
+          grep -Eq '20260102-020202 +clean ' <<<"${phase_b}"
+          grep -Eq "${dirty##*/} +1 file " <<<"${phase_b}"
 
           # One more ordinary user commit — the wip edit that was snapshotted.
           git -C "${REPO_DIR}" add -A
@@ -1007,9 +1006,9 @@ testcases:
           fi
           phase_c="$(list)"
           echo "--- phase C (HEAD has moved past every snapshot) ---"; echo "${phase_c}"
-          printf '%s\n' "${phase_c}" | grep -Eq '20260101-010101 +clean '
-          printf '%s\n' "${phase_c}" | grep -Eq '20260102-020202 +clean '
-          printf '%s\n' "${phase_c}" | grep -Eq "${dirty##*/} +1 file "
+          grep -Eq '20260101-010101 +clean ' <<<"${phase_c}"
+          grep -Eq '20260102-020202 +clean ' <<<"${phase_c}"
+          grep -Eq "${dirty##*/} +1 file " <<<"${phase_c}"
           echo "labels_stable_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -1040,7 +1039,7 @@ testcases:
           [ -n "${ref}" ]
           # Ground truth for the git in use. If this ever stops holding, the
           # wording below is what has to change — so assert it, do not assume it.
-          if ! git -C "${REPO_DIR}" log --all --oneline | grep -q 'checkpoint: pre-riotbox-'; then
+          if ! git -C "${REPO_DIR}" log --all --oneline | grep 'checkpoint: pre-riotbox-' >/dev/null; then
             echo "git log --all no longer shows snapshot commits — recheck the wording in checkpoints.sh, README.md and the ADR" >&2
             exit 1
           fi
@@ -1057,7 +1056,7 @@ testcases:
           # The listing must not put `git log` on the list of things that never
           # show snapshots, and must say what git log --all actually does.
           if printf '%s\n' "${out}" | grep 'git tag, git log and git push never show' >/dev/null; then echo "FAIL: the listing still claims git log never shows snapshots"; exit 1; fi
-          printf '%s\n' "${out}" | grep -q 'git log --all'
+          grep -q 'git log --all' <<<"${out}"
           echo "git_log_claim_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -1105,7 +1104,7 @@ testcases:
           out="$(cd "${REPO_DIR}/sub" && ROOT_DIR="{{.riotbox_dir}}" \
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune --keep 0 2>&1)" && rc=0 || rc=$?
           echo "--- prune from a subdirectory ---"; echo "${out}"; echo "rc=${rc}"
-          printf '%s\n' "${out}" | grep -q "${ref}"
+          grep -q "${ref}" <<<"${out}"
           if printf '%s\n' "${out}" | grep 'NO BACKUP COPY' >/dev/null; then echo "FAIL: prune from a subdirectory found no backup copy"; exit 1; fi
           if printf '%s\n' "${out}" | grep 'irreversible' >/dev/null; then echo "FAIL: prune from a subdirectory called the prune irreversible"; exit 1; fi
 
@@ -1123,6 +1122,9 @@ testcases:
             RIOTBOX_CHECKPOINT_QUIET=1 \
             bash "{{.riotbox_dir}}/libexec/checkpoint.sh" >/dev/null 2>&1
           wt_store="$(backup_path "${wt}")"
+          # Today a worktree's snapshot lives only in its store. Releases that
+          # wrote it into the shared repository too left refs like this one.
+          git -C "${wt}" fetch -q "${wt_store}" 'refs/riotbox/checkpoints/*:refs/riotbox/checkpoints/*'
           wt_ref="$(git -C "${wt}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints \
                     | grep -vxF "${ref}" || true)"
           if [ -z "${wt_ref}" ]; then
@@ -1143,7 +1145,7 @@ testcases:
           out="$(cd "${REPO_DIR}" && ROOT_DIR="{{.riotbox_dir}}" \
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune --keep 0 2>&1)" && rc=0 || rc=$?
           echo "--- prune from the main checkout ---"; echo "${out}"; echo "rc=${rc}"
-          printf '%s\n' "${out}" | grep -q "${wt_ref}"
+          grep -q "${wt_ref}" <<<"${out}"
           if printf '%s\n' "${out}" | grep 'NO BACKUP COPY' >/dev/null; then echo "FAIL: prune from the main checkout found no backup copy"; exit 1; fi
           if printf '%s\n' "${out}" | grep 'irreversible' >/dev/null; then echo "FAIL: prune from the main checkout called the prune irreversible"; exit 1; fi
           echo "backup_lookup_ok=true"
@@ -1207,8 +1209,8 @@ testcases:
           out="$(ROOT_DIR="{{.riotbox_dir}}" \
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" prune "${REPO_DIR}" --keep 0 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
-          printf '%s\n' "${out}" | grep "${ref}" | grep -q 'NO BACKUP COPY'
-          printf '%s\n' "${out}" | grep -q 'irreversible'
+          printf '%s\n' "${out}" | grep "${ref}" | grep 'NO BACKUP COPY' >/dev/null
+          grep -q 'irreversible' <<<"${out}"
           echo "foreign_store_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -1248,12 +1250,12 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=<ref> --staged --worktree -- \."
-          if printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR}/sub restore"; then
+          grep -q "git -C ${REPO_DIR} restore --source=<ref> --staged --worktree -- \." <<<"${out}"
+          if grep -q "git -C ${REPO_DIR}/sub restore" <<<"${out}"; then
             echo "the restore hint names the subdirectory — pasting it restores only that subtree" >&2
             exit 1
           fi
-          if printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR}/sub diff"; then
+          if grep -q "git -C ${REPO_DIR}/sub diff" <<<"${out}"; then
             echo "the diff hint names the subdirectory" >&2
             exit 1
           fi
@@ -1262,7 +1264,7 @@ testcases:
                  bash "{{.riotbox_dir}}/libexec/checkpoints.sh" tag 20260101-010101 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "tag rc=${rc}"
           [ "${rc}" -eq 0 ]
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 --staged --worktree -- \."
+          grep -q "git -C ${REPO_DIR} restore --source=riotbox-snapshot/20260101-010101 --staged --worktree -- \." <<<"${out}"
           echo "restore_hint_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -1308,7 +1310,7 @@ testcases:
             resolve_projects "${REPO_DIR}"
             key="$(basename "${RIOTBOX_SESSION_DIR}")"
             echo "session_key=${key}"
-            printf '%s\n' "${key}" | grep -qE -- '-[0-9a-f]{16}$'
+            grep -qE -- '-[0-9a-f]{16}$' <<<"${key}"
             [ "${key%-*}.git" = "$(basename "${created}")" ]
           )
           # 4. libexec/checkpoints.sh — sourcing is safe, main() is guarded.
@@ -1394,11 +1396,11 @@ testcases:
             resolve_projects "${REPO_DIR}"
             mapfile -t stores < <(_backup_stores_for "${REPO_DIR}")
             printf 'repo_store=%s\n' "${stores[@]}"
-            printf '%s\n' "${stores[@]}" | grep -qxF "${repo_store}" \
+            printf '%s\n' "${stores[@]}" | grep -xF "${repo_store}" >/dev/null \
               || { echo "FAIL: the origin scan no longer finds a store by its origin"; exit 1; }
             # `if`, not `&& { ... }`: an AND-list whose last command is skipped
             # exits non-zero, and set -e would take that as the failure.
-            if printf '%s\n' "${stores[@]}" | grep -qxF "${plain_store}"; then
+            if printf '%s\n' "${stores[@]}" | grep -xF "${plain_store}" >/dev/null; then
               echo "FAIL: the repository claimed a store belonging to the plain directory"
               exit 1
             fi
@@ -1450,16 +1452,16 @@ testcases:
           # `restore` lists what it will delete as `A` lines.
           diffout="$(git diff --name-status "${ref}")"
           echo "${diffout}"
-          printf '%s\n' "${diffout}" | grep -Eq '^A.sub/staged.txt$'
+          grep -Eq '^A.sub/staged.txt$' <<<"${diffout}"
 
           git restore --source="${ref}" --staged --worktree -- .
           # After the restore the index is the snapshot, so `clean` lists only
           # what the snapshot lacks: not u.txt (the snapshot holds it).
           preview="$(git clean -n -d)"
           echo "${preview}"
-          printf '%s\n' "${preview}" | grep -q 'new.txt'
-          printf '%s\n' "${preview}" | grep -q 'big.bin'
-          if printf '%s\n' "${preview}" | grep -q 'u.txt'; then
+          grep -q 'new.txt' <<<"${preview}"
+          grep -q 'big.bin' <<<"${preview}"
+          if grep -q 'u.txt' <<<"${preview}"; then
             echo "clean preview lists a file the snapshot holds" >&2
             exit 1
           fi
@@ -1473,7 +1475,7 @@ testcases:
           [ ! -e new.txt ]
           [ ! -e sub/staged.txt ]
           # The index is back to HEAD: no stale `AD` entry for the staged file.
-          if git status --short | grep -q 'staged.txt'; then
+          if git status --short | grep 'staged.txt' >/dev/null; then
             echo "stale index entry for the agent's staged file" >&2
             exit 1
           fi
@@ -1517,8 +1519,8 @@ testcases:
           # delete it from the working tree, and the only copy is the agent's commit.
           diffout="$(git diff --name-status "${ref}")"
           echo "${diffout}"
-          printf '%s\n' "${diffout}" | grep -Eq '^A.big.bin$'
-          printf '%s\n' "${diffout}" | grep -Eq '^A.new.txt$'
+          grep -Eq '^A.big.bin$' <<<"${diffout}"
+          grep -Eq '^A.new.txt$' <<<"${diffout}"
 
           git restore --source="${ref}" --staged --worktree -- .
           git clean -f -d >/dev/null
@@ -1644,7 +1646,7 @@ testcases:
           echo late > late.txt
 
           listing="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"
-          printf '%s\n' "${listing}" | grep -q 'pre-session HEAD none$'
+          grep -q 'pre-session HEAD none$' <<<"${listing}"
           git update-ref -d "$(git symbolic-ref HEAD)"
           git restore --source="${ref}" --staged --worktree -- .
           git clean -f -d >/dev/null
@@ -1672,15 +1674,15 @@ testcases:
           git -C "${REPO_DIR}" update-ref --create-reflog refs/riotbox/checkpoints/20260101-010101 HEAD
           out="$(ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" list "${REPO_DIR}" 2>&1)"
           echo "${out}"
-          printf '%s\n' "${out}" | grep -q "git -C ${REPO_DIR} diff --name-status <ref>"
-          printf '%s\n' "${out}" | grep -qi 'deletes'
+          grep -q "git -C ${REPO_DIR} diff --name-status <ref>" <<<"${out}"
+          grep -qi 'deletes' <<<"${out}"
           # A URL, not a repo-relative path: rpm/deb installs have no docs/ tree.
-          printf '%s\n' "${out}" | grep -q 'https://github.com/.*/docs/usage/getting-started.md#throw-it-away'
-          if printf '%s\n' "${out}" | grep -Eq '(^| )docs/usage/getting-started.md'; then
+          grep -q 'https://github.com/.*/docs/usage/getting-started.md#throw-it-away' <<<"${out}"
+          if grep -Eq '(^| )docs/usage/getting-started.md' <<<"${out}"; then
             echo "hint cites a repo-relative doc path" >&2
             exit 1
           fi
-          if printf '%s\n' "${out}" | grep -qi 'non-destructive'; then
+          if grep -qi 'non-destructive' <<<"${out}"; then
             echo "the hint calls restore non-destructive" >&2
             exit 1
           fi
@@ -1699,17 +1701,222 @@ testcases:
           out="$(cd "${REPO_DIR}" && ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" tag 2>&1)" && rc=0 || rc=$?
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 2 ]
-          printf '%s\n' "${out}" | grep -qi 'needs a timestamp'
-          printf '%s\n' "${out}" | grep -q 'Usage: riotbox checkpoints'
-          if printf '%s\n' "${out}" | grep -q "^ERROR: ''"; then
+          grep -qi 'needs a timestamp' <<<"${out}"
+          grep -q 'Usage: riotbox checkpoints' <<<"${out}"
+          if grep -q "^ERROR: ''" <<<"${out}"; then
             echo "empty-quoted timestamp message" >&2
             exit 1
           fi
           # A malformed (non-empty) argument keeps the old message.
           out="$(cd "${REPO_DIR}" && ROOT_DIR="{{.riotbox_dir}}" bash "{{.riotbox_dir}}/libexec/checkpoints.sh" tag nonsense 2>&1)" && rc=0 || rc=$?
           [ "${rc}" -eq 2 ]
-          printf '%s\n' "${out}" | grep -q "'nonsense' is not a checkpoint timestamp"
+          grep -q "'nonsense' is not a checkpoint timestamp" <<<"${out}"
           echo "tag_noarg_ok=true"
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "tag_noarg_ok=true"
+
+  # -- Snapshots that exist only in the backup store --
+  #
+  # A repository that reaches outside the project is not written by a
+  # checkpoint, so its snapshots are nowhere but in the store. The hints are
+  # run as printed: by the user, with their own git.
+  - name: Store-only snapshots are listed and their printed restore commands work
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          git init -q "${TEST_DIR}/lib"; echo l >"${TEST_DIR}/lib/l"; git -C "${TEST_DIR}/lib" add l; git -C "${TEST_DIR}/lib" commit -qm l
+          git -c protocol.file.allow=always submodule --quiet add "${TEST_DIR}/lib" libsub
+          git commit -q --allow-empty -m two
+          git clone -q --depth 1 "file://${REPO_DIR}" "${TEST_DIR}/base"
+          git -C "${TEST_DIR}/base" worktree add -q "${TEST_DIR}/shallow" -b side
+          cp="{{.riotbox_dir}}/libexec/checkpoints.sh"; export ROOT_DIR="{{.riotbox_dir}}"
+          for p in "${TEST_DIR}/linked" "${TEST_DIR}/shallow" "${REPO_DIR}/libsub"; do
+            cd "${p}"; first="$(git ls-files | head -n 1)"
+            echo "wip" >>"${first}"; echo untracked >u.txt
+            run_checkpoint "{{.riotbox_dir}}" "${p}" | grep '(backed up)'
+            out="$(bash "${cp}" list "${p}")"; echo "${out}"
+            grep -q 'Only in the backup store' <<<"${out}"
+            ts="$(sed -n 's/^    \([0-9]\{8\}-[0-9]\{6\}\) .*2 files.*/\1/p' <<<"${out}")"; [ -n "${ts}" ]
+            # The agent ruins the work and commits; the user follows the hint.
+            echo ruined >"${first}"; rm u.txt; echo agent >agent.txt; git add -A; git commit -qm agent
+            cmds="$(recipe "${out}" 'fetch\|restore' | sed "s/<timestamp>/${ts}/")"; echo "${cmds}"
+            (cd / && eval "${cmds}")
+            tail -n 1 "${first}" | grep -x wip >/dev/null; [ "$(cat u.txt)" = untracked ]; [ ! -e agent.txt ]
+            [ -z "$(git tag -l)" ] || { echo "BAD: the fetch brought tags along"; exit 1; }
+            # tag and prune answer for them.
+            rc=0; out="$(bash "${cp}" tag "${ts}" "${p}" 2>&1)" || rc=$?; echo "tag rc=${rc}: ${out}"
+            [ "${rc}" -eq 1 ]; grep -q 'only in the backup store' <<<"${out}"
+            (cd / && eval "$(recipe "${out}" fetch)")
+            [ "$(git show "riotbox-snapshot/${ts}:u.txt")" = untracked ]
+            git tag -d "riotbox-snapshot/${ts}"
+            rc=0; out="$(bash "${cp}" prune "${p}" --keep 0 --force 2>&1)" || rc=$?; echo "prune rc=${rc}: ${out}"
+            [ "${rc}" -eq 0 ]; grep -q '1 snapshot(s) only in the backup store' <<<"${out}"; grep -q 'riotbox backup-prune' <<<"${out}"
+            store="$(backup_path "${p}")"
+            [ "$(git -C "${store}" for-each-ref refs/riotbox | wc -l)" -eq 1 ]
+          done
+          echo "store_only_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "store_only_ok=true"
+
+  - name: A store-only snapshot of a repository that cannot be written, or is gone, restores elsewhere
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'chmod -R u+w "${TEST_DIR}"; rm -rf "${TEST_DIR}"' EXIT
+          cp="{{.riotbox_dir}}/libexec/checkpoints.sh"; export ROOT_DIR="{{.riotbox_dir}}"
+          # A filter of the user's own config, as Git LFS sets one up: it would run
+          # in the new directory too, over content it never cleaned.
+          git config --global filter.up.clean cat
+          git config --global filter.up.smudge 'sed s/^/SMUDGED:/'
+          echo '*.up filter=up' >.gitattributes; echo as-on-disk >data.up
+          chmod a-w .git .git/objects
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" | grep '(backed up)'
+          for state in unwritable gone; do
+            [ "${state}" = unwritable ] || { chmod -R u+w .git; rm -rf .git; }
+            out="$(bash "${cp}" list "${REPO_DIR}")"; echo "${state}: ${out}"
+            grep -q 'Only in the backup store' <<<"${out}"
+            ts="$(sed -n 's/^    \([0-9]\{8\}-[0-9]\{6\}\) .*/\1/p' <<<"${out}")"
+            grep -q 'Use this last step' <<<"${out}"
+            # The last step takes the place of the plain checkout.
+            cmds="$(recipe "${out}" 'clone\|fetch\|filter\.' | sed "s/<timestamp>/${ts}/; s|<new-dir>|${TEST_DIR}/${state}|")"; echo "${cmds}"
+            (cd / && eval "${cmds}")
+            cmp "${TEST_DIR}/${state}/data.up" <(echo as-on-disk) || { echo "BAD: the filter ran"; cat "${TEST_DIR}/${state}/data.up"; exit 1; }
+            [ "$(cat "${TEST_DIR}/${state}/untracked.txt")" = new ]
+            tail -n 1 "${TEST_DIR}/${state}/tracked.txt" | grep -x unstaged >/dev/null
+          done
+          rc=0; out="$(bash "${cp}" tag "${ts}" "${REPO_DIR}" 2>&1)" || rc=$?; echo "${out}"; [ "${rc}" -eq 1 ]
+          grep -q "snapshot ${ts} of ${REPO_DIR} is only in the backup store" <<<"${out}"
+          grep -q 'prints how to restore it into a new directory' <<<"${out}"
+          echo "elsewhere_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "elsewhere_ok=true"
+
+  - name: The verbs run no host git on a project, also from a linked worktree
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          run_checkpoint "{{.riotbox_dir}}" "${REPO_DIR}" "${TEST_DIR}/linked"
+          # What releases before the git box left in the shared repository.
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          git update-ref refs/riotbox/checkpoints/20200102-000000 HEAD
+          cp="{{.riotbox_dir}}/libexec/checkpoints.sh"; export ROOT_DIR="{{.riotbox_dir}}"
+          (
+            host_git_spy "${TEST_DIR}"
+            cd "${TEST_DIR}/linked"
+            bash "${cp}" list . "${REPO_DIR}"
+            bash "${cp}" tag 20200101-000000
+            bash "${cp}" prune --older-than 30d --force
+            bash "${cp}" backups
+            bash "${cp}" backup-prune . --keep 0 --force
+          )
+          [ -s "${TEST_DIR}/calls" ] || { echo "FIXTURE INVALID"; exit 1; }
+          host_git_untouched "${TEST_DIR}" "${REPO_DIR}" "${TEST_DIR}/linked"
+          [ "$(git rev-parse riotbox-snapshot/20200101-000000)" = "$(git rev-parse HEAD)" ]
+          [ "$(git for-each-ref refs/riotbox | wc -l)" -eq 1 ]
+          echo "verbs_rule_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "verbs_rule_ok=true"
+
+  - name: A prune from a linked worktree takes only its refs out of packed-refs
+    steps:
+      - type: exec
+        timeout: 110
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          git worktree add -q "${TEST_DIR}/linked" -b side
+          git tag -a -m kept zz-annotated; git tag -a -m old riotbox-checkpoint/20200101-000000
+          git tag -a -m next riotbox-checkpoint/zz-mine
+          for ts in 20200101-000000 20200102-000000; do git update-ref "refs/riotbox/checkpoints/${ts}" HEAD; done
+          git pack-refs --all; chmod 640 .git/packed-refs
+          grep -q ' refs/riotbox/checkpoints/20200101-000000$' .git/packed-refs || { echo "FIXTURE INVALID: not packed"; exit 1; }
+          all() { git for-each-ref --format='%(refname) %(objectname) %(*objectname)'; grep '^^' .git/packed-refs | sort | uniq -c; }
+          prune() { rc=0; out="$(cd "${TEST_DIR}/linked" && bash "${cp}" prune "$@" --force 2>&1)" || rc=$?; echo "prune $*: rc=${rc} ${out}"; }
+          # Another git at work: nothing is claimed, nothing is changed.
+          cp .git/packed-refs "${TEST_DIR}/before"; : >.git/packed-refs.lock
+          prune --older-than 30d
+          [ "${rc}" -eq 1 ] || { echo "BAD: claims success"; exit 1; }
+          grep -q 'another git is working' <<<"${out}" || { echo "BAD: does not say why"; exit 1; }
+          ! grep -q '^Deleted' <<<"${out}" || { echo "BAD: claims a deletion"; exit 1; }
+          cmp .git/packed-refs "${TEST_DIR}/before" || { echo "BAD: changed under another git's lock"; exit 1; }
+          [ -e .git/packed-refs.lock ] || { echo "BAD: took another git's lock away"; exit 1; }
+          rm .git/packed-refs.lock
+          want="$(all | grep -v ' refs/riotbox/\|^refs/riotbox/')"
+          prune --older-than 30d
+          [ "${rc}" -eq 0 ] && grep -q '^Deleted 2 ref(s)' <<<"${out}" || { echo "BAD: not deleted"; exit 1; }
+          [ "$(all)" = "${want}" ] || { echo "BAD: other refs changed"; diff <(echo "${want}") <(all); exit 1; }
+          [ "$(stat -c %a .git/packed-refs)" = 640 ] || { echo "BAD: the file's mode changed"; exit 1; }
+          [ ! -e .git/packed-refs.lock ] || { echo "BAD: left its lock"; exit 1; }
+          # An annotated tag goes with its peeled line, and only its own.
+          prune --legacy
+          [ "${rc}" -eq 0 ] || { echo "BAD: legacy tag not deleted"; exit 1; }
+          git for-each-ref >/dev/null; git fsck --no-dangling
+          ! git rev-parse --verify --quiet refs/tags/riotbox-checkpoint/20200101-000000 || { echo "BAD: the legacy tag is still there"; exit 1; }
+          for t in zz-annotated riotbox-checkpoint/zz-mine; do [ "$(git rev-parse "$t^{commit}")" = "$(git rev-parse HEAD)" ] || { echo "BAD: $t"; exit 1; }; done
+          [ "$(grep -c '^^' .git/packed-refs)" -eq 2 ] || { echo "BAD: peeled lines"; cat .git/packed-refs; exit 1; }
+          echo "packed_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "packed_ok=true"
+
+  - name: A prune tells a project it could not look into from a ref it could not delete
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          export ROOT_DIR="{{.riotbox_dir}}"; cp="{{.riotbox_dir}}/libexec/checkpoints.sh"
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          git init -q "${TEST_DIR}/broken"; echo '[broken' >>"${TEST_DIR}/broken/.git/config"
+          rc=0; out="$(bash "${cp}" prune "${REPO_DIR}" "${TEST_DIR}/broken" --keep 0 --force 2>&1)" || rc=$?
+          echo "rc=${rc} ${out}"; [ "${rc}" -eq 1 ]
+          grep -q '^    skipped: ' <<<"${out}"
+          grep -q '^Deleted 1 ref(s)' <<<"${out}"
+          grep -q '^ERROR: 1 project(s) could not be looked into' <<<"${out}"
+          ! grep -q 'could not be deleted' <<<"${out}" || { echo "BAD: claims a failed deletion"; exit 1; }
+          echo "skipped_count_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "skipped_count_ok=true"
+
+  - name: Without an image or an engine the verbs say so and do nothing
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_repo_staged_and_unstaged
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          git update-ref refs/riotbox/checkpoints/20200101-000000 HEAD
+          cp="{{.riotbox_dir}}/libexec/checkpoints.sh"; export ROOT_DIR="{{.riotbox_dir}}"
+          try() {
+            rc=0; out="$("$@" 2>&1 </dev/null)" || rc=$?; echo "rc=${rc} ${out}"
+            [ "${rc}" -eq 1 ] || { echo "BAD: rc"; exit 1; }
+            grep -q "$want" <<<"${out}" || { echo "BAD: unclear"; exit 1; }
+          }
+          want="Image 'no-such-image' not found"; export GIT_BOX_STUB_FAIL=1 IMAGE_NAME=no-such-image
+          try bash "${cp}" list; try bash "${cp}" tag 20200101-000000; try bash "${cp}" prune --keep 0 --force
+          want="no container runtime found"; export CONTAINER_CMD=/nonexistent/podman
+          try bash "${cp}" list
+          [ -n "$(git for-each-ref refs/riotbox)" ]; [ -z "$(git tag -l)" ]
+          echo "noimage_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "noimage_ok=true"

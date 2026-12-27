@@ -3,6 +3,9 @@
 # Source this file at the top of each test script.
 set -euo pipefail
 
+# Resolved now: tests change directory after sourcing this.
+_GIT_TEST_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 HUMAN_NAME="Test Human"
 HUMAN_EMAIL="human@example.com"
 
@@ -32,7 +35,11 @@ LLM_EMAIL_LEGACY_RIOTBOX="riotbox@local"
 # GIT_AUTHOR_*/GIT_COMMITTER_* variables are unset: they outrank config, and
 # the test driver exports them for git isolation. Helpers that need another
 # identity (human_commit, llm_commit, ...) set them per command.
-# Sets/exports: GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM.
+# checkpoint.sh runs the project's git in a container, so this also picks its
+# engine: a stand-in that runs the box's commands locally, or real podman with
+# RIOTBOX_GITBOX_E2E=1 (task test:gitbox-e2e).
+# Sets/exports: GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM, XDG_DATA_HOME,
+# CONTAINER_CMD, IMAGE_NAME.
 # Unsets: GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME, GIT_COMMITTER_EMAIL.
 setup_git_test_profile() {
 	local base="${1}"
@@ -42,7 +49,13 @@ setup_git_test_profile() {
 	# checkpoint.sh derives its backup root from XDG_DATA_HOME (via
 	# resolve_projects); sandbox it so checkpoint backups land under the
 	# test dir instead of the developer's real ~/.local/share/riotbox.
+	export GIT_BOX_REAL_HOME="${GIT_BOX_REAL_HOME-${HOME}}" GIT_BOX_REAL_DATA="${GIT_BOX_REAL_DATA-${XDG_DATA_HOME:-}}"
 	export XDG_DATA_HOME="${base}/xdg"
+	if [[ "${RIOTBOX_GITBOX_E2E:-}" = 1 ]]; then
+		export CONTAINER_CMD="${_GIT_TEST_LIB_DIR}/git-box-engine/real/podman" IMAGE_NAME="${RIOTBOX_GITBOX_IMAGE:-riotbox}"
+	else
+		export CONTAINER_CMD="${_GIT_TEST_LIB_DIR}/git-box-engine/local/podman" IMAGE_NAME=riotbox
+	fi
 	git config --global user.name "${HUMAN_NAME}"
 	git config --global user.email "${HUMAN_EMAIL}"
 	git config --global init.defaultBranch main
@@ -397,7 +410,7 @@ ai_note_paths() {
 		return 1
 	fi
 	git notes --ref=ai list "${1}" >/dev/null 2>&1 || return 0
-	git notes --ref=ai show "${1}" | sed -n '/^---$/q; /^[^ \t]/p'
+	git notes --ref=ai show "${1}" | sed -n '/^---$/,$d; /^[^ \t]/p'
 }
 
 # make_backed_up_project <riotbox-dir> <name> [timestamp...]
@@ -414,8 +427,14 @@ make_backed_up_project() {
 	printf '%s\n' "${name}" >"${dir}/README"
 	git -C "${dir}" add README
 	git -C "${dir}" commit -qm initial
+	# Only snapshots that RiotBox recorded as its own reach the store.
+	local record
+	# shellcheck disable=SC2312 # a wrong path here fails the caller's checks
+	record="${XDG_DATA_HOME}/riotbox/backups/.made/$(basename "$(backup_path "${dir}")" .git)"
+	mkdir -p "$(dirname "${record}")"
 	for ts in "$@"; do
 		git -C "${dir}" update-ref --create-reflog "refs/riotbox/checkpoints/${ts}" HEAD
+		git -C "${dir}" rev-parse HEAD | sed "s|$| refs/riotbox/checkpoints/${ts}|" >>"${record}"
 	done
 	ROOT_DIR="${riotbox_dir}" RIOTBOX_PROJECTS="${dir}" RIOTBOX_CHECKPOINT_QUIET=1 \
 		bash "${riotbox_dir}/libexec/checkpoint.sh" </dev/null >/dev/null 2>&1
@@ -424,4 +443,88 @@ make_backed_up_project() {
 		echo "FIXTURE INVALID: no backup store for ${dir}" >&2
 		return 1
 	fi
+}
+
+# git_box_e2e_or_skip <token>
+# Leave the calling test, printing <token> for its assertion, unless the
+# suites run against real podman (RIOTBOX_GITBOX_E2E=1). For cases about what
+# the box confines: the stand-in engine confines nothing.
+git_box_e2e_or_skip() {
+	[[ "${RIOTBOX_GITBOX_E2E:-}" != 1 ]] || return 0
+	echo "SKIP: needs real podman; run through 'task test:gitbox-e2e'"
+	echo "$1"
+	exit 0
+}
+
+# git_box_stand_in_or_skip <token>
+# The opposite: for cases that reach into the box through the stand-in engine.
+git_box_stand_in_or_skip() {
+	[[ "${RIOTBOX_GITBOX_E2E:-}" == 1 ]] || return 0
+	echo "SKIP: needs the stand-in engine"
+	echo "$1"
+	exit 0
+}
+
+# run_checkpoint <riotbox-dir> <project> [<project>...]
+# Run checkpoint.sh on the projects, without a terminal, and print its output.
+run_checkpoint() {
+	local riotbox_dir="$1"
+	shift
+	ROOT_DIR="${riotbox_dir}" RIOTBOX_PROJECTS="$*" \
+		bash "${riotbox_dir}/libexec/checkpoint.sh" 2>&1 </dev/null
+}
+
+# snapshot_ref <repo> — print the newest snapshot ref of a repository or store.
+snapshot_ref() {
+	git -C "$1" for-each-ref --sort=-refname --count=1 --format='%(refname)' refs/riotbox/checkpoints
+}
+
+# host_git_spy <dir>
+# Put a git in front of PATH that records each host call in <dir>/calls and
+# runs the real one. The box has a PATH of its own, so its git is not recorded.
+host_git_spy() {
+	local real
+	real="$(command -v git)"
+	mkdir -p "$1/spy"
+	# shellcheck disable=SC2016 # for the script written here
+	printf '#!/bin/bash\nprintf "%%s | %%s\\n" "${PWD}" "$*" >>"%s/calls"\nexec "%s" "$@"\n' "$1" "${real}" >"$1/spy/git"
+	chmod +x "$1/spy/git"
+	export PATH="$1/spy:${PATH}"
+}
+
+# host_git_untouched <dir> <project>...
+# Fail, showing the calls, if a call host_git_spy recorded ran in or named one
+# of the projects. A backup store is named after its project, and its origin
+# names one: those do not count.
+host_git_untouched() {
+	local spy="$1" project calls bad
+	shift
+	# shellcheck disable=SC2154 # exported by setup_git_test_profile
+	calls="$(sed "s|${XDG_DATA_HOME}[^ ]*||g; s|config remote.origin.url .*||" "${spy}/calls")"
+	for project in "$@"; do
+		bad="$(grep -F "${project}" <<<"${calls}" || :)"
+		[[ -z "${bad}" ]] || {
+			echo "BAD: host git touched a project:"
+			echo "${bad}"
+			return 1
+		}
+	done
+}
+
+# recipe <text> <pattern>
+# Print the commands in a riotbox hint that match a pattern, unindented, for a
+# test to run as a user would.
+recipe() {
+	sed -n "s/^ *\\(git .*\\)$/\\1/p" <<<"$1" | grep -e "$2"
+}
+
+# gpg_test_key — make a throwaway signing key without a passphrase, in a keyring
+# under TEST_DIR. Sets GPG_KEY and exports GNUPGHOME.
+gpg_test_key() {
+	export GNUPGHOME="${TEST_DIR}/gnupg"
+	mkdir -m 700 "${GNUPGHOME}"
+	gpg --batch --pinentry-mode loopback --passphrase '' \
+		--quick-generate-key "${HUMAN_NAME} <${HUMAN_EMAIL}>" default default never 2>/dev/null
+	# shellcheck disable=SC2034 # for the caller
+	GPG_KEY="$(gpg --list-keys --with-colons "${HUMAN_EMAIL}" 2>/dev/null | awk -F: '/^fpr:/ { print $10; exit }')"
 }

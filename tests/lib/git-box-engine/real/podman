@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The real podman for git-box suites. A test points XDG_DATA_HOME, and
+# sometimes HOME, at its own directory; podman would then look for its images
+# there. Gives podman back the values from before the test, which
+# setup_git_test_profile (tests/lib/git-test-helpers.sh) records.
+set -euo pipefail
+export HOME="${GIT_BOX_REAL_HOME:?set by setup_git_test_profile}"
+if [[ -n "${GIT_BOX_REAL_DATA:-}" ]]; then
+	export XDG_DATA_HOME="${GIT_BOX_REAL_DATA}"
+else
+	unset XDG_DATA_HOME
+fi
+exec podman "$@"

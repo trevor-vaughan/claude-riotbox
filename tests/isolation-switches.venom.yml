@@ -60,7 +60,8 @@ testcases:
           riotbox_test_isolate_env "${TMP}"
           setup_git_test_profile "${TMP}"
           mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p" "${XDG_CONFIG_HOME}/riotbox"
-          printf '#!/bin/sh\ncase "$1" in run) echo "RUN $*";; images) echo riotbox;; esac\n' >"${TMP}/bin/podman"; chmod +x "${TMP}/bin/podman"
+          # The checkpoint's own container runs its command; the session's is only shown.
+          printf '#!/bin/sh\ncase "$*" in *" --name riotbox-gitbox-"*) exec "%s" "$@";; esac\ncase "$1" in run) echo "RUN $*";; images) echo riotbox;; esac\n' "${CONTAINER_CMD}" >"${TMP}/bin/podman"; chmod +x "${TMP}/bin/podman"
           git -C "${TMP}/p" init -q; git -C "${TMP}/p" commit -q --allow-empty -m i
           export HOME="${TMP}/home" PATH="${TMP}/bin:${PATH}"
           conf="${XDG_CONFIG_HOME}/riotbox/config"

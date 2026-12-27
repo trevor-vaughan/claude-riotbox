@@ -29,8 +29,8 @@ testcases:
           [ -z "$(git -C "${REPO_DIR}" tag -l)" ]
           ref="$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
           [ -n "${ref}" ]
-          git -C "${REPO_DIR}" ls-tree -r --name-only "${ref}" | grep -qx 'untracked.txt'
-          git -C "${REPO_DIR}" show "${ref}:tracked.txt" | grep -q 'unstaged'
+          git -C "${REPO_DIR}" ls-tree -r --name-only "${ref}" | grep -x 'untracked.txt' >/dev/null
+          git -C "${REPO_DIR}" show "${ref}:tracked.txt" | grep 'unstaged' >/dev/null
           echo "no_mutation_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -63,7 +63,7 @@ testcases:
           # No ref was created, and no success line was printed.
           chmod u+w "${REPO_DIR}/.git/refs"
           [ -z "$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox)" ]
-          printf '%s\n' "${out}" | grep -q 'WARNING: project: snapshot failed at update-ref'
+          grep -q 'WARNING: project: snapshot failed at update-ref' <<<"${out}"
           [ -z "$(printf '%s\n' "${out}" | grep 'checkpoint: project' || true)" ]
           echo "write_failure_ok=true"
         assertions:
@@ -87,7 +87,7 @@ testcases:
           [ "${head_before}" = "$(git -C "${REPO_DIR}" rev-parse HEAD)" ]
           ref="$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
           [ -n "${ref}" ]
-          git -C "${REPO_DIR}" show "${ref}:f.txt" | grep -q '^<<<<<<<'
+          git -C "${REPO_DIR}" show "${ref}:f.txt" | grep '^<<<<<<<' >/dev/null
           git -C "${REPO_DIR}" merge --abort
           echo "merge_preserved_ok=true"
         assertions:
@@ -193,7 +193,7 @@ testcases:
           ref="$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
           [ -n "${ref}" ]
           [ "$(git -C "${REPO_DIR}" cat-file -p "${ref}" | grep -c '^parent ')" -eq 0 ]
-          git -C "${REPO_DIR}" show "${ref}:app.txt" | grep -q 'fresh work'
+          git -C "${REPO_DIR}" show "${ref}:app.txt" | grep 'fresh work' >/dev/null
           if git -C "${REPO_DIR}" rev-parse --verify HEAD 2>/dev/null; then echo "FAIL: the checkpoint gave the unborn branch a HEAD"; exit 1; fi
           echo "parentless_ok=true"
         assertions:
@@ -437,24 +437,25 @@ testcases:
             RIOTBOX_CHECKPOINT_QUIET=1 \
             bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1
           backup="$(backup_path "${REPO_DIR}")"
-          # Pick a loose object present in both. Fail loudly if the backup has
-          # none — a packed backup would make the link-count assertion vacuous.
-          obj="$(cd "${backup}/objects" && find . -type f -path './??/*' | head -1)"
-          [ -n "${obj}" ]
-          obj="${obj#./}"
-          echo "object under test: ${obj}"
-          links="$(stat -c %h "${backup}/objects/${obj}")"
+          # The store must hold objects of its own: at least one, so that the
+          # link counts below say something, and none of them shared.
+          files="$(find "${backup}/objects" -type f)"
+          [ -n "${files}" ]
+          links="$(printf '%s\n' "${files}" | xargs stat -c %h | sort -u)"
           # Single token: venom splits assertion operands on whitespace.
           echo "backup_object_link_count=${links}"
           [ "${links}" -eq 1 ]
-          # Now prove it: corrupt the SOURCE object the way an agent with write
+          # Now prove it: corrupt a SOURCE object the way an agent with write
           # access to the mount could, and the backup must still be intact.
-          src_obj="${REPO_DIR}/.git/objects/${obj}"
+          blob="$(git -C "${REPO_DIR}" rev-parse HEAD:f.txt)"
+          git -C "${backup}" cat-file -e "${blob}"
+          src_obj="${REPO_DIR}/.git/objects/${blob:0:2}/${blob:2}"
           [ -f "${src_obj}" ]
           chmod u+w "${src_obj}"
           printf 'CORRUPT' > "${src_obj}"
           if git -C "${REPO_DIR}" fsck >/dev/null 2>&1; then echo "FAIL: corrupting the source object went undetected by fsck"; exit 1; fi
           git -C "${backup}" fsck >/dev/null
+          [ "$(git -C "${backup}" cat-file blob "${blob}")" = base ]
           echo "no_hardlink_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -578,7 +579,7 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
           # The warning must name the tampered ref (and so its timestamp).
-          printf '%s\n' "${out}" | grep -q "${ref1}"
+          grep -q "${ref1}" <<<"${out}"
           # The pristine backup copy survived the tamper attempt.
           [ "$(git -C "${backup}" rev-parse "${ref1}")" = "${pristine}" ]
           # This launch's snapshot really did land.
@@ -622,8 +623,8 @@ testcases:
           bb="$(backup_path "${TEST_DIR}/b/web")"
           [ "${ba}" != "${bb}" ]
           # Each backup holds its own project's content and its own snapshot.
-          git -C "${ba}" show "refs/heads/main:f.txt" | grep -qx 'content-a'
-          git -C "${bb}" show "refs/heads/main:f.txt" | grep -qx 'content-b'
+          git -C "${ba}" show "refs/heads/main:f.txt" | grep -x 'content-a' >/dev/null
+          git -C "${bb}" show "refs/heads/main:f.txt" | grep -x 'content-b' >/dev/null
           for b in "${ba}" "${bb}"; do
             [ "$(git -C "${b}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints | wc -l)" -eq 1 ]
           done
@@ -703,11 +704,11 @@ testcases:
           # The stranger's store is untouched, contents and all.
           [ -d "${legacy}" ]
           [ "$(git -C "${legacy}" rev-parse refs/heads/main)" = "${legacy_head}" ]
-          git -C "${legacy}" show "refs/heads/main:f.txt" | grep -qx 'someone-elses-work'
+          git -C "${legacy}" show "refs/heads/main:f.txt" | grep -x 'someone-elses-work' >/dev/null
           [ -z "$(git -C "${legacy}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)" ]
           # This project got its own store.
           backup="$(backup_path "${REPO_DIR}")"
-          git -C "${backup}" show "refs/heads/main:f.txt" | grep -qx 'base'
+          git -C "${backup}" show "refs/heads/main:f.txt" | grep -x 'base' >/dev/null
           [ -n "$(git -C "${backup}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)" ]
           echo "no_false_migration_ok=true"
         assertions:
@@ -778,10 +779,9 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "modes_ok=true"
 
-  # Same class of hole as commit.gpgsign: a host that forces signing must not
-  # be able to break the safety net. The local transport has no push-cert
-  # support, so a signed push fails outright with rc=128.
-  - name: push.gpgSign forced on still backs up
+  # A global core.hooksPath is inherited by the store, so an org-wide
+  # reference-transaction hook could refuse every ref of a backup.
+  - name: An inherited reference-transaction hook does not block the backup
     steps:
       - type: exec
         script: |
@@ -791,54 +791,17 @@ testcases:
           echo base > "${REPO_DIR}/f.txt"
           git -C "${REPO_DIR}" add f.txt
           git -C "${REPO_DIR}" commit -qm initial
-          git config --global push.gpgSign true
-          git -C "${REPO_DIR}" config user.signingkey DEADBEEFDEADBEEF
-          # Prove the injection bites: an unguarded push must fail.
           git clone -q --bare --no-hardlinks "${REPO_DIR}" "${TEST_DIR}/probe.git"
-          if git -C "${REPO_DIR}" push --no-verify "${TEST_DIR}/probe.git" '+refs/heads/*:refs/heads/*' >/dev/null 2>&1; then
-            echo "FIXTURE INVALID: push.gpgSign=true did not break an unguarded push" >&2
-            exit 1
-          fi
-          echo "wip" >> "${REPO_DIR}/f.txt"
-          out="$(ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${REPO_DIR}" \
-                 RIOTBOX_CHECKPOINT_QUIET=1 \
-                 bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1)" && rc=0 || rc=$?
-          echo "${out}"; echo "rc=${rc}"
-          [ "${rc}" -eq 0 ]
-          backup="$(backup_path "${REPO_DIR}")"
-          [ -n "$(git -C "${backup}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)" ]
-          echo "push_gpgsign_ok=true"
-        assertions:
-          - result.code ShouldEqual 0
-          - result.systemout ShouldContainSubstring "push_gpgsign_ok=true"
-          - result.systemout ShouldContainSubstring "(backed up)"
-          - result.systemout ShouldNotContainSubstring "NO protection outside the container mount tree"
-          - result.systemerr ShouldNotContainSubstring "FIXTURE INVALID"
-
-  # A global core.hooksPath is inherited by the backup's own receive-pack, so
-  # an org-wide pre-receive hook would reject every backup push.
-  - name: An inherited pre-receive hook does not block the backup
-    steps:
-      - type: exec
-        script: |
-          source "{{.helpers}}"
-          init_test_repo
-          trap 'rm -rf "${TEST_DIR}"' EXIT
-          echo base > "${REPO_DIR}/f.txt"
-          git -C "${REPO_DIR}" add f.txt
-          git -C "${REPO_DIR}" commit -qm initial
           # Set the org hooks dir only after the fixture's own commits, so this
-          # exercises the receive side and nothing else.
+          # exercises the store and nothing else.
           hooks="${TEST_DIR}/orghooks"
           mkdir -p "${hooks}"
-          printf '#!/usr/bin/env bash\necho "org pre-receive refusing" >&2\nexit 1\n' > "${hooks}/pre-receive"
-          chmod +x "${hooks}/pre-receive"
+          printf '#!/usr/bin/env bash\necho "org hook refusing" >&2\nexit 1\n' > "${hooks}/reference-transaction"
+          chmod +x "${hooks}/reference-transaction"
           git config --global core.hooksPath "${hooks}"
-          # Prove the injection bites: an unguarded push must be rejected.
-          git clone -q --bare --no-hardlinks "${REPO_DIR}" "${TEST_DIR}/probe.git"
-          git -C "${REPO_DIR}" commit -q --allow-empty -m probe
-          if git -C "${REPO_DIR}" push --no-verify "${TEST_DIR}/probe.git" '+refs/heads/*:refs/heads/*' >/dev/null 2>&1; then
-            echo "FIXTURE INVALID: the org pre-receive hook did not block an unguarded push" >&2
+          # Prove the injection bites: an unguarded ref update must be refused.
+          if git -C "${TEST_DIR}/probe.git" update-ref refs/riotbox/probe HEAD >/dev/null 2>&1; then
+            echo "FIXTURE INVALID: the org hook did not refuse an unguarded update-ref" >&2
             exit 1
           fi
           echo "wip" >> "${REPO_DIR}/f.txt"
@@ -854,15 +817,15 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "hookspath_ok=true"
           - result.systemout ShouldContainSubstring "(backed up)"
-          - result.systemout ShouldNotContainSubstring "org pre-receive refusing"
+          - result.systemout ShouldNotContainSubstring "org hook refusing"
           - result.systemerr ShouldNotContainSubstring "FIXTURE INVALID"
 
-  # --no-hardlinks alone is not isolation. A local clone stays local, so it
-  # copies objects/info/alternates verbatim: a project made with `git clone
-  # --shared` hands the backup a POINTER into a store riotbox does not own —
-  # and in a multi-project launch that borrowed store can itself be inside the
-  # mount, where the agent can delete it.
-  - name: A backup of a shared clone borrows no objects
+  # A project that borrows objects from outside itself (git clone --shared) is
+  # not opened: in a multi-project launch the lender can be inside the mount,
+  # where the agent can delete it. So there is no checkpoint until the printed
+  # repack has given the project objects of its own, and the store made then
+  # must have no alternates file.
+  - name: A shared clone is not opened; made whole as printed, its backup borrows no objects
     steps:
       - type: exec
         script: |
@@ -889,9 +852,11 @@ testcases:
           fi
           echo "project alternates: $(cat "${proj}/.git/objects/info/alternates")"
           echo "wip" >> "${proj}/f.txt"
-          ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${proj}" \
-            RIOTBOX_CHECKPOINT_QUIET=1 \
-            bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1
+          export ROOT_DIR="{{.riotbox_dir}}" RIOTBOX_PROJECTS="${proj}" RIOTBOX_CHECKPOINT_QUIET=1
+          out="$(bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1)"; echo "${out}"
+          grep -q 'no checkpoint protection' <<<"${out}"; [ ! -e "$(backup_path "${proj}")" ]
+          eval "$(recipe "${out}" repack)"
+          bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1
           backup="$(backup_path "${proj}")"
           [ ! -s "${backup}/objects/info/alternates" ]
           echo "backup_alternates=none"
@@ -902,7 +867,7 @@ testcases:
           [ "$(git -C "${backup}" log --oneline refs/heads/main | wc -l)" -eq 2 ]
           ref="$(git -C "${backup}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
           [ -n "${ref}" ]
-          git -C "${backup}" show "${ref}:f.txt" | grep -q 'wip'
+          git -C "${backup}" show "${ref}:f.txt" | grep 'wip' >/dev/null
           echo "dissociated_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -992,7 +957,7 @@ testcases:
           echo "${out}"; echo "rc=${rc}"
           [ "${rc}" -eq 0 ]
           # The first project owns the store and is untouched by the second.
-          git -C "${shared_key}" show "refs/heads/main:f.txt" | grep -qx 'content-1'
+          git -C "${shared_key}" show "refs/heads/main:f.txt" | grep -x 'content-1' >/dev/null
           [ "$(git -C "${shared_key}" rev-parse refs/heads/main)" = "$(git -C "${first}" rev-parse refs/heads/main)" ]
           [ "$(git -C "${shared_key}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints | wc -l)" -eq 1 ]
           # The second project still got LOCAL protection, and was told why.
@@ -1006,11 +971,10 @@ testcases:
           - result.systemout ShouldNotContainSubstring "Remove or rename that path"
           - result.systemerr ShouldNotContainSubstring "FIXTURE INVALID"
 
-  # A lost clone race must not skip the push: the winner's store is just as
-  # good. Deterministic — a git shim makes `clone` create the store the way a
-  # real winner would (a winner clones, so the store records its origin) and
-  # then fail, with no concurrency involved.
-  - name: A lost clone race still pushes to the winner's store
+  # A lost race to create the store must not skip the import: the winner's
+  # store is just as good. Deterministic — a git shim lets a winner create the
+  # store, with its origin recorded, while this launch is building its own.
+  - name: A lost race to create the store still backs up to the winner's store
     steps:
       - type: exec
         script: |
@@ -1021,15 +985,16 @@ testcases:
           git -C "${REPO_DIR}" add f.txt
           git -C "${REPO_DIR}" commit -qm initial
           RIOTBOX_TEST_ORIGIN="$(cd "${REPO_DIR}" && pwd -P)"
-          export RIOTBOX_TEST_ORIGIN
+          RIOTBOX_TEST_WINNER="$(backup_path "${REPO_DIR}")"
+          export RIOTBOX_TEST_ORIGIN RIOTBOX_TEST_WINNER
           git() {
-            if [ "${1:-}" = "clone" ]; then
-              dest="${@: -1}"
-              command git init --bare -q "${dest}"
-              command git -C "${dest}" remote add origin "${RIOTBOX_TEST_ORIGIN}"
-              echo "fatal: destination path '${dest}' already exists and is not an empty directory." >&2
-              return 128
-            fi
+            case " $* " in
+            *" init -q --bare "*)
+              command git init --bare -q "${RIOTBOX_TEST_WINNER}"
+              command git -C "${RIOTBOX_TEST_WINNER}" config remote.origin.url "${RIOTBOX_TEST_ORIGIN}"
+              command git -C "${RIOTBOX_TEST_WINNER}" config test.winner yes
+              ;;
+            esac
             command git "$@"
           }
           export -f git
@@ -1043,6 +1008,8 @@ testcases:
           backup="$(backup_path "${REPO_DIR}")"
           ref="$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
           [ "$(git -C "${backup}" rev-parse "${ref}")" = "$(git -C "${REPO_DIR}" rev-parse "${ref}")" ]
+          [ "$(git -C "${backup}" config test.winner)" = yes ]
+          [ -z "$(find "$(dirname "${backup}")" -maxdepth 1 -name '.*' ! -name . ! -name .made)" ] || { echo "FAIL: leftovers"; exit 1; }
           echo "lost_race_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -1050,9 +1017,9 @@ testcases:
           - result.systemout ShouldContainSubstring "(backed up)"
           - result.systemout ShouldNotContainSubstring "(local only — backup failed)"
 
-  # Negative control for the case above: when the clone fails and leaves
-  # nothing behind, the fall-through must NOT paper over it.
-  - name: A clone that fails and leaves nothing reports a failed backup
+  # Negative control for the case above: when the store cannot be created and
+  # nobody else made one, the fall-through must NOT paper over it.
+  - name: A store that cannot be created reports a failed backup
     steps:
       - type: exec
         script: |
@@ -1063,10 +1030,12 @@ testcases:
           git -C "${REPO_DIR}" add f.txt
           git -C "${REPO_DIR}" commit -qm initial
           git() {
-            if [ "${1:-}" = "clone" ]; then
-              echo "fatal: could not create work tree dir: No space left on device" >&2
+            case " $* " in
+            *" init -q --bare "*)
+              echo "fatal: cannot mkdir: No space left on device" >&2
               return 128
-            fi
+              ;;
+            esac
             command git "$@"
           }
           export -f git
@@ -1117,7 +1086,7 @@ testcases:
             echo "FIXTURE INVALID: fixtures/dump.iso is ${bytes} bytes, not over the 10 MB default cap" >&2
             exit 1
           fi
-          git -C "${REPO_DIR}" ls-files --others --exclude-standard | grep -qx 'fixtures/dump.iso' || {
+          git -C "${REPO_DIR}" ls-files --others --exclude-standard | grep -x 'fixtures/dump.iso' >/dev/null || {
             echo "FIXTURE INVALID: fixtures/dump.iso is not an untracked candidate — the cap would never see it" >&2
             exit 1
           }
@@ -1130,13 +1099,13 @@ testcases:
           [ -n "${ref}" ]
           tree_out="$(git -C "${REPO_DIR}" ls-tree -r --name-only "${ref}")"
           echo "snapshot tree: ${tree_out}"
-          if printf '%s\n' "${tree_out}" | grep -qx 'fixtures/dump.iso'; then
+          if grep -qx 'fixtures/dump.iso' <<<"${tree_out}"; then
             echo "FAIL: the oversized file is in the snapshot"; exit 1
           fi
-          printf '%s\n' "${tree_out}" | grep -qx 'notes.txt'
+          grep -qx 'notes.txt' <<<"${tree_out}"
           # The report claims it is not in the backup either — check, do not trust.
           backup="$(backup_path "${REPO_DIR}")"
-          if git -C "${backup}" ls-tree -r --name-only "${ref}" | grep -qx 'fixtures/dump.iso'; then
+          if git -C "${backup}" ls-tree -r --name-only "${ref}" | grep -x 'fixtures/dump.iso' >/dev/null; then
             echo "FAIL: the oversized file reached the backup"; exit 1
           fi
           # And it is still on disk: the cap omits, it never deletes.
@@ -1190,7 +1159,7 @@ testcases:
           blob_bytes="$(git -C "${REPO_DIR}" cat-file -s "$(git -C "${REPO_DIR}" rev-parse "${ref}:fixtures.bin")")"
           echo "snapshot blob bytes=${blob_bytes}"
           [ "${blob_bytes}" = "${bytes}" ]
-          git -C "${REPO_DIR}" show "${ref}:fixtures.bin" | tail -c 8 | grep -q 'MODIFIED'
+          git -C "${REPO_DIR}" show "${ref}:fixtures.bin" | tail -c 8 | grep 'MODIFIED' >/dev/null
           echo "tracked_oversized_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -1221,7 +1190,7 @@ testcases:
                   bash "{{.riotbox_dir}}/libexec/checkpoint.sh" 2>&1)"
           echo "default run: ${out1}"
           ref1="$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints)"
-          git -C "${REPO_DIR}" ls-tree -r --name-only "${ref1}" | grep -qx 'mid.bin' || {
+          git -C "${REPO_DIR}" ls-tree -r --name-only "${ref1}" | grep -x 'mid.bin' >/dev/null || {
             echo "FIXTURE INVALID: mid.bin is absent from the snapshot at the DEFAULT cap — the override assertions below would prove nothing" >&2
             exit 1
           }
@@ -1235,10 +1204,10 @@ testcases:
           echo "lowered run: ${out2}"
           ref2="$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints | grep -v "^${ref1}$")"
           [ -n "${ref2}" ]
-          if git -C "${REPO_DIR}" ls-tree -r --name-only "${ref2}" | grep -qx 'mid.bin'; then
+          if git -C "${REPO_DIR}" ls-tree -r --name-only "${ref2}" | grep -x 'mid.bin' >/dev/null; then
             echo "FAIL: RIOTBOX_SNAPSHOT_MAX_MB=1 did not skip a 5 MiB file"; exit 1
           fi
-          printf '%s\n' "${out2}" | grep -q 'over 1 MB' \
+          grep -q 'over 1 MB' <<<"${out2}" \
             || { echo "FAIL: the report did not name the overridden limit"; exit 1; }
 
           # Raise it above the default: a 12 MiB file that the default would
@@ -1252,8 +1221,8 @@ testcases:
           ref3="$(git -C "${REPO_DIR}" for-each-ref --format='%(refname)' refs/riotbox/checkpoints \
                   | grep -v "^${ref1}$" | grep -v "^${ref2}$")"
           [ -n "${ref3}" ]
-          git -C "${REPO_DIR}" ls-tree -r --name-only "${ref3}" | grep -qx 'large.bin'
-          printf '%s\n' "${out3}" | grep -q 'snapshot skipped' \
+          git -C "${REPO_DIR}" ls-tree -r --name-only "${ref3}" | grep -x 'large.bin' >/dev/null
+          grep -q 'snapshot skipped' <<<"${out3}" \
             && { echo "FAIL: RIOTBOX_SNAPSHOT_MAX_MB=100 still skipped something"; exit 1; }
 
           echo "max_mb_override_ok=true"
@@ -1306,7 +1275,7 @@ testcases:
           [ "${rc}" -eq 0 ]
           # Nothing may have been skipped, or the comparison is not testing the
           # equivalence claim at all.
-          if printf '%s\n' "${out}" | grep -q 'snapshot skipped'; then
+          if grep -q 'snapshot skipped' <<<"${out}"; then
             echo "FIXTURE INVALID: the cap skipped a file — this case must compare the nothing-skipped path" >&2
             exit 1
           fi
@@ -1488,6 +1457,52 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "fail_safe_ok=true"
+
+  # A full disk: the box's directory is there, but nothing can be written to it.
+  - name: A box that cannot be filled costs that project its checkpoint, not the launch
+    steps:
+      - type: exec
+        script: |
+          source "{{.helpers}}"
+          init_test_workdir
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          for p in one two; do git init -q "${TEST_DIR}/${p}"; echo a >"${TEST_DIR}/${p}/a"; git -C "${TEST_DIR}/${p}" add a; git -C "${TEST_DIR}/${p}" commit -qm a; done
+          mkdir "${TEST_DIR}/bin"
+          cat >"${TEST_DIR}/bin/cp" <<EOF
+          #!/bin/bash
+          if [[ "\${*: -1}" == */.box.*/in/ && ! -e "${TEST_DIR}/failed" ]]; then
+            touch "${TEST_DIR}/failed"; echo "cp: No space left on device" >&2; exit 1
+          fi
+          exec $(command -v cp) "\$@"
+          EOF
+          cat >"${TEST_DIR}/bin/sort" <<EOF
+          #!/bin/bash
+          if [[ "\$(readlink /proc/\$\$/fd/1)" == */.box.*/in/snapshots && ! -e "${TEST_DIR}/failed" ]]; then
+            touch "${TEST_DIR}/failed"; echo "sort: No space left on device" >&2; exit 2
+          fi
+          exec $(command -v sort) "\$@"
+          EOF
+          cat >"${TEST_DIR}/bin/grep" <<EOF
+          #!/bin/bash
+          if [[ "\$(readlink /proc/\$\$/fd/1)" == */.box.*/made && ! -e "${TEST_DIR}/failed" ]]; then
+            touch "${TEST_DIR}/failed"; echo "grep: write error: No space left on device" >&2; exit 2
+          fi
+          exec $(command -v grep) "\$@"
+          EOF
+          chmod +x "${TEST_DIR}/bin/"*
+          for full in cp sort grep; do
+            [ "${full}" != grep ] || run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/one" # there has to be a record
+            rm -f "${TEST_DIR}/failed"; mkdir "${TEST_DIR}/${full}"; mv "${TEST_DIR}/bin/${full}" "${TEST_DIR}/${full}/"; sleep 1.05
+            rc=0; out="$(PATH="${TEST_DIR}/${full}:${PATH}" run_checkpoint "{{.riotbox_dir}}" "${TEST_DIR}/one" "${TEST_DIR}/two")" || rc=$?; echo "${full}: rc=${rc} ${out}"
+            [ -e "${TEST_DIR}/failed" ] || { echo "FIXTURE INVALID: ${full} did not fail"; exit 1; }
+            [ "${rc}" -eq 0 ] || { echo "BAD: a checkpoint problem stops the launch"; exit 1; }
+            grep -q 'WARNING: one: .*no checkpoint protection' <<<"${out}" || { echo "BAD: not said"; exit 1; }
+            grep -q 'two .*(backed up)' <<<"${out}" || { echo "BAD: the next project has no checkpoint"; exit 1; }
+          done
+          echo "full_ok=true"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "full_ok=true"
 
   # RIOTBOX_CHECKPOINT_QUIET is a strict switch: 1 silences the large-untracked-set
   # warning, 0 or unset keeps it, anything else is refused before any project is touched.

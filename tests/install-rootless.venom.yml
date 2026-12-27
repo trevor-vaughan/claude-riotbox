@@ -34,7 +34,7 @@ testcases:
           test "${real}" = "${XDG_DATA_HOME}/riotbox/bin/riotbox"
           # entrypoint self-locates and runs
           ver="$("${HOME}/.local/bin/riotbox" version)"
-          echo "${ver}" | grep -q "riotbox"
+          grep -q "riotbox" <<<"${ver}"
           # config stub seeded
           test -f "${XDG_CONFIG_HOME}/riotbox/config"
           echo "INSTALL_OK"
@@ -92,7 +92,12 @@ testcases:
           export HOME="${root}/home"
           export XDG_DATA_HOME="${HOME}/.local/share"
           export XDG_CONFIG_HOME="${HOME}/.config"
-          export GIT_CONFIG_GLOBAL="${HOME}/.gitconfig"
+          # The hook is written in a container. The dispatcher looks its engine up
+          # in PATH, where only the stand-in can be: the wrapper for real podman
+          # would find itself. install-hooks.venom.yml covers real podman.
+          source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
+          RIOTBOX_GITBOX_E2E=0 setup_git_test_profile "${root}"
+          PATH="$(dirname "${CONTAINER_CMD}"):${PATH}"
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${root}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
           mkdir -p "${HOME}"
@@ -208,7 +213,7 @@ testcases:
               after="$(sha256sum < "${cfg}")"
               [ "${before}" = "${after}" ] \
                   || { echo "BAD: content changed while tightening ${m}" >&2; exit 1; }
-              printf '%s\n' "${out}" | grep -q "group/world access removed" \
+              grep -q "group/world access removed" <<<"${out}" \
                   || { echo "BAD: no notice printed for ${m}" >&2; exit 1; }
               got="$(stat -c '%a' "${cfg}")"
               [ "${got}" = "${want}" ] \
@@ -386,7 +391,7 @@ testcases:
           test "${real}" = "${XDG_DATA_HOME}/riotbox/bin/riotbox"
           test -f "${XDG_DATA_HOME}/riotbox/bin/riotbox"
           test -d "${XDG_DATA_HOME}/riotbox/libexec"
-          "${HOME}/.local/bin/riotbox" version | grep -q "riotbox"
+          "${HOME}/.local/bin/riotbox" version | grep "riotbox" >/dev/null
           echo "idempotent=pass"
         assertions:
           - result.code ShouldEqual 0
