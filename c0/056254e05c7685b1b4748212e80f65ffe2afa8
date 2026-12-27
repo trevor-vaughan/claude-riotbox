@@ -1,0 +1,47 @@
+README.md
+  s_2a363cc5c5375e::t_a4f5a07a5e2170 56
+THREAT_MODEL.md
+  s_2a363cc5c5375e::t_80bc05de1f260f 544
+bin/riotbox
+  s_2a363cc5c5375e::t_77f2b6c713bfc9 110-115
+docs/usage/context-compression.md
+  s_2a363cc5c5375e::t_ed40c5d8049bb1 424
+docs/usage/mounts.md
+  s_2a363cc5c5375e::t_8866dad6332a17 141,190
+docs/usage/safety.md
+  s_2a363cc5c5375e::t_13795a6db1758c 462
+docs/usage/session-state.md
+  s_2a363cc5c5375e::t_459c79daada50e 11
+docs/usage/troubleshooting.md
+  s_2a363cc5c5375e::t_09fd164204d08d 9,89
+scripts/lib/session-state.sh
+  s_2a363cc5c5375e::t_a8f474cde12b72 9-11
+scripts/mount-projects.sh
+  s_2a363cc5c5375e::t_690bba82b8d2c7 17
+scripts/preflight.sh
+  s_2a363cc5c5375e::t_e140d04b81934b 50
+tests/agents.venom.yml
+  s_2a363cc5c5375e::t_379ceaff67048b 236-239
+tests/opencode.venom.yml
+  s_2a363cc5c5375e::t_6c6254153b57f7 1506,1524,1526,1528-1530
+tests/setup.venom.yml
+  s_2a363cc5c5375e::t_53ca44cbfd85c0 120-125
+tests/wrapper.venom.yml
+  s_2a363cc5c5375e::t_76ab5886d2cfd9 531
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c0056254e05c7685b1b4748212e80f65ffe2afa8",
+  "prompts": {},
+  "sessions": {
+    "s_2a363cc5c5375e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbbbecfa-12c5-4860-8df5-21a52295b174",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
