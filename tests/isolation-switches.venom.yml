@@ -23,7 +23,7 @@ testcases:
             [ "${rc}" -eq 1 ]
             grep -q "${bad%%=*} must be" <<<"${out}"
           done
-          [ ! -e "${TMP}/calls" ] && [ ! -e "${TMP}/data" ]
+          [ ! -e "${TMP}/calls" ]; [ ! -e "${TMP}/data" ]
           echo "refused_ok=true"
         assertions:
           - result.code ShouldEqual 0
@@ -40,6 +40,8 @@ testcases:
           mkdir -p "${XDG_CONFIG_HOME}/riotbox"
           echo ': "${RIOTBOX_NETWORK:=off}"' >"${XDG_CONFIG_HOME}/riotbox/config"
           chmod 600 "${XDG_CONFIG_HOME}/riotbox/config"
+          mkdir "${TMP}/home"
+          export HOME="${TMP}/home" XDG_DATA_HOME="${TMP}/data"
           ROOT_DIR="{{.riotbox_dir}}" CONTAINER_CMD=/bin/false IMAGE_NAME=riotbox \
             bash "{{.riotbox_dir}}/libexec/launch.sh" bash </dev/null && exit 1 || true
         assertions:
@@ -58,7 +60,8 @@ testcases:
           source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
           source "{{.riotbox_dir}}/tests/lib/git-test-helpers.sh"
           riotbox_test_isolate_env "${TMP}"
-          setup_git_test_profile "${TMP}"
+          # The podman stub below runs CONTAINER_CMD; the real-podman one would run the stub.
+          RIOTBOX_GITBOX_E2E=0 setup_git_test_profile "${TMP}"
           mkdir -p "${TMP}/home" "${TMP}/bin" "${TMP}/p" "${XDG_CONFIG_HOME}/riotbox"
           # The checkpoint's own container runs its command; the session's is only shown.
           printf '#!/bin/sh\ncase "$*" in *" --name riotbox-gitbox-"*) exec "%s" "$@";; esac\ncase "$1" in run) echo "RUN $*";; images) echo riotbox;; esac\n' "${CONTAINER_CMD}" >"${TMP}/bin/podman"; chmod +x "${TMP}/bin/podman"
@@ -68,7 +71,7 @@ testcases:
           printf '%s\n' ': "${RIOTBOX_AGENT:=pi}"' ': "${RIOTBOX_CHECKPOINT:=0}"' 'echo noise' >"${conf}"; chmod 600 "${conf}"
           rb="{{.riotbox_dir}}/bin/riotbox"
           out="$("${rb}" resume "${TMP}/p" 2>&1 </dev/null)"; echo "${out}"
-          grep -q 'RUN .* RIOTBOX_AGENT=pi .* pi -c$' <<<"${out}"
+          tr '\n' ' ' <<<"${out}" | grep -q 'RUN .* RIOTBOX_AGENT=pi .* -- pi -c $'
           grep -q 'skipped (RIOTBOX_CHECKPOINT=0)' <<<"${out}"
           [ -z "$(git -C "${TMP}/p" for-each-ref refs/riotbox)" ]
           echo "--- a plain directory argument, and the environment wins"

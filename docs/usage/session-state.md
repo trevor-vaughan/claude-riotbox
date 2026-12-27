@@ -138,7 +138,7 @@ for ST in "$data"/riotbox-state/*/; do
 			mv -T "$ST/${pair%%:*}" "$S/${pair#*:}" || echo "NOT MOVED: $ST/${pair%%:*}" >&2
 		fi
 	done
-	rm -f "$ST/.migrated" "$ST/.migrate.lock" "$ST/.sync.lock" "$ST/projects"
+	rm -f "$ST/.migrated" "$ST/.migrate.lock" "$ST/.sync.lock" "$ST/projects" "$ST"/.overlay-*.lock
 	rmdir "$ST" || echo "NOT EMPTY: $ST" >&2
 	if [ -n "$K" ] && [ "$S" != "$data/riotbox/$K" ]; then
 		if ! mv -T "$S" "$data/riotbox/$K"; then

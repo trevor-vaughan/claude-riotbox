@@ -134,7 +134,7 @@ agent_aider_host_sync() {
     # docs/dev/agent-contract.md#agent_name_host_sync.
     if [ -f "${HOME}/.aider.conf.yml" ]; then
         cp "${HOME}/.aider.conf.yml" "${state_dir}/aider.conf.yml"
-        echo "-v ${state_dir}/aider.conf.yml:/home/llm/.aider.conf.yml:z"
+        mount_flag "${state_dir}/aider.conf.yml" /home/llm/.aider.conf.yml z
     fi
 }
 

@@ -156,13 +156,16 @@ if [[ "${RIOTBOX_ANYWHERE:-}" = "1" ]]; then
 	anywhere_gate || exit 1
 fi
 
+# From here on each project is the directory it is now (pin_projects).
+source "${ROOT_DIR}/scripts/mount-projects.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+pin_projects "${RIOTBOX_PROJECTS:-}" || exit 1
+
 # A linked git worktree has no usable .git inside the container. Ask before any
 # session state is created, so declining leaves nothing behind.
 # shellcheck source=./worktree-prompt.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-prompt.sh"
 worktree_prompt || exit 1
-
-source "${ROOT_DIR}/scripts/mount-projects.sh"
 
 # Overlay guard, part 1: an overlay-accept's snapshot holds reviewed changes
 # that were never applied or put back. Checked before setup_projects, which
@@ -203,6 +206,8 @@ setup_projects "${RIOTBOX_PROJECTS:-}"
 # RIOTBOX_CACHE_SCOPE=project names the cache volumes from it.
 SESSION_KEY="$(basename "${RIOTBOX_SESSION_DIR}")"
 MOUNTS="$("${ROOT_DIR}/scripts/detect-mounts.sh" "--session-key=${SESSION_KEY}")"
+# shellcheck disable=SC2310 # stat has already said why it failed
+pin_mounts "${MOUNTS}" || exit 1
 
 # RIOTBOX_OVERLAY=1 requires podman (Docker has no equivalent)
 if [[ "${RIOTBOX_OVERLAY:-}" = "1" ]]; then
@@ -582,9 +587,19 @@ if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
 	git_commands_due=1
 fi
 
+# The container checks its mounts before the image's entrypoint runs. After
+# repo_commands, so that the host looks at the projects as late as it can.
+# shellcheck disable=SC2310 # each has already said why it failed
+# shellcheck disable=SC2154 # TRACE_FLAGS is set by trace-lib.sh
+if ! mount_flags_check || ! pin_mounts "${CONFIG_COPY_FLAGS[*]} ${TRACE_FLAGS[*]} ${EGRESS_FLAGS[*]} ${CONFIG_PROTECT_FLAGS[*]}" ||
+	! mount_pins_entrypoint || ! mount_pins_prepare; then
+	exit 1
+fi
+
 engine_rc=0
 # shellcheck disable=SC2086,SC2248  # intentional word splitting for multi-flag vars
 # shellcheck disable=SC2154  # IMAGE_NAME is required env — set by the caller (riotbox CLI)
+# shellcheck disable=SC2310,SC2312 # mount_pins_guest prints a function and a file of this tree
 ${CONTAINER_CMD} run --rm -i "${TTY_FLAG[@]}" --log-driver=none ${USERNS_FLAG} ${USER_FLAG} ${INIT_FLAG} \
 	--name "${CONTAINER_NAME}" \
 	--label "riotbox.session=${SESSION_KEY}" \
@@ -614,7 +629,9 @@ ${CONTAINER_CMD} run --rm -i "${TTY_FLAG[@]}" --log-driver=none ${USERNS_FLAG} $
 	"${EGRESS_MASK_FLAGS[@]}" \
 	"${CONFIG_PROTECT_FLAGS[@]}" \
 	-w "${WORKDIR}" \
+	--entrypoint /usr/bin/bash \
 	"${IMAGE_NAME}" \
+	-p -c "$(mount_pins_guest)" riotbox-mounts "${MOUNT_PIN_ARGS[@]}" -- "${MOUNT_PIN_ENTRYPOINT[@]}" \
 	"$@" || engine_rc=$?
 
 if [[ -n "${git_commands_due}" ]]; then

@@ -59,6 +59,8 @@ STATE_DIR="$2"
 RIOTBOX_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/session-state.sh
 source "${RIOTBOX_ROOT}/scripts/lib/session-state.sh"
+# shellcheck source=scripts/lib/mount-flag.sh
+source "${RIOTBOX_ROOT}/scripts/lib/mount-flag.sh"
 
 CONTAINER_AGENT_DIR="/home/llm/.pi/agent"
 STATE_AGENT_DIR="${STATE_DIR}/pi-agent"
@@ -112,10 +114,10 @@ for entry in "${SYNCED_ENTRIES[@]}"; do
 	fi
 done
 
-echo "-v ${STATE_AGENT_DIR}:${CONTAINER_AGENT_DIR}:z"
+mount_flag "${STATE_AGENT_DIR}" "${CONTAINER_AGENT_DIR}" "z"
 
 for file in "${CREDENTIAL_FILES[@]}"; do
 	if [[ -f "${HOST_AGENT_DIR}/${file}" ]]; then
-		echo "-v ${HOST_AGENT_DIR}/${file}:${CONTAINER_AGENT_DIR}/${file}:z"
+		mount_flag "${HOST_AGENT_DIR}/${file}" "${CONTAINER_AGENT_DIR}/${file}" "z"
 	fi
 done

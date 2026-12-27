@@ -26,7 +26,7 @@ testcases:
           for v in RIOTBOX_NESTED RIOTBOX_AGENT RIOTBOX_CM_PLUGIN_DIR RIOTBOX_EXTRA_ARGS RIOTBOX_PROJECTS RIOTBOX_STATE_ROOT RIOTBOX_REQUIRE_GIT_AI; do
             echo "${v}=${!v-unset}"
           done
-          for v in RIOTBOX_CONFIG_E2E RIOTBOX_GITBOX_E2E RIOTBOX_GITBOX_IMAGE; do
+          for v in RIOTBOX_CONFIG_E2E RIOTBOX_GITBOX_E2E RIOTBOX_GITBOX_IMAGE RIOTBOX_REQUIRE_ACL; do
             echo "${v}=${!v-unset}"
           done
           echo "XDG_CONFIG_HOME=${XDG_CONFIG_HOME#"${TEST_TMP}"}"
@@ -35,7 +35,7 @@ testcases:
           chmod +x "${tmp}/.taskfiles/scripts/venom-output.sh" "${tmp}/bin/venom"
           TEST_TMP="${tmp}" RIOTBOX_PROJECTS=/p RIOTBOX_STATE_ROOT=/s RIOTBOX_REQUIRE_GIT_AI=1 \
             RIOTBOX_NESTED=1 RIOTBOX_AGENT=x RIOTBOX_CM_PLUGIN_DIR=/x RIOTBOX_EXTRA_ARGS=--x \
-            RIOTBOX_CONFIG_E2E=1 RIOTBOX_GITBOX_E2E=1 RIOTBOX_GITBOX_IMAGE=img XDG_CONFIG_HOME=/nonexistent RIOTBOX_SYSCONF_DIR=/nonexistent \
+            RIOTBOX_CONFIG_E2E=1 RIOTBOX_GITBOX_E2E=1 RIOTBOX_GITBOX_IMAGE=img RIOTBOX_REQUIRE_ACL=1 XDG_CONFIG_HOME=/nonexistent RIOTBOX_SYSCONF_DIR=/nonexistent \
             PATH="${tmp}/bin:${PATH}" bash "${tmp}/scripts/venom-run.sh" 2>&1
         assertions:
           - result.code ShouldEqual 0
@@ -46,6 +46,7 @@ testcases:
           - result.systemout ShouldContainSubstring "RIOTBOX_CONFIG_E2E=1"
           - result.systemout ShouldContainSubstring "RIOTBOX_GITBOX_E2E=1"
           - result.systemout ShouldContainSubstring "RIOTBOX_GITBOX_IMAGE=img"
+          - result.systemout ShouldContainSubstring "RIOTBOX_REQUIRE_ACL=1"
           - result.systemout ShouldContainSubstring "XDG_CONFIG_HOME=/.test-output/empty-config"
           - result.systemout ShouldContainSubstring "RIOTBOX_SYSCONF_DIR=/.test-output/empty-config"
           - result.systemout ShouldContainSubstring "RIOTBOX_PROJECTS=unset"

@@ -280,9 +280,12 @@ and no backup**. The launch goes on, says so, and prints the command that helps:
 | `git init --separate-git-dir` | `git -C <project> config core.worktree <project>` |
 | Linked worktree that was moved | `git -C <main repository> worktree repair <worktree>` |
 | `.git` that is a symbolic link, or made by `git-new-workdir` | make a clone of its own, and work there |
-| Path with a `:` or a newline in it | rename the directory: a container cannot mount it |
 | File or directory in `.git` that is a link to outside the project, such as `.git/info/exclude` in your dotfiles | replace the link with a copy of what it leads to |
 | FIFO or device in `.git`, or one named `.gitignore` or `.gitattributes` | remove it |
+
+A project whose path a container cannot mount, such as one with a `:` or a space
+in it, is not launched at all: see
+["cannot be mounted"](troubleshooting.md#cannot-be-mounted).
 
 ### Upgrading from checkpoint tags
 
@@ -453,7 +456,7 @@ The warning does not cover a script that a hook or a setting calls. With husky, 
 
 | Resource                                 | Access                       | Notes                                         |
 |------------------------------------------|------------------------------|-----------------------------------------------|
-| Project directory                        | read-write bind mount (`:z`) | Your code — the agent needs full access       |
+| Project directory                        | read-write bind mount        | Your code — the agent needs full access       |
 | Session data (`~/.local/share/riotbox/`) | bind mount (`:z`)            | Isolated per project set                      |
 | Session state (`~/.local/share/riotbox-state/<session>/`) | one bind mount (`:z`) per subdirectory | Never mounted whole, so the container cannot replace a mount source |
 | `~/.claude/.credentials.json`            | nested bind mount (RW)       | OAuth token refreshes must write back to host |
@@ -463,7 +466,7 @@ The warning does not cover a script that a hook or a setting calls. With husky, 
 | RiotBox config (`~/.config/riotbox/`)    | per-launch copy (read-only, `:z`) | `plugins.conf`, `config`, `mounts.conf`, `egress.conf`; changes never reach the host |
 | Host plugins (`~/.claude/plugins/`)      | read-only bind mount         | Merged into session at startup                |
 | User scripts (`~/bin`)                   | read-only bind mount         | Available but not writable                    |
-| User-defined mounts                      | read-only bind mount by default | From `~/.config/riotbox/mounts.conf`; per-entry `:rw` opt-in |
+| User-defined mounts                      | read-only bind mount by default | From `~/.config/riotbox/mounts.conf`; per-entry `:rw` opt-in. A build cache shared with the host is [a way out](mounts.md#shared-build-caches) |
 | Package caches                           | named volumes                | Shared across containers, not with host       |
 | Network                                  | enabled; with `RIOTBOX_EGRESS=1`, only through a per-session allowlisting proxy | The agent needs npm/PyPI/crates.io etc. See [Egress proxy](egress.md#egress-proxy) |
 
@@ -481,7 +484,7 @@ The warning does not cover a script that a hook or a setting calls. With husky, 
   - At runtime, `--userns=keep-id:uid=$(id -u),gid=$(id -g)` and `--user $(id -u):$(id -g)` are passed explicitly as belt-and-suspenders, for cases where an image is used by a different host user than the one that built it.
   - `fuse-overlayfs` is required for acceptable performance on large images.
 
-- **SELinux**: project and session bind mounts use `:z`. Package caches use named volumes to avoid relabeling overhead. `.claude.json` is copied rather than mounted to avoid `:z` relabeling issues on 600-permission files; `.credentials.json` is bind-mounted RW inside the session directory (a nested mount that avoids the relabeling problem).
+- **SELinux**: session bind mounts use `:z`. On a project RiotBox sets the same shared label itself, so that only the directory you named is relabelled, even if another session replaces its path meanwhile. Package caches use named volumes to avoid relabeling overhead. `.claude.json` is copied rather than mounted to avoid `:z` relabeling issues on 600-permission files; `.credentials.json` is bind-mounted RW inside the session directory (a nested mount that avoids the relabeling problem).
 
 - **Tool configs** (`.npmrc`, `.editorconfig`, etc.) are copied at build time, not mounted, so edits inside the container don't affect the host.
   - Auth tokens are stripped from `.npmrc`, `pip.conf`, and `cargo/config.toml` before baking into the image.

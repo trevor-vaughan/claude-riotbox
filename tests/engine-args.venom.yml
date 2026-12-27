@@ -1,0 +1,158 @@
+name: No path becomes an engine option, and nothing is mounted over what the mount check needs
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+# launch.sh splits the mount flags into words. A project may be named through a
+# link, and an agent that can write the parent directory chooses where the link
+# leads, so it chooses the resolved path: "/a --pid=host -v /home/u:/mnt/h".
+# mount_flag (scripts/lib/mount-flag.sh) is the one place a path becomes a flag.
+
+testcases:
+  - name: A project whose real path would be split into options is refused before anything is written
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          launch; [ "${rc}" -eq 7 ] || { echo "BAD: control: ${out}"; exit 1; }
+          rm -rf "${XDG_DATA_HOME}"
+          mv "${P}" "${TMP}/real"
+          for name in "a --pid=host -v ${HOME}:/mnt/h -v x" $'a\tb' $'a\nb' a:b a,b 'a*b' 'a?b' 'a[b]' 'a\b' $'a\ab'; do
+            mkdir -p "${TMP}/parent/$(dirname "${name}")"; mv "${TMP}/real" "${TMP}/parent/${name}"; ln -s "${TMP}/parent/${name}" "${P}"
+            launch
+            [ "${rc}" -eq 1 ] && grep -q 'cannot be mounted' <<<"${out}" && [ ! -e "${STUB_LOG}" ] || { printf 'BAD: launch: %q: %s\n' "${name}" "${out}"; exit 1; }
+            [ ! -e "${XDG_DATA_HOME}" ] || { printf 'BAD: %q left state behind\n' "${name}"; exit 1; }
+            rc=0; out="$(PATH="${TMP}/bin:${PATH}" bash "${ROOT_DIR}/bin/riotbox" shell "${P}" 2>&1 </dev/null)" || rc=$?
+            [ "${rc}" -ne 0 ] && [ ! -e "${STUB_LOG}" ] && [ ! -e "${XDG_DATA_HOME}/riotbox/backups" ] || { printf 'BAD: shell: %q: %s\n' "${name}" "${out}"; exit 1; }
+            rc=0; out="$(bash "${ROOT_DIR}/bin/riotbox" mounts "${P}" 2>&1 </dev/null)" || rc=$?
+            [ "${rc}" -ne 0 ] && grep -q 'cannot be mounted' <<<"${out}" && ! grep -q ':/workspace' <<<"${out}" || { printf 'BAD: mounts: %q: %s\n' "${name}" "${out}"; exit 1; }
+            rm -rf "${XDG_DATA_HOME}"; rm "${P}"; mv "${TMP}/parent/${name}" "${TMP}/real"
+          done
+          echo "hostile_project=refused"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "hostile_project=refused"
+
+  - name: Names that need no splitting still launch
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          for name in 'it'"'"'s' 'a"b' 'a$(id)b' 'a;b&c' '-v' 'ünï' 'a=b@c+d%e~f'; do
+            P2="${TMP}/${name}"; mkdir -p "${P2}"; echo x >"${P2}/project-file"
+            launch RIOTBOX_PROJECTS="${P2}"
+            [ "${rc}" -eq 7 ] && grep -q 'agent sees: project-file' <<<"${out}" || { echo "BAD: ${name}: rc=${rc} ${out}"; exit 1; }
+          done
+          echo "plain_names=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "plain_names=ok"
+
+  - name: No other path that is mounted can add an option either
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          evil="${TMP}/e --privileged -v ${VICTIM}:/mnt/h -v x"
+          mkdir -p "${evil}/run/podman" "${evil}/.claude/plugins" "${evil}/bin" "${XDG_CONFIG_HOME}/riotbox" "${TMP}/ok"; echo x >"${TMP}/ok/file"
+          echo '{}' >"${evil}/cred.json"; cp "${evil}/cred.json" "${evil}/.claude/.credentials.json"
+          python3 -I -c 'import os,socket,sys; os.chdir(sys.argv[1]); socket.socket(socket.AF_UNIX).bind("podman.sock")' "${evil}/run/podman"
+          refused() {
+            local what="$1"; shift
+            launch "$@"
+            [ "${rc}" -ne 0 ] && [ "${rc}" -ne 7 ] && [ ! -e "${STUB_LOG}" ] || { echo "BAD: ${what}: the engine ran: $(cat "${STUB_LOG}") ${out}"; exit 1; }
+            grep -q 'cannot be mounted' <<<"${out}" || { echo "BAD: ${what}: ${out}"; exit 1; }
+          }
+          refused "data home" XDG_DATA_HOME="${evil}/data"
+          refused "home" HOME="${evil}" XDG_DATA_HOME="${TMP}/data2"
+          refused "credential file" GOOGLE_APPLICATION_CREDENTIALS="${evil}/cred.json"
+          refused "credential path in the container" RIOTBOX_CREDFILE_VARS="X:/a:/b" X="${TMP}/ok/file"
+          refused "ledger" RIOTBOX_CONTEXT_MODE=1 RIOTBOX_CONTEXT_LEDGER="${evil}/ledger"
+          refused "podman socket" RIOTBOX_SOCKET=1 XDG_RUNTIME_DIR="${evil}/run"
+          printf '%s\n' "${evil}/cred.json" >"${XDG_CONFIG_HOME}/riotbox/mounts.conf"; chmod 600 "${XDG_CONFIG_HOME}/riotbox/mounts.conf"
+          refused "mounts.conf"
+          echo "other_paths=refused"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "other_paths=refused"
+
+  - name: Every script that makes a mount flag from a path makes it with mount_flag
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          cd "{{.riotbox_dir}}"
+          # A -v inside a string is one that will be split; an array, whose
+          # elements never are, writes -v "<spec>". mount-pins.sh edits a flag
+          # it finds, and `riotbox mounts` prints the flags it has split.
+          found="$(grep -rnE --include='*.sh' --include=riotbox -e "(^|[\"' ])-v (%s|\\$)" agents bin libexec scripts |
+            grep -vE ':[0-9]+:[[:space:]]*#|^scripts/lib/mount-(flag|pins)\.sh:' | grep -vF "printf -- '-v %s\n' \"\$2\"")" || true
+          [ -z "${found}" ] || { echo "BAD: a mount flag made by hand:"; echo "${found}"; exit 1; }
+          # The producers the engine command line is made of.
+          for f in agents/claude/sync-settings.sh agents/opencode/sync-settings.sh agents/pi/sync-settings.sh scripts/mount-projects.sh scripts/detect-mounts.sh libexec/credfile-vars.sh libexec/socket-vars.sh; do
+            grep -q 'mount_flag ' "${f}" || { echo "BAD: ${f} does not use mount_flag"; exit 1; }
+          done
+          echo "one_producer=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "one_producer=ok"
+
+  - name: launch.sh refuses flags that are not mounts and variables, and a project mount over the check's own tools
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          source "${ROOT_DIR}/scripts/lib/mount-flag.sh"
+          PROJECT_VOLUME_FLAGS="-v /a:/workspace:z -v /s:/home/llm/.claude:z -e NAME" MOUNTS=$'-v /h/bin:/home/llm/bin:ro,z\n-v riotbox-cache-npm:/home/llm/.npm' CREDFILE_FLAGS="-v /c:/run/secrets/c:ro,z -e C=/run/secrets/c" SOCKET_FLAGS=""
+          mount_flags_check
+          good="${PROJECT_VOLUME_FLAGS}"
+          for bad in "--privileged" "-v /a:/x --pid=host" "-v" "-v /a" "-v /a:rel" "-v /a:/b:z:/c" "-p 1:1" "-v /a:/" "-v /a:/usr" "-v /a:/usr/bin" "-v /a:/usr/bin/bash:ro" "-v /a:/bin/" "-v /a://usr//bin" "-v /a:/x/../usr" "-v /a:/lib64" "-v /a:/etc" "-v /a:/etc/ld.so.preload" "-v /a:/proc"; do
+            PROJECT_VOLUME_FLAGS="${good} ${bad}"
+            ! msg="$(mount_flags_check 2>&1)" && grep -q ERROR <<<"${msg}" || { echo "BAD: accepted: ${bad}"; exit 1; }
+          done
+          for name in MOUNTS CREDFILE_FLAGS SOCKET_FLAGS; do
+            (PROJECT_VOLUME_FLAGS="${good}"; declare "${name}=-v /a:/b --privileged"; ! mount_flags_check 2>/dev/null) || { echo "BAD: ${name}"; exit 1; }
+          done
+          # The user's own mounts.conf may name such a path.
+          (PROJECT_VOLUME_FLAGS="${good}" MOUNTS="-v /usr/share/x:/usr/lib/x:ro,z"; mount_flags_check)
+          # launch.sh uses it: a producer that forgot mount_flag stops the launch.
+          cp -a "${ROOT_DIR}"/{bin,libexec,scripts,agents,container,VERSION} "${TMP}/tree/"
+          for flag in "--privileged" "-v ${VICTIM}:/usr/bin:ro"; do
+            cp "${ROOT_DIR}/agents/claude/sync-settings.sh" "${TMP}/tree/agents/claude/"
+            printf '\necho "%s"\n' "${flag}" >>"${TMP}/tree/agents/claude/sync-settings.sh"
+            ROOT_DIR="${TMP}/tree" launch
+            [ "${rc}" -eq 1 ] && [ ! -e "${STUB_LOG}" ] || { echo "BAD: launched with ${flag}: ${out}"; exit 1; }
+          done
+          echo "last_check=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "last_check=ok"
+
+  - name: Commands that mount nothing still take such a project
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          source "${ROOT_DIR}/scripts/mount-projects.sh"
+          odd="${TMP}/parent/a b,c"; mkdir "${odd}"; ln -s "${odd}" "${TMP}/link"
+          resolve_projects "${TMP}/link"; [ "${PROJECT_DIRS[0]}" = "${odd}" ]
+          mkdir -p "${RIOTBOX_SESSION_DIR}" "${RIOTBOX_STATE_DIR}/overlay/project/upper"
+          echo "${odd}" | tee "${RIOTBOX_SESSION_DIR}/.projects" >"${RIOTBOX_STATE_DIR}/projects"
+          echo new >"${RIOTBOX_STATE_DIR}/overlay/project/upper/f"
+          rb() { PATH="${TMP}/bin:${PATH}" bash "${ROOT_DIR}/bin/riotbox" "$@" 2>&1; }
+          rb session-list >"${TMP}/o"; grep -qF "${odd}" "${TMP}/o" || { echo "BAD: session-list"; exit 1; }
+          rb checkpoints "${TMP}/link" </dev/null >"${TMP}/o" || { echo "BAD: checkpoints"; cat "${TMP}/o"; exit 1; }
+          grep -q 'Not a git repository' "${TMP}/o" || { echo "BAD: checkpoints"; cat "${TMP}/o"; exit 1; }
+          rb overlays >"${TMP}/o"; grep -qF "${odd}" "${TMP}/o" || { echo "BAD: overlays"; exit 1; }
+          rb overlay-diff "${TMP}/link" >"${TMP}/o"; grep -q '^A  f$' "${TMP}/o" || { echo "BAD: overlay-diff"; exit 1; }
+          rb overlay-reject --force "${TMP}/link" >/dev/null || { echo "BAD: overlay-reject"; exit 1; }
+          echo y | rb session-remove "${TMP}/link" >"${TMP}/o"; grep -q 'Removed 1' "${TMP}/o" || { echo "BAD: session-remove"; exit 1; }
+          echo "no_mount_commands=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "no_mount_commands=ok"

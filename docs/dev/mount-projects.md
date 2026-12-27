@@ -2,7 +2,7 @@
 
 Back to the [docs index](../README.md) · [project README](../../README.md).
 
-Eight things this script must keep doing. Each was a bug once, and each is cheap to
+Ten things this script must keep doing. Each was a bug once, and each is cheap to
 reintroduce by a refactor that looks like a simplification. Read this before
 changing the file.
 
@@ -252,18 +252,47 @@ view: [Cache scope](../usage/mounts.md#cache-scope); risk: CT-025 in
 ## Symlink canonicalization invariant
 
 `_mount_path_is_unowned` calls `[ -O "$p" ]`, which follows symlinks.
-This is correct *only because* `resolve_projects` has already
-canonicalized every entry in `PROJECT_DIRS` via `cd "$p" && pwd -P`.
-If a future refactor of `resolve_projects` skips canonicalization,
-the `-O` test could be applied to a symlink whose target is
-foreign-owned and silently take the owned branch (re-introducing the
-original bug). Preserve `pwd -P`.
+This is correct *only because* every entry in `PROJECT_DIRS` is already
+canonical: `resolve_projects` enters each project once and takes the
+kernel's name for that directory from `/proc/self/cwd`. If a future
+refactor of `resolve_projects` skips this, the `-O` test could be applied
+to a symlink whose target is foreign-owned and silently take the owned
+branch. Preserve the single entry and the `/proc/self/cwd` lookup. Do not
+use `pwd -P` instead: it can name another directory than the one entered
+(see [Every directory mount is pinned](#every-directory-mount-is-pinned-introduced-2026-12-24)).
+
+## Every directory mount is pinned (introduced 2026-12-24)
+
+Another session can replace a mount source between `resolve_projects` and the
+moment the engine opens it. `resolve_projects` records each project's device and
+inode in `PROJECT_PINS`, `setup_projects` records every directory it mounts in
+`MOUNT_PINS`, and the container compares them before anything else runs. How and
+why: the header of `scripts/lib/mount-pins.sh`, and *Mount sources* in the
+[THREAT_MODEL](../../THREAT_MODEL.md#mount-sources).
+
+- A command that resolves projects in more than one process calls
+  `pin_projects` once, before the first of them.
+- Mount flags added to the launch outside `PROJECT_VOLUME_FLAGS` need their own
+  `pin_mounts` call in `libexec/launch.sh`.
+- Enter a project once and ask the kernel about `.` there (`/proc/self/cwd`,
+  `stat .`). A second look at the path, and bash's own `pwd -P`, can see another
+  directory. After `resolve_projects`, use `PROJECT_DIRS` and `PROJECT_PINS` and
+  resolve nothing again.
+
+## Every mount flag comes from `mount_flag` (introduced 2026-12-24)
+
+launch.sh splits the flags into words, and an agent can choose the real path a
+project's name leads to. `mount_flag` (`scripts/lib/mount-flag.sh`) refuses a
+path that would become more than one word or mount field. Never build a `-v`
+string by hand, in an agent's `host_sync` neither:
+`tests/engine-args.venom.yml` searches for one. An array needs no `mount_flag`
+against splitting, but a `:` in the path still changes the mount.
 
 ## `chcon` invariant
 
-`mount-projects.sh` must NEVER invoke `chcon` directly. `chcon` runs
-inside podman at runtime when it processes the `:z` flag — that's
-the only place it belongs. The venom suite (`tests/mount-modes.venom.yml`)
+`mount-projects.sh` must NEVER invoke `chcon` directly. The label is set at
+launch: by podman when it processes a `:z` flag, and for projects by
+`mount_pins_prepare` (`scripts/lib/mount-pins.sh`), which then takes `:z` off. The venom suite (`tests/mount-modes.venom.yml`)
 includes a chcon-stub assertion across every testcase that catches
 any direct invocation. If you find yourself wanting to call `chcon`
 from this script, the answer is almost certainly "emit a different

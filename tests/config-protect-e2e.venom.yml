@@ -1,9 +1,10 @@
-name: config protection — end to end against real podman
+name: config protection and mount pins — end to end against real podman
 vars:
   root: "."
 
 # Proves on a real engine that the flags config_protect_mounts emits stop
-# the agent from changing the config dir, and leave the rest writable.
+# the agent from changing the config dir, and leave the rest writable, and that
+# a project replaced while podman starts is never seen by the session's command.
 # Skipped unless RIOTBOX_CONFIG_E2E=1 (task test:config-e2e).
 
 testcases:
@@ -36,3 +37,50 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring OK
+
+  - name: a project replaced by a link as podman starts ends the session before its command
+    steps:
+      - type: exec
+        timeout: 300
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          if [ "${RIOTBOX_CONFIG_E2E:-}" != 1 ]; then echo "SKIP: run through 'task test:config-e2e'"; echo OK; exit 0; fi
+          command -v podman >/dev/null || { echo "FAIL: podman not found" >&2; exit 1; }
+          TMP="$(realpath "$(mktemp -d)")"; trap 'rm -rf "${TMP}"' EXIT
+          ROOT_DIR="$(realpath "{{.root}}")"
+          source "${ROOT_DIR}/tests/lib/launch-test-env.sh"
+          run_args="${RIOTBOX_E2E_RUN_ARGS:-}"
+          riotbox_test_isolate_env "${TMP}"
+          P="${TMP}/parent/proj"; mkdir -p "${P}" "${TMP}/private" "${TMP}/home" "${TMP}/bin"
+          echo x >"${P}/project-file"; echo x >"${TMP}/private/secret"
+          # podman keeps its own HOME: that is where its images are.
+          { echo '#!/bin/bash'
+            echo '[ "$1" = run ] || exec env HOME='"'${HOME}'"' XDG_DATA_HOME='"'${XDG_DATA_HOME:-}'"' podman "$@"'
+            echo 'shift; [ -z "${SWAP}" ] || { mv "'"${P}"'" "'"${P}"'.away"; ln -s "'"${TMP}"'/private" "'"${P}"'"; }'
+            echo 'exec env HOME='"'${HOME}'"' XDG_DATA_HOME='"'${XDG_DATA_HOME:-}'"' podman run '"${run_args}"' "$@"'
+          } >"${TMP}/bin/podman"; chmod +x "${TMP}/bin/podman"
+          launch() {
+            rc=0
+            out="$(env HOME="${TMP}/home" XDG_DATA_HOME="${TMP}/data" SWAP="$1" CONTAINER_CMD="${TMP}/bin/podman" ROOT_DIR="${ROOT_DIR}" \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null IMAGE_NAME=quay.io/centos/centos:stream10 \
+              RIOTBOX_PROJECTS="${P}" RIOTBOX_NETWORK=none RIOTBOX_CACHE_SCOPE=none "${@:2}" \
+              bash "${ROOT_DIR}/libexec/launch.sh" bash -c 'echo "agent sees: $(ls /workspace /mnt/lower 2>/dev/null)"; echo w 2>/dev/null >/workspace/written; exit 7' 2>&1 </dev/null)" || rc=$?
+            echo "rc=${rc} ${out}"
+          }
+          podman image exists quay.io/centos/centos:stream10 || podman pull -q quay.io/centos/centos:stream10
+          # A plain image has no /workspace for overlay mode to start in.
+          for mode in RIOTBOX_OVERLAY=0 RIOTBOX_READONLY=1 "RIOTBOX_OVERLAY=1 RIOTBOX_EXTRA_ARGS_ACK=1 RIOTBOX_EXTRA_ARGS=--tmpfs=/workspace"; do
+            [ ! -L "${P}" ] || { rm "${P}"; mv "${P}.away" "${P}"; }
+            launch "" ${mode}
+            [ "${rc}" -eq 7 ] && [[ "${out}" == *project-file* ]] || { echo "BAD: control ${mode}" >&2; exit 1; }
+            launch 1 ${mode}
+            [ "${rc}" -eq 96 ] && [[ "${out}" == *"is not the directory this session was started for"* ]] || { echo "BAD: ${mode} was not refused" >&2; exit 1; }
+            [[ "${out}" != *"agent sees"* ]] && [ ! -e "${TMP}/private/written" ] || { echo "BAD: ${mode}: the command ran" >&2; exit 1; }
+          done
+          echo PINNED
+        assertions:
+          - result.code ShouldEqual 0
+          - or:
+              - result.systemout ShouldContainSubstring PINNED
+              - result.systemout ShouldContainSubstring SKIP

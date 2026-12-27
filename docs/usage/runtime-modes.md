@@ -88,6 +88,6 @@ The canonical use is GPU access:
 : "${RIOTBOX_EXTRA_ARGS_ACK:=1}"
 ```
 
-The value is whitespace-split, so a single flag value cannot contain spaces, and a bare `--` is rejected (it would let the launcher's own trailing options be reinterpreted as positionals).
+The value is whitespace-split, so a single flag value cannot contain spaces, and a bare `--` is rejected (it would let the launcher's own trailing options be reinterpreted as positionals). `--entrypoint` is rejected too: RiotBox sets it to check the session's mounts, and then runs the image's own entrypoint.
 
 For narrowly scoped needs, prefer the dedicated settings (`RIOTBOX_NETWORK`, project mounts, `RIOTBOX_CREDFILE_VARS`) over this catch-all.

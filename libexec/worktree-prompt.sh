@@ -2,7 +2,8 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # worktree-prompt.sh — Warn when a project is a linked git worktree.
 #
-# Sourced (not executed) by launch.sh BEFORE any project resolution. Provides:
+# Sourced (not executed) by launch.sh after pin_projects and before any session
+# state is created, so that declining leaves nothing behind. Provides:
 #   worktree_prompt — for each project (RIOTBOX_PROJECTS, else the current
 #                     directory) that sits inside a linked `git worktree`,
 #                     explain the problem and, on a TTY, ask

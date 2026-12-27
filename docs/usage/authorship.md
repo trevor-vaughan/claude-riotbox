@@ -18,7 +18,7 @@ riotbox reown              # rewrites all container-authored commits
 riotbox reown abc123       # rewrites only commits since a specific ref
 ```
 
-`reown`, `repair-notes` and the per-repo `install-hooks` run git in a container without a network, because an agent can change what git runs in the repository. So they need the RiotBox image, and exit with an error when it is missing. They work from a linked worktree and from a submodule. A repository that RiotBox [does not open](safety.md#repositories-riotbox-does-not-open), such as a `git clone --shared`, is an error; the message says what to do.
+`reown`, `repair-notes` and the per-repo `install-hooks` run git in a container without a network, because an agent can change what git runs in the repository. So they need the RiotBox image. Without it they offer to build it on a terminal, and exit with an error otherwise. They work from a linked worktree and from a submodule. A repository that RiotBox [does not open](safety.md#repositories-riotbox-does-not-open), such as a `git clone --shared`, is an error; the message says what to do.
 
 `reown` shows the name and address it will write before it asks. They come from the config git would use in this project: your own, `includeIf` sections included, and the repository's `user.name` and `user.email`. Three things differ from plain git:
 

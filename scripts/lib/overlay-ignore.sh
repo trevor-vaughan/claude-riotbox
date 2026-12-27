@@ -120,7 +120,8 @@ overlay_upper_changes() {
 	# paths; consumers join what we print onto a project directory.
 	upper="${upper%/}"
 	local path rel
-	while IFS= read -r -d '' path; do
+	# LC_ALL=C: in UTF-8 one name can hide the next (see overlay_diff in overlay.sh).
+	while LC_ALL=C IFS= read -r -d '' path; do
 		rel="${path#"${upper}"/}"
 		if overlay_path_ignored "${rel}"; then
 			continue

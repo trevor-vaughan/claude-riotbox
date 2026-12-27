@@ -92,8 +92,10 @@ The overlay is written by the session, so `overlay-accept` treats it as untruste
 - Everything is checked again after you confirm. If the overlay or the project changed
   since the review, nothing is applied; run `overlay-accept` again to see the current
   changes. Validating every entry twice is deliberate; with the apply it costs roughly
-  25 ms per entry. A change another session makes to the project while the apply itself runs is
-  not detected.
+  25 ms per entry. A change another session makes inside the project while the apply itself runs is
+  not detected, but nothing is written outside the project: if a directory was replaced by
+  a link, the apply stops partway and keeps the changes. Look at that directory, then run
+  `overlay-accept` again.
 - If an accept is killed before it finishes, its changes stay in
   `overlay/<name>.accepting.<pid>` in the session's state dir. `riotbox overlays` lists
   it with the command that puts it back, and a new overlay session refuses to start until

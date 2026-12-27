@@ -463,6 +463,19 @@ if [[ "${1:-}" = "-h" ]] || [[ "${1:-}" = "--help" ]]; then
 	exit 0
 fi
 
+# Pin the projects (pin_projects) before the checkpoint resolves them, so that
+# the checkpoint and the launch cannot be led elsewhere. In a subshell, to keep
+# what mount-projects.sh defines out of this script.
+pin_launch_projects() {
+	RIOTBOX_PROJECT_PINS="$(
+		# shellcheck source=/dev/null disable=SC2310 # each has already said why it failed
+		source "${SCRIPTS}/mount-projects.sh" &&
+			pin_projects "${RIOTBOX_PROJECTS}" &&
+			printf '%s' "${RIOTBOX_PROJECT_PINS}"
+	)" || exit 1
+	export RIOTBOX_PROJECT_PINS
+}
+
 case "${cmd}" in
 help | -h | --help)
 	if [[ "${1:-}" = "--all" ]]; then
@@ -507,18 +520,21 @@ run)
 shell)
 	ensure_image
 	export RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" bash
 	;;
 anywhere)
 	ensure_image
 	export RIOTBOX_ANYWHERE=1 RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" /home/llm/.riotbox/anywhere.sh
 	;;
 resume)
 	ensure_image
 	export RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/resume.sh"
 	;;
@@ -542,6 +558,7 @@ nested-run)
 nested-shell)
 	ensure_image
 	export RIOTBOX_NESTED=1 RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	nested_warning
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" bash
@@ -555,6 +572,7 @@ socket-run)
 socket-shell)
 	ensure_image
 	export RIOTBOX_SOCKET=1 RIOTBOX_PROJECTS="${*:-.}"
+	pin_launch_projects
 	socket_warning
 	"${LIBEXEC}/checkpoint.sh"
 	exec "${LIBEXEC}/launch.sh" bash
@@ -677,6 +695,7 @@ mounts)
 		ensure_image
 		set -- "${cmd}" "$@"
 		export RIOTBOX_PROJECTS="$*"
+		pin_launch_projects
 		"${LIBEXEC}/checkpoint.sh"
 		exec "${LIBEXEC}/launch.sh" bash
 	else

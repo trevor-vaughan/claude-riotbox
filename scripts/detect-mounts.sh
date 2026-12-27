@@ -57,6 +57,8 @@ for _dm_config in "${RIOTBOX_CONFIG_FILES[@]}"; do
 done
 unset _dm_config
 
+# shellcheck source=scripts/lib/mount-flag.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/lib/mount-flag.sh"
 # shellcheck source=scripts/lib/cache-volumes.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/lib/cache-volumes.sh"
 
@@ -134,21 +136,23 @@ emit_mount() {
 	local host="$1" container="$2" mode="${3:-rw}" selinux="${4:-z}"
 	case "${OUTPUT_FORMAT}" in
 	triple)
+		# shellcheck disable=SC2310 # it has already said why it refused
+		mount_path_check "${host}" && mount_path_check "${container}" || return 1
 		printf '%s:%s:%s\n' "${host}" "${container}" "${mode}"
 		;;
 	podman)
-		local suffix=""
+		local options=""
 		case "${mode}:${selinux}" in
-		rw:z) suffix=":z" ;;
-		rw:none) suffix="" ;;
-		ro:z) suffix=":ro,z" ;;
-		ro:none) suffix=":ro" ;;
+		rw:z) options="z" ;;
+		rw:none) options="" ;;
+		ro:z) options="ro,z" ;;
+		ro:none) options="ro" ;;
 		*)
 			echo "ERROR: emit_mount: unknown mode:selinux '${mode}:${selinux}'" >&2
 			return 1
 			;;
 		esac
-		printf -- '-v %s:%s%s\n' "${host}" "${container}" "${suffix}"
+		mount_flag "${host}" "${container}" "${options}"
 		;;
 	*)
 		echo "ERROR: emit_mount: unknown OUTPUT_FORMAT '${OUTPUT_FORMAT}'" >&2
@@ -326,7 +330,11 @@ for MOUNTS_CONF in "${RIOTBOX_SYSCONF_DIR}/mounts.conf" "${RIOTBOX_ACTIVE_CONFIG
 			if [[ "${mode}" == "rw" ]]; then
 				RW_MOUNT_COUNT=$((RW_MOUNT_COUNT + 1))
 			fi
-			emit_mount "${src}" "${dst}" "${mode}" z
+			# shellcheck disable=SC2310 # it has already said why it refused
+			if ! emit_mount "${src}" "${dst}" "${mode}" z; then
+				printf '       It is the entry %q in %q.\n' "${line}" "${MOUNTS_CONF}" >&2
+				exit 1
+			fi
 		fi
 	done <"${MOUNTS_CONF}"
 done

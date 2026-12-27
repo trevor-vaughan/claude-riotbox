@@ -95,3 +95,27 @@ launch_overlay() {
 	) >/dev/null 2>"${TEST_DIR}/launch.err" || rc=$?
 	return "${rc}"
 }
+
+# install_swap_shims <program> <n> <path> <target>
+#   Put a shim for <program> in ${TEST_DIR}/shim that plays another session on
+#   the project: on the <n>-th call that counts, <path> is renamed to
+#   <path>.away and becomes a link to <target>. A call counts when its working
+#   directory is in the project, or its arguments name the project or end in a
+#   /proc/self/fd path.
+install_swap_shims() {
+	local real
+	mkdir -p "${TEST_DIR}/shim"
+	real="$(command -v "$1")"
+	cat >"${TEST_DIR}/shim/$1" <<SHIM
+#!/bin/bash
+here="\$(/usr/bin/env pwd -P)"
+if [[ "\${here}/" == "${PROJECT}/"* || "\$*" == *"${PROJECT}"* || "\$*" == */proc/self/fd/* ]]; then
+	echo x >>"${TEST_DIR}/shim-count"
+	if [[ "\$(/usr/bin/wc -l <"${TEST_DIR}/shim-count")" -eq "$2" ]]; then
+		/usr/bin/mv -T "$3" "$3.away" && /usr/bin/ln -s "$4" "$3"
+	fi
+fi
+exec ${real} "\$@"
+SHIM
+	chmod +x "${TEST_DIR}/shim/$1"
+}

@@ -337,6 +337,29 @@ testcases:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "A  added.txt"
 
+  # In UTF-8, bash's read takes the NUL after a letter that breaks off as part of
+  # that letter, and with it the name that follows.
+  - name: No name in the overlay hides the one after it
+    steps:
+      - type: exec
+        script: |
+          export RIOTBOX_DIR="{{.riotbox_dir}}" LC_ALL=C.UTF-8
+          source "{{.overlay_helpers}}"
+          setup_overlay_test
+          trap 'rm -rf "${TEST_DIR}"' EXIT
+          touch "${OVERLAY}/upper/a$(printf '\303')" "${OVERLAY}/upper/b-hidden" "${OVERLAY}/upper/c"
+          out="$("{{.riotbox_dir}}/scripts/overlay.sh" diff "${PROJECT}")"; printf '%s\n' "${out}" | cat -v
+          grep -qa 'A  b-hidden$' <<<"${out}" || { echo "BAD: diff does not show it"; exit 1; }
+          source "{{.riotbox_dir}}/scripts/lib/overlay-ignore.sh"
+          n="$(overlay_upper_changes "${OVERLAY}/upper" | tr -dc '\0' | wc -c)"
+          [ "${n}" -eq 3 ] || { echo "BAD: ${n} of 3 changes are listed"; exit 1; }
+          "{{.riotbox_dir}}/scripts/overlay.sh" list | tee "${TEST_DIR}/list"
+          grep -q ' 3 added/modified' "${TEST_DIR}/list" || { echo "BAD: the list counts another number"; exit 1; }
+          echo "NAMES_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "NAMES_OK"
+
   - name: Diff shows M for modified files
     steps:
       - type: exec
@@ -1854,6 +1877,209 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "SNAPSHOT_RACE_OK"
+
+  - name: Accept writes nothing outside the project when another session swaps a directory during the apply
+    steps:
+      - type: exec
+        script: |
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          # <program> <n>: the swap happens as accept runs <program> for the n-th time.
+          for at in "cp 1" "cp 2" "cp 3" "rm 1" "rm 2" "mkdir 1" "mkdir 2" "mkdir 3" "env 1" "env 2" "env 3" "env 4" "env 5"; do
+            setup_overlay_test
+            trap 'rm -rf "${TEST_DIR}"' EXIT
+            VICTIM="${TEST_DIR}/victim"; mkdir -p "${VICTIM}/opq" "${VICTIM}/new"
+            echo precious | tee "${VICTIM}/f" "${VICTIM}/gone" "${VICTIM}/opq/f" "${VICTIM}/new/f" >"${VICTIM}/.bashrc"
+            before="$(find "${VICTIM}" -printf '%P %y %m %T@ %i\n' | sort)"
+            mkdir -p "${PROJECT}/d/opq" "${OVERLAY}/upper/d/opq" "${OVERLAY}/upper/d/new/deep"
+            echo old | tee "${PROJECT}/d/gone" "${PROJECT}/d/opq/f" >"${PROJECT}/d/f"
+            touch "${OVERLAY}/upper/d/.wh.gone" "${OVERLAY}/upper/d/opq/.wh..wh..opq"
+            for f in a d/f d/.bashrc d/opq/f d/new/f d/new/deep/f z; do echo evil >"${OVERLAY}/upper/${f}"; done
+            chmod 4755 "${OVERLAY}/upper/d/f"
+            install_swap_shims ${at} "${PROJECT}/d" "${VICTIM}"
+            rc=0; PATH="${TEST_DIR}/shim:${PATH}" "{{.riotbox_dir}}/scripts/overlay.sh" accept --force "${PROJECT}" >"${TEST_DIR}/out" 2>&1 || rc=$?
+            after="$(find "${VICTIM}" -printf '%P %y %m %T@ %i\n' | sort)"
+            [ "${after}" = "${before}" ] && [ "$(cat "${VICTIM}/.bashrc")" = precious ] || { echo "FAIL: ${at}: written outside the project"; diff <(echo "${before}") <(echo "${after}"); cat "${TEST_DIR}/out"; exit 1; }
+            [ -L "${PROJECT}/d" ] && [ -d "${PROJECT}/d.away" ] || { echo "FAIL: ${at}: no swap"; cat "${TEST_DIR}/out"; exit 1; }
+            [ "${rc}" -ne 0 ] || { echo "FAIL: ${at}: says it applied"; cat "${TEST_DIR}/out"; exit 1; }
+            grep -q 'ERROR' "${TEST_DIR}/out" || { echo "FAIL: ${at}: no reason"; cat "${TEST_DIR}/out"; exit 1; }
+            [ -d "${OVERLAY}/upper/d" ] || { echo "FAIL: ${at}: changes not kept"; exit 1; }
+            rm -rf "${TEST_DIR}"
+          done
+          echo "APPLY_STAYS_INSIDE_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "APPLY_STAYS_INSIDE_OK"
+
+  - name: Accept writes to no other directory when the project is swapped at any moment of the command
+    steps:
+      - type: exec
+        script: |
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          # The project becomes a link as the <n>-th use of <program> starts, and,
+          # with "back", the project again as the next one does.
+          swapped=0
+          for tool in stat realpath readlink mv flock find podman env; do
+            for n in 1 2 3 4 5 6; do
+              for back in "" back; do
+                setup_overlay_test; trap 'rm -rf "${TEST_DIR}"' EXIT
+                VICTIM="${TEST_DIR}/victim"; mkdir "${VICTIM}"; echo precious >"${VICTIM}/f"
+                echo old >"${PROJECT}/f"; echo evil | tee "${OVERLAY}/upper/f" >"${OVERLAY}/upper/.bashrc"
+                mkdir "${TEST_DIR}/shim"
+                real="$(command -v "${tool}")"; [ "${tool}" != podman ] || real="${CONTAINER_CMD:-podman}"
+                cat >"${TEST_DIR}/shim/${tool}" <<SHIM
+          #!/bin/bash
+          echo x >>"${TEST_DIR}/count"; n="\$(/usr/bin/wc -l <"${TEST_DIR}/count")"
+          if [[ "\${n}" -eq ${n} ]]; then /usr/bin/mv -T "${PROJECT}" "${PROJECT}.away" && /usr/bin/ln -s "${VICTIM}" "${PROJECT}"; fi
+          if [[ "\${n}" -eq $((n + 1)) && -n "${back}" ]]; then /usr/bin/rm "${PROJECT}" && /usr/bin/mv -T "${PROJECT}.away" "${PROJECT}"; fi
+          exec "${real}" "\$@"
+          SHIM
+                chmod +x "${TEST_DIR}/shim/${tool}"
+                cmd="${CONTAINER_CMD:-podman}"; [ "${tool}" != podman ] || cmd="${TEST_DIR}/shim/podman"
+                rc=0; CONTAINER_CMD="${cmd}" PATH="${TEST_DIR}/shim:${PATH}" "{{.riotbox_dir}}/scripts/overlay.sh" accept --force "${PROJECT}" >"${TEST_DIR}/out" 2>&1 || rc=$?
+                [ "$(cat "${VICTIM}/f")" = precious ] && [ ! -e "${VICTIM}/.bashrc" ] || { echo "FAIL: ${tool} ${n} ${back}: written outside the project"; cat "${TEST_DIR}/out"; exit 1; }
+                if grep -qF "${VICTIM}" "${TEST_DIR}/out"; then echo "FAIL: ${tool} ${n} ${back}: names the other directory"; cat "${TEST_DIR}/out"; exit 1; fi
+                real_project="${PROJECT}"; [ ! -e "${PROJECT}.away" ] || real_project="${PROJECT}.away"
+                if [ "${rc}" -eq 0 ]; then
+                  grep -q Applied "${TEST_DIR}/out" && [ "$(cat "${real_project}/f")" = evil ] && [ "$(cat "${real_project}/.bashrc")" = evil ] || { echo "FAIL: ${tool} ${n} ${back}: success without the changes"; cat "${TEST_DIR}/out"; exit 1; }
+                else
+                  [ -f "${OVERLAY}/upper/f" ] && [ -f "${OVERLAY}/upper/.bashrc" ] || { echo "FAIL: ${tool} ${n} ${back}: changes not kept"; cat "${TEST_DIR}/out"; exit 1; }
+                fi
+                [ ! -e "${PROJECT}.away" ] || swapped=$((swapped + 1))
+                rm -rf "${TEST_DIR}"
+              done
+            done
+          done
+          [ "${swapped}" -ge 15 ] || { echo "FAIL: only ${swapped} swaps happened"; exit 1; }
+          echo "ANY_MOMENT_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "ANY_MOMENT_OK"
+
+  - name: Accept replaces a link planted at a destination after the review, whatever it points at
+    steps:
+      - type: exec
+        script: |
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          for to in file dir missing; do
+            for mode in 644 4755; do
+              setup_overlay_test; trap 'rm -rf "${TEST_DIR}"' EXIT
+              VICTIM="${TEST_DIR}/victim"; mkdir -p "${VICTIM}/dir"; echo precious >"${VICTIM}/file"; chmod 4711 "${VICTIM}/file"
+              echo old >"${PROJECT}/f"; echo new >"${OVERLAY}/upper/f"; chmod "${mode}" "${OVERLAY}/upper/f"
+              install_swap_shims cp 1 "${PROJECT}/f" "${VICTIM}/${to}"
+              PATH="${TEST_DIR}/shim:${PATH}" "{{.riotbox_dir}}/scripts/overlay.sh" accept --force "${PROJECT}" >"${TEST_DIR}/out" 2>&1 || { cat "${TEST_DIR}/out"; exit 1; }
+              [ -e "${PROJECT}/f.away" ] || { echo "FAIL: no swap"; exit 1; }
+              [ ! -L "${PROJECT}/f" ] && [ "$(cat "${PROJECT}/f")" = new ] || { echo "FAIL: ${to}: not replaced"; exit 1; }
+              [ "$(cat "${VICTIM}/file")" = precious ] && [ "$(stat -c %a "${VICTIM}/file")" = 4711 ] || { echo "FAIL: ${to}: the target changed"; exit 1; }
+              [ -z "$(ls -A "${VICTIM}/dir")" ] && [ ! -e "${VICTIM}/missing" ] || { echo "FAIL: ${to}: written through the link"; exit 1; }
+              rm -rf "${TEST_DIR}"
+            done
+          done
+          echo "DEST_LINKS_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "DEST_LINKS_OK"
+
+  - name: Accept removes what it copied when the source changes between the check and the copy
+    steps:
+      - type: exec
+        script: |
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          for what in link setuid setgid retarget; do
+            setup_overlay_test; trap 'rm -rf "${TEST_DIR}"' EXIT
+            echo precious >"${TEST_DIR}/victim"; echo old >"${PROJECT}/f"
+            if [ "${what}" = retarget ]; then ln -s reviewed "${OVERLAY}/upper/f"; else echo new >"${OVERLAY}/upper/f"; fi
+            case "${what}" in
+            link) swap="/usr/bin/ln -sfn '${TEST_DIR}/victim' ./f" ;;
+            setuid) swap="/usr/bin/chmod u+s ./f" ;;
+            setgid) swap="/usr/bin/chmod g+s ./f" ;;
+            retarget) swap="/usr/bin/ln -sfn other ./f" ;;
+            esac
+            # Only the copy into the project has a descriptor path as its
+            # destination. It runs in the snapshot's directory.
+            mkdir "${TEST_DIR}/shim"; real="$(command -v cp)"
+            cat >"${TEST_DIR}/shim/cp" <<SHIM
+          #!/bin/bash
+          if [[ "\${@: -1}" == /proc/self/fd/* ]]; then ${swap} && echo x >"${TEST_DIR}/swapped"; fi
+          exec "${real}" "\$@"
+          SHIM
+            chmod +x "${TEST_DIR}/shim/cp"
+            rc=0; PATH="${TEST_DIR}/shim:${PATH}" "{{.riotbox_dir}}/scripts/overlay.sh" accept --force "${PROJECT}" >"${TEST_DIR}/out" 2>&1 || rc=$?
+            [ -e "${TEST_DIR}/swapped" ] || { echo "FAIL: ${what}: no swap"; cat "${TEST_DIR}/out"; exit 1; }
+            [ "${rc}" -ne 0 ] && grep -qF 'f changed after review; removed what was copied.' "${TEST_DIR}/out" || { echo "FAIL: ${what}: rc=${rc}"; cat "${TEST_DIR}/out"; exit 1; }
+            [ ! -e "${PROJECT}/f" ] && [ ! -L "${PROJECT}/f" ] || { echo "FAIL: ${what}: the copy is still there"; exit 1; }
+            [ "$(cat "${TEST_DIR}/victim")" = precious ] || { echo "FAIL: ${what}: the link target changed"; exit 1; }
+            rm -rf "${TEST_DIR}"
+          done
+          echo "COPY_REMOVED_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "COPY_REMOVED_OK"
+
+  - name: Accept applies to the project directory that was reviewed, not one put in its place
+    steps:
+      - type: exec
+        script: |
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          for what in link dir; do
+            setup_overlay_test; trap 'rm -rf "${TEST_DIR}"' EXIT
+            mkdir -p "${TEST_DIR}/victim"; echo new >"${OVERLAY}/upper/f"
+            mkfifo "${TEST_DIR}/answer"
+            "{{.riotbox_dir}}/scripts/overlay.sh" accept "${PROJECT}" <"${TEST_DIR}/answer" >"${TEST_DIR}/out" 2>&1 &
+            acc=$!; exec 3>"${TEST_DIR}/answer"
+            for _ in $(seq 200); do grep -qF 'Summary:' "${TEST_DIR}/out" && break; sleep 0.05; done
+            mv "${PROJECT}" "${PROJECT}.away"
+            if [ "${what}" = link ]; then ln -s "${TEST_DIR}/victim" "${PROJECT}"; else mkdir "${PROJECT}"; fi
+            echo y >&3; exec 3>&-; rc=0; wait "${acc}" || rc=$?
+            [ "${rc}" -ne 0 ] && grep -q 'nothing was applied' "${TEST_DIR}/out" || { echo "FAIL: ${what}: applied"; cat "${TEST_DIR}/out"; exit 1; }
+            [ -z "$(ls -A "${TEST_DIR}/victim")" ] && [ ! -e "${PROJECT}/f" ] || { echo "FAIL: ${what}: written"; exit 1; }
+            rm -rf "${TEST_DIR}"
+          done
+          echo "REVIEWED_ROOT_OK"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "REVIEWED_ROOT_OK"
+
+  - name: Accept keeps mode, times, link targets and access lists of what it applies
+    steps:
+      - type: exec
+        script: |
+          export RIOTBOX_DIR="{{.riotbox_dir}}"
+          source "{{.overlay_helpers}}"
+          setup_overlay_test; trap 'rm -rf "${TEST_DIR}"' EXIT
+          U="${OVERLAY}/upper"; mkdir -p "${U}/new/deep"
+          echo x >"${U}/new/deep/plain"; chmod 640 "${U}/new/deep/plain"
+          echo x >"${U}/exec"; chmod 7755 "${U}/exec"
+          echo x >"${U}/-dash"; ln -s "no where" "${U}/new/link"
+          truncate -s 8M "${U}/sparse"
+          # An environment that declares RIOTBOX_REQUIRE_ACL=1 must compare them.
+          acl=""
+          if command -v setfacl >/dev/null && setfacl -m u:65534:r "${U}/new/deep/plain"; then
+            acl=1
+          elif [ "${RIOTBOX_REQUIRE_ACL:-0}" = 1 ]; then
+            echo "FAIL: RIOTBOX_REQUIRE_ACL=1 but setfacl is missing or refused"; exit 1
+          else
+            echo "SKIP: setfacl is missing or refused; access lists are not compared" >&2
+          fi
+          for f in new/deep/plain exec ./-dash sparse; do touch -d '2020-02-03 04:05:06.123456789' "${U}/${f}"; done
+          touch -h -d '2020-02-03 04:05:06.123456789' "${U}/new/link"
+          want="$(cd "${U}" && stat -c '%n %F %a %u %Y %y %s' new/deep/plain exec ./-dash new/link sparse | sed 's/ 7755 / 1755 /')"
+          [ -z "${acl}" ] || want+="$(cd "${U}" && getfacl -c new/deep/plain)"
+          "{{.riotbox_dir}}/scripts/overlay.sh" accept --force "${PROJECT}"
+          got="$(cd "${PROJECT}" && stat -c '%n %F %a %u %Y %y %s' new/deep/plain exec ./-dash new/link sparse)"
+          [ -z "${acl}" ] || got+="$(cd "${PROJECT}" && getfacl -c new/deep/plain)"
+          [ "${got}" = "${want}" ] || { diff <(echo "${want}") <(echo "${got}"); exit 1; }
+          [ "$(readlink "${PROJECT}/new/link")" = "no where" ]
+          [ "$(du -k "${PROJECT}/sparse" | cut -f1)" -lt 100 ] || { echo "FAIL: not sparse"; exit 1; }
+          left="$(find "${STATE}" -name '.overlay-*' ! -name '*.lock')"; [ -z "${left}" ] || { echo "FAIL: left ${left}"; exit 1; }
+          echo "DETAILS_OK acl=${acl:-SKIPPED}"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldMatchRegex "DETAILS_OK acl=(1|SKIPPED)"
 
   - name: Accept refuses an upper that is itself a symlink
     steps:

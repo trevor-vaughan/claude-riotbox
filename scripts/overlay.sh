@@ -71,20 +71,19 @@ resolve_overlay() {
 	fi
 	local project_path="${1:-$(pwd)}"
 
-	# Resolve to absolute
-	if [[ -d "${project_path}" ]]; then
-		project_path="$(cd "${project_path}" && pwd)"
-	else
+	if [[ ! -d "${project_path}" ]]; then
 		echo "ERROR: '${project_path}' is not a directory." >&2
 		return 1
 	fi
 
-	# shellcheck disable=SC2034  # used by caller after sourcing
-	OVERLAY_PROJECT_DIR="${project_path}"
-
-	# Resolve to session dir
+	# Resolved here and never again: another session can put a link to any
+	# directory at that path at any moment. What follows uses this path and
+	# the identity recorded with it (PROJECT_PINS).
 	# shellcheck disable=SC2310  # checking function return — set -e suppression is intentional
 	resolve_projects "${project_path}" || return 1
+	project_path="${PROJECT_DIRS[0]}"
+	# shellcheck disable=SC2034  # used by caller after sourcing
+	OVERLAY_PROJECT_DIR="${project_path}"
 	# shellcheck disable=SC2310 # it has already said why it failed
 	migrate_session_key || return 1
 	# shellcheck disable=SC2154 # RIOTBOX_SESSION_DIR is set by resolve_projects (sourced from mount-projects.sh)
@@ -507,7 +506,7 @@ overlay_list() {
 			# Count changes in upper dir
 			local_added=0 local_deleted=0
 			# shellcheck disable=SC2312 # walker failure means no entries; loop just won't execute
-			while IFS= read -r -d '' rel; do
+			while LC_ALL=C IFS= read -r -d '' rel; do
 				# shellcheck disable=SC2310 # designed to be tested in conditions
 				overlay_path_ignored "${rel}" && continue
 				# shellcheck disable=SC2310 # an entry that vanished mid-listing is not counted
@@ -666,8 +665,10 @@ _overlay_diff_one() {
 	local found=0
 	local hidden=0 kept=0
 	local rel shown base dir kind target
+	# LC_ALL=C, here and in every loop over names: in UTF-8 a letter that breaks
+	# off takes the NUL after it along, and one name hides the next.
 	# shellcheck disable=SC2312 # find failure means no files; loop just won't execute
-	while IFS= read -r -d '' rel; do
+	while LC_ALL=C IFS= read -r -d '' rel; do
 		# shellcheck disable=SC2310 # designed to be tested in conditions
 		if overlay_path_kept "${rel}"; then
 			kept=$((kept + 1))
@@ -778,13 +779,16 @@ _overlay_diff_one() {
 # - During the apply, each source is read through directories verified to be
 #   the snapshot's own, and each copied entry is checked to be what was
 #   validated; only validated entries are applied.
+# - During the apply, nothing is written outside the project directory that was
+#   reviewed, whatever another session does to the project meanwhile
+#   (_overlay_enter). A directory it swapped for a link stops the apply.
 #
 # Not covered: a process that already holds a directory or file open inside
 # the upper (a container started between the check and the rename) can
 # still change the bytes of a regular
 # file between the review and its copy; the review lists names, not contents.
-# And another session on the project can change the project while the apply
-# itself runs, after the second validation.
+# And another session on the project can change what is inside the project while
+# the apply itself runs, after the second validation.
 #
 # Every exit that does not apply puts the snapshot back as the upper; if that
 # is impossible, a warning names where the changes are. `riotbox overlays`
@@ -979,6 +983,9 @@ _overlay_restore_snapshot() {
 #     _OP_COPIES       entries to copy, sorted so parents come first (pass 3)
 #     _OP_KIND         entry -> validated kind (_overlay_entry_kind)
 #     _OP_TARGET       link entry -> validated target
+#     _OP_PROJECT_ID   the project directory's "<device>:<inode>", as it was
+#                      when resolve_projects resolved it; any other directory
+#                      there now is refused
 #     _OP_FINGERPRINT  all of the above as one string, to compare two plans
 #   Opaque directories go first, then whiteouts, then copies, so nothing is
 #   copied into a directory that is about to be replaced.
@@ -990,7 +997,13 @@ _overlay_plan() {
 	_OP_COPIES=()
 	declare -gA _OP_KIND=() _OP_TARGET=()
 	_OP_SUMMARY=""
-	_OP_FINGERPRINT=""
+	_OP_PROJECT_ID="${PROJECT_PINS["${project}"]}"
+	# shellcheck disable=SC2312 # a failed stat fails the comparison
+	if [[ "$(stat -c '%d:%i' -- "${project}")" != "${_OP_PROJECT_ID}" ]]; then
+		project_replaced "${project}" "Nothing was applied."
+		return 1
+	fi
+	_OP_FINGERPRINT="${_OP_PROJECT_ID}"$'\n'
 
 	local -a rels=()
 	# shellcheck disable=SC2312 # the listing's status is checked through wait below
@@ -1130,10 +1143,8 @@ _overlay_plan() {
 #   errexit suspended (its caller tests the status), so every step checks its
 #   own.
 _overlay_apply_snapshot() {
-	local snap project force="$3"
-	if ! snap="$(realpath -e -- "$1")" || ! project="$(realpath -e -- "$2")"; then
-		return 1
-	fi
+	local snap project="$2" force="$3"
+	snap="$(realpath -e -- "$1")" || return 1
 
 	# shellcheck disable=SC2310 # designed to be tested with ||
 	_overlay_plan "${snap}" "${project}" || return 1
@@ -1167,63 +1178,140 @@ _overlay_apply_snapshot() {
 	fi
 
 	_OVERLAY_APPLYING=1
-	local rel dest src_dir
+	# Another session can swap any directory of the project for a link from
+	# here on. So nothing is written by a path into the project: each step
+	# enters the parent directory, checks where it is (_overlay_enter), and
+	# names one entry in it.
+	local rel
+	# shellcheck disable=SC2310 # every step is tested; each has said why it failed
 	for rel in "${_OP_OPAQUE[@]}"; do
-		rm -rf --one-file-system -- "${project:?}/${rel:?}" || return 1
-		mkdir -p -- "${project}/${rel}" || return 1
+		_overlay_remove "${project}" "${rel}" && (_overlay_enter "${project}" "${rel}" create) || return 1
 	done
+	# shellcheck disable=SC2310 # as above
 	for rel in "${_OP_DELETIONS[@]}"; do
-		rm -rf --one-file-system -- "${project:?}/${rel:?}" || return 1
+		_overlay_remove "${project}" "${rel}" || return 1
 	done
+	# shellcheck disable=SC2310 # as above
 	for rel in "${_OP_COPIES[@]}"; do
-		dest="${project}/${rel}"
 		if [[ "${_OP_KIND["${rel}"]}" == dir ]]; then
-			mkdir -p -- "${dest}" || return 1
-			continue
+			(_overlay_enter "${project}" "${rel}" create) || return 1
+		else
+			(_overlay_copy_entry "${snap}" "${project}" "${rel}") || return 1
 		fi
-		src_dir="${snap}"
-		if [[ "${rel}" == */* ]]; then
-			src_dir="${snap}/${rel%/*}"
-			mkdir -p -- "${project}/${rel%/*}" || return 1
+	done
+}
+
+# _overlay_enter <project> <rel> [create]
+#   Change to the project's directory <rel> ("." for the project itself), or
+#   fail. It starts in the project, which must be the directory that was
+#   reviewed (_OP_PROJECT_ID), and goes down one name at a time. At the end the
+#   kernel says where that is: only <project>/<rel> by its real path will do,
+#   so a link anywhere on the way is refused, and once inside, a swap of the
+#   path no longer matters. With "create", missing directories are made, each
+#   from inside a parent verified the same way.
+_overlay_enter() {
+	local project="$1" rest="$2/" here="$1" want="$1/$2" name
+	# env: the shell's own pwd answers from the path it remembers.
+	# shellcheck disable=SC2312 # a failed stat or pwd fails the comparison
+	if cd -P -- "${project}" && [[ "$(stat -c '%d:%i' .)" == "${_OP_PROJECT_ID}" ]]; then
+		if [[ "$2" == . ]]; then
+			rest=""
+			want="${project}"
 		fi
-		# Copy from inside the source's directory, entered with cd -P and
-		# verified to be the snapshot's own, so a directory swapped for a link
-		# after validation cannot redirect the read. -P copies a link as a
-		# link; --remove-destination replaces an existing link in the project
-		# instead of writing through it.
-		# `cp -a` preserves context+xattr via fsetxattr, which (a) the kernel
-		# denies under SELinux when the project bind mount has a different
-		# label class, and (b) would smear container_t-derived labels onto
-		# host files. Drop both; mode/timestamps/links are still preserved.
-		# shellcheck disable=SC2310,SC2312 # every step is tested; any failure refuses the entry
-		if ! (cd -P -- "${src_dir}" && [[ "$(pwd -P)" == "${src_dir}" ]] &&
-			_overlay_entry_unchanged . "${rel##*/}" "${_OP_KIND["${rel}"]}" "${_OP_TARGET["${rel}"]:-}" &&
-			cp -a -P --remove-destination --no-preserve=context,xattr -- "${rel##*/}" "${dest}"); then
+		while [[ -n "${rest}" ]]; do
+			name="${rest%%/*}"
+			rest="${rest#*/}"
+			if [[ "${3:-}" == create && ! -e "./${name}" ]]; then
+				[[ "$(env pwd -P)" == "${here}" ]] || break
+				mkdir -- "./${name}" || break
+			fi
+			here+="/${name}"
+			cd -P -- "./${name}" || break
+		done
+		[[ "$(env pwd -P)" != "${want}" ]] || return 0
+	fi
+	echo "ERROR: could not enter ${want} as it was reviewed (another session may have replaced it); stopped before writing there." >&2
+	return 1
+}
+
+# _overlay_remove <project> <rel>
+#   Delete the entry <rel> of the project, never following a link: rm opens
+#   each directory below it from its parent, with O_NOFOLLOW. Nothing to do
+#   when the parent is not there.
+_overlay_remove() (
+	parent=.
+	[[ "$2" != */* ]] || parent="${2%/*}"
+	if [[ ! -e "$1/${parent}" && ! -L "$1/${parent}" ]]; then
+		return 0
+	fi
+	# shellcheck disable=SC2310 # it has already said why it failed
+	_overlay_enter "$1" "${parent}" || return 1
+	rm -rf --one-file-system -- "./${2##*/}"
+)
+
+# _overlay_copy_entry <snapshot> <project> <rel>
+#   Copy the file or link <rel>. Changes directory: run it in a subshell.
+#   Both ends are named inside a directory that was entered and verified, the
+#   destination through a descriptor, so a swap on either side cannot redirect
+#   the read or the write.
+_overlay_copy_entry() {
+	local snap="$1" project="$2" rel="$3" name="${3##*/}" parent=. src_dir="$1" dest dest_fd source mode
+	local -a copy=(cp -d --preserve=all "--no-preserve=context,xattr" --remove-destination -T --)
+	if [[ "${rel}" == */* ]]; then
+		parent="${rel%/*}"
+		src_dir="${snap}/${parent}"
+	fi
+	# shellcheck disable=SC2310 # it has already said why it failed
+	_overlay_enter "${project}" "${parent}" create || return 1
+	exec {dest_fd}<. || return 1
+	dest="/proc/self/fd/${dest_fd}/${name}"
+	source="./${name}"
+	# -d and no -R: a link is copied as a link, and a directory put in the
+	# entry's place is refused, for a recursive cp would write below it by
+	# path. --remove-destination and -T replace a link in the project, to a
+	# directory too, instead of writing through it: cp unlinks it, creates the
+	# file with O_EXCL and sets mode and times on the open file.
+	# Everything `cp -a` keeps is kept but context and xattr, whose fsetxattr
+	# (a) the kernel denies under SELinux when the project bind mount has a
+	# different label class, and (b) would smear container_t-derived labels
+	# onto host files.
+	# shellcheck disable=SC2310,SC2312 # every step is tested; any failure refuses the entry
+	if ! { cd -P -- "${src_dir}" && [[ "$(env pwd -P)" == "${src_dir}" ]] &&
+		_overlay_entry_unchanged . "${name}" "${_OP_KIND["${rel}"]}" "${_OP_TARGET["${rel}"]:-}"; }; then
+		echo "ERROR: could not apply ${rel}, or it changed after review." >&2
+		return 1
+	fi
+	# A session-made setuid/setgid file must not become one on the host. Its
+	# bits go in a private copy: chmod on the project's file would follow a
+	# link put there meanwhile.
+	if [[ "${_OP_KIND["${rel}"]}" == file ]] && [[ -u "${source}" || -g "${source}" ]]; then
+		_OVERLAY_PRIVATE="$(mktemp -d -- "${OVERLAY_DIR%/overlay/*}/.overlay-setid.XXXXXX")" || return 1
+		trap 'rm -rf -- "${_OVERLAY_PRIVATE}"' EXIT
+		if ! "${copy[@]}" "${source}" "${_OVERLAY_PRIVATE}/file" || ! chmod u-s,g-s -- "${_OVERLAY_PRIVATE}/file"; then
 			echo "ERROR: could not apply ${rel}, or it changed after review." >&2
 			return 1
 		fi
-		# What landed must be what was validated: a swap between the check
-		# and the copy shows up here, and the result is removed.
-		case "${_OP_KIND["${rel}"]}" in
-		file)
-			if [[ -L "${dest}" ]] || [[ ! -f "${dest}" ]]; then
-				rm -f -- "${dest}"
-				echo "ERROR: ${rel} changed after review; removed what was copied." >&2
-				return 1
-			fi
-			# A session-made setuid/setgid file must not become one on the host.
-			chmod u-s,g-s -- "${dest}" || return 1
-			;;
-		*)
-			# shellcheck disable=SC2312 # a failed readlink fails the comparison
-			if [[ ! -L "${dest}" ]] || [[ "$(readlink -- "${dest}")" != "${_OP_TARGET["${rel}"]}" ]]; then
-				rm -f -- "${dest}"
-				echo "ERROR: ${rel} changed after review; removed what was copied." >&2
-				return 1
-			fi
-			;;
-		esac
-	done
+		source="${_OVERLAY_PRIVATE}/file"
+	fi
+	if ! "${copy[@]}" "${source}" "${dest}"; then
+		echo "ERROR: could not apply ${rel}, or it changed after review." >&2
+		return 1
+	fi
+	# What landed must be what was validated: a swap between the check and the
+	# copy shows up here, and the result is removed.
+	# shellcheck disable=SC2312 # a failed stat or readlink fails the comparison
+	case "${_OP_KIND["${rel}"]}" in
+	file)
+		mode="$(stat -c '%f' -- "${dest}")"
+		[[ -z "${mode}" ]] || (((0x${mode} & 0xF000) != 0x8000 || (0x${mode} & 0x0C00) != 0)) || return 0
+		;;
+	*)
+		[[ "$(readlink -- "${dest}")" != "${_OP_TARGET["${rel}"]}" ]] || return 0
+		;;
+	esac
+	rm -f -- "${dest}"
+	echo "ERROR: ${rel} changed after review; removed what was copied." >&2
+	return 1
 }
 
 # _overlay_entry_unchanged <dir> <rel> <kind> [<link-target>]

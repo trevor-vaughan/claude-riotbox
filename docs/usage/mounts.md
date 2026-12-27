@@ -25,7 +25,7 @@ Run `riotbox mounts [project ...]` to print the projected mount set — it lists
 
 | Host path                                           | Container path                | How                                  |
 |-----------------------------------------------------|-------------------------------|--------------------------------------|
-| Each `<project>` path                               | `/workspace[/<basename>]`     | bind mount (`:z` or `:O` overlay)    |
+| Each `<project>` path                               | `/workspace[/<basename>]`     | bind mount (labelled by RiotBox as `:z` would, or `:O` overlay) |
 | `~/.local/share/riotbox/<session>/`                 | `~/.claude`                   | bind mount (`:z`)                    |
 | `~/.local/share/riotbox-state/<session>/headroom/`  | `~/.headroom`                 | bind mount (`:z`), when `RIOTBOX_HEADROOM=1` |
 | `~/.local/share/riotbox-state/<session>/git-ai/`    | `~/.git-ai`                   | bind mount (`:z`), when `RIOTBOX_GIT_AI` is unset, empty or `1` |
@@ -88,6 +88,8 @@ What to expect:
 - **Nested riotbox.** A riotbox run inside a session reads only the value in the config file, not your environment. Its volumes live in the inner engine's storage, not the host's.
 - **Older releases** ignore `RIOTBOX_CACHE_SCOPE` and keep using the shared volumes.
 
+A host path with whitespace, a control character or one of `: , * ? [ \` in it cannot be mounted, and a launch that needs one stops: see ["cannot be mounted"](troubleshooting.md#cannot-be-mounted).
+
 Sensitive directories (`.ssh`, `.gnupg`, `.kube`, `.aws`, etc.) are never mounted. Run `riotbox mounts` to see what would be mounted for your system.
 
 **User-defined mounts** (`~/.config/riotbox/mounts.conf`):
@@ -120,7 +122,7 @@ An entry can end in `:rw` to mount that one path read-write, or `:ro` to be expl
 
 Only lowercase `:rw` and `:ro` are recognised; anything else is read as part of the path, which then does not exist and is skipped. A typo can therefore drop a mount or leave it read-only — it can never widen one.
 
-Weigh `:rw` before you use it. The agent in the container is autonomous, and a read-write entry is a direct hole to that path on your host, outside the git checkpoint that protects `/workspace`. Keep credentials and configs read-only; reach for `:rw` when a session is meant to produce something — a shared cache, an output directory. RiotBox prints one line to stderr at launch counting how many paths are mounted read-write, and `riotbox mounts` lists every mount with its podman flags — `:ro,z` for read-only, a bare `:z` for read-write.
+Weigh `:rw` before you use it. The agent in the container is autonomous, and a read-write entry is a direct hole to that path on your host, outside the git checkpoint that protects `/workspace`. Keep credentials and configs read-only; reach for `:rw` when a session is meant to produce something, such as an output directory. A build cache needs [more thought](#shared-build-caches). RiotBox prints one line to stderr at launch counting how many paths are mounted read-write, and `riotbox mounts` lists every mount with its podman flags — `:ro,z` for read-only, a bare `:z` for read-write.
 
 Two guard rails apply:
 
@@ -168,6 +170,17 @@ All RiotBox paths follow the [XDG Base Directory Specification](https://specific
 |-------------------|---------------------------|---------------------------|
 | `XDG_CONFIG_HOME` | `~/.config/riotbox/`      | `mounts.conf`, `config`   |
 | `XDG_DATA_HOME`   | `~/.local/share/riotbox/`, `~/.local/share/riotbox-state/` | Session dirs and git backups; per-session state mounted into the container |
+
+### Shared build caches
+
+A build cache that your host and your sessions share is a way out of the container. Sharing one saves a lot of disk space, and you may decide it is worth it. But a build cache holds programs, and your next build on the host can run what a session put there, as you:
+
+| Entry (example) | What a session could replace |
+|-------|--------|
+| `/srv/cache/cargo-target:rw` | Compiled build scripts and procedural macros, which `cargo` runs while it builds, and your binaries |
+| `/srv/cache/go-build:rw`     | Compiled packages, which end up in the binaries and tests you build and run |
+
+The same goes for any cache of compiled output, such as `sccache`, `ccache` or a `node_modules` directory. To keep the saving without this risk, share the cache between sessions only: give them a directory that no build on your host uses (`CARGO_TARGET_DIR`, `GOCACHE`). You then have two copies instead of one for each project. If you do share one with the host, clear it after a session you do not trust. The [package caches](#cache-scope) that RiotBox sets up itself are never shared with the host.
 
 ### Config file security
 

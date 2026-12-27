@@ -38,6 +38,11 @@ extra_args_gate() {
 			echo "       put any '--' terminator in the container command, not here." >&2
 			return 1
 		fi
+		if [[ "${_arg}" = "--entrypoint" || "${_arg}" = "--entrypoint="* ]]; then
+			echo "ERROR: RIOTBOX_EXTRA_ARGS contains --entrypoint. RiotBox sets it itself, to check" >&2
+			echo "       the mounts before the image's entrypoint runs, so yours would have no effect." >&2
+			return 1
+		fi
 	done
 
 	if [[ "${RIOTBOX_EXTRA_ARGS_ACK:-}" = "1" ]]; then

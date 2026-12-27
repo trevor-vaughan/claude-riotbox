@@ -1,0 +1,258 @@
+name: The container gets the directories the launch resolved, not what replaced them
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+# Another session with a project's parent directory mounted can rename the
+# project and leave a link to any host directory in its place. The engine stub
+# (tests/lib/mount-pins-helpers.sh) swaps at a chosen moment and then plays
+# the container: it runs the command line the engine would, on the directories
+# the -v sources lead to by then. Real podman: tests/config-protect-e2e.venom.yml.
+
+testcases:
+  - name: A project swapped for a link when the container is created ends the session before its command
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          for mode in "" RIOTBOX_READONLY=1 RIOTBOX_OVERLAY=1 RIOTBOX_NESTED=1; do
+            swap_back; SWAP_AT="" ; launch ${mode}
+            [ "${rc}" -eq 7 ] && grep -q 'agent sees: project-file' <<<"${out}" || { echo "BAD: control ${mode}: rc=${rc} ${out}"; exit 1; }
+            SWAP_AT=run; launch ${mode}
+            [ -L "${P}" ] || { echo "BAD: no swap"; exit 1; }
+            [ "${rc}" -eq 96 ] || { echo "BAD: ${mode}: rc=${rc} ${out}"; exit 1; }
+            ! grep -q 'agent sees' <<<"${out}" || { echo "BAD: ${mode}: the command ran: ${out}"; exit 1; }
+            grep -q 'is not the directory' <<<"${out}" || { echo "BAD: ${mode}: ${out}"; exit 1; }
+          done
+          echo "swap_at_run=refused"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "swap_at_run=refused"
+
+  - name: One swapped project of a set, and a swapped session dir, end the session
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          mkdir -p "${TMP}/other"; echo x >"${TMP}/other/other-file"
+          export RIOTBOX_PROJECTS="${TMP}/other ${P}"
+          launch; [ "${rc}" -eq 7 ] || { echo "BAD: control: ${out}"; exit 1; }
+          SWAP_AT=run; launch
+          [ "${rc}" -eq 96 ] && ! grep -q 'agent sees' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          grep -q '/workspace/proj is not the directory' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          swap_back; RIOTBOX_PROJECTS="${P}"; SWAP_AT=""; launch; [ "${rc}" -eq 7 ]
+          SWAP="$(ls -d "${XDG_DATA_HOME}"/riotbox/*-parent-proj-*)"; export SWAP SWAP_AT=run; launch
+          [ -L "${SWAP}" ] && [ "${rc}" -eq 96 ] || { echo "BAD: session dir: ${out}"; exit 1; }
+          grep -q '/home/llm/.claude is not the directory' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          echo "set_and_session=refused"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "set_and_session=refused"
+
+  - name: A project swapped between any two steps of a launch is refused, not resolved again
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          # chcon is the launch's own step after setup; od makes SESSION_ID, just
+          # before the engine flags are built.
+          for at in chcon od; do
+            swap_back; SWAP_AT="${at}"; launch
+            [ -L "${P}" ] || { echo "BAD: ${at}: no swap"; exit 1; }
+            [ "${rc}" -eq 1 ] && ! grep -q 'agent sees' <<<"${out}" || { echo "BAD: ${at}: ${out}"; exit 1; }
+            grep -q 'is not the directory' <<<"${out}" || { echo "BAD: ${at}: ${out}"; exit 1; }
+            [ ! -e "${STUB_LOG}" ] || { echo "BAD: ${at}: the engine ran"; exit 1; }
+          done
+          echo "swap_in_launch=refused"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "swap_in_launch=refused"
+
+  - name: What the command line resolved is what the checkpoint and the launch must find
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          source "${ROOT_DIR}/scripts/mount-projects.sh"
+          (pin_projects "${P}"; [ "${RIOTBOX_PROJECT_PINS}" = "$(stat -c '%d:%i' "${P}")"$'\t'"${P}" ])
+          pin_projects "${P}"
+          resolve_projects "${P}"
+          swap_now
+          for step in "resolve_projects ${P}" "bash ${ROOT_DIR}/libexec/checkpoint.sh" "bash ${ROOT_DIR}/libexec/launch.sh bash"; do
+            step_rc=0; msg="$(RIOTBOX_PROJECTS="${P}" ${step} 2>&1 </dev/null)" || step_rc=$?
+            [ "${step_rc}" -ne 0 ] && grep -q "${P} is not the directory" <<<"${msg}" || { echo "BAD: ${step}: ${msg}"; exit 1; }
+          done
+          [ ! -e "${STUB_LOG}" ]
+          # A real directory put there instead is another directory too.
+          rm "${P}"; mkdir "${P}"
+          ! msg="$(resolve_projects "${P}" 2>&1)" || { echo "BAD: took the new directory for the old one"; exit 1; }
+          # Without pins nothing is compared, and a link is a way to name a project.
+          unset RIOTBOX_PROJECT_PINS; resolve_projects "${P}"
+          ln -s "${P}" "${TMP}/link"; pin_projects "${TMP}/link"; [ "${PROJECT_DIRS[*]}" = "${P}" ]
+          echo "pins_inherited=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "pins_inherited=ok"
+
+  - name: riotbox pins the project before the checkpoint for every verb that starts a session
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          # A copy whose checkpoint is the moment of the swap.
+          cp -a "${ROOT_DIR}"/{bin,libexec,scripts,agents,container,VERSION} "${TMP}/tree/"
+          printf '#!/bin/bash\n"%s" now\n' "${TMP}/bin/swap" >"${TMP}/tree/libexec/checkpoint.sh"
+          printf '#!/bin/bash\n' >"${TMP}/tree/libexec/ensure-image.sh"
+          for verb in shell anywhere resume nested-shell socket-shell "run task" "nested-run task" "socket-run task" ""; do
+            swap_back; rc=0
+            out="$(cd "${TMP}"; unset ROOT_DIR; PATH="${TMP}/bin:${PATH}" bash "${TMP}/tree/bin/riotbox" ${verb} "${P}" 2>&1 </dev/null)" || rc=$?
+            [ -L "${P}" ] || { echo "BAD: ${verb}: no swap: ${out}"; exit 1; }
+            [ "${rc}" -ne 0 ] && grep -q "${P} is not the directory" <<<"${out}" || { echo "BAD: '${verb}': rc=${rc} ${out}"; exit 1; }
+          done
+          [ ! -e "${STUB_LOG}" ]
+          echo "verbs_pin=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "verbs_pin=ok"
+
+  - name: A project mounted as a throwaway overlay is compared by its entries
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          # The stub names itself podman's path, so the engine guard needs the
+          # bare name; device and inode of a :O mount are the overlay's own.
+          PATH="${TMP}/bin:${PATH}"; export CONTAINER_CMD=podman RIOTBOX_FORCE_UNOWNED_MOUNTS=1
+          launch; [ "${rc}" -eq 7 ] && grep -q ':/workspace:O' "${STUB_LOG}" || { echo "BAD: control: ${out}"; exit 1; }
+          SWAP_AT=run; launch
+          [ "${rc}" -eq 96 ] && ! grep -q 'agent sees' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          grep -q 'is not the directory' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          # An ordinary write there looks the same, and the message says so.
+          grep -q 'ordinary change' <<<"${out}" || { echo "BAD: no hint: ${out}"; exit 1; }
+          # The same names are not enough.
+          swap_back; rm -f "${VICTIM}"/*; echo other >"${VICTIM}/project-file"; launch
+          [ "${rc}" -eq 96 ] || { echo "BAD: same names: ${out}"; exit 1; }
+          echo "throwaway_overlay=refused"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "throwaway_overlay=refused"
+
+  - name: The check does not depend on the image, and an engine flag cannot drop it
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          # The image's own entrypoint still runs, after the check, with the command.
+          STUB_ENTRYPOINT="${TMP}/bin/image-entry one"; export STUB_ENTRYPOINT
+          launch; [ "${rc}" -eq 7 ] || { echo "BAD: ${out}"; exit 1; }
+          grep -q 'image entrypoint: one' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          SWAP_AT=run; launch
+          [ "${rc}" -eq 96 ] && ! grep -q 'image entrypoint' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          swap_back; SWAP_AT=""; rm -f "${STUB_LOG}"
+          export RIOTBOX_EXTRA_ARGS_ACK=1
+          for flag in "--entrypoint=/bin/true" "--entrypoint /bin/true"; do
+            RIOTBOX_EXTRA_ARGS="${flag}"; export RIOTBOX_EXTRA_ARGS; launch
+            [ "${rc}" -eq 1 ] && grep -q 'entrypoint' <<<"${out}" && [ ! -e "${STUB_LOG}" ] || { echo "BAD: ${flag}: ${out}"; exit 1; }
+          done
+          unset RIOTBOX_EXTRA_ARGS
+          # Nothing of the project or the session's environment runs before the check.
+          for f in "${P}/env" "${VICTIM}/env"; do echo 'echo READ-ENV' >"${f}"; done
+          printf '#!/bin/sh\necho FAKE-TOOL >&2\n' >"${VICTIM}/stat"; chmod +x "${VICTIM}/stat"
+          SWAP_AT=run; launch STUB_ENV="${VICTIM}/env" STUB_PATH="${VICTIM}"
+          [ "${rc}" -eq 96 ] && ! grep -q 'FAKE-TOOL\|READ-ENV' <<<"${out}" || { echo "BAD: environment: ${out}"; exit 1; }
+          swap_back; SWAP_AT=""
+          STUB_INSPECT_FAIL=1; export STUB_INSPECT_FAIL; launch
+          [ "${rc}" -eq 1 ] && grep -q 'could not read the entrypoint' <<<"${out}" && [ ! -e "${STUB_LOG}" ] || { echo "BAD: inspect: ${out}"; exit 1; }
+          echo "image_independent=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "image_independent=ok"
+
+  - name: Only the check says a directory was replaced, not an agent's own exit status 96
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          rc=0; out="$(bash "${ROOT_DIR}/libexec/launch.sh" bash -c 'exit 96' 2>&1 </dev/null)" || rc=$?
+          [ "${rc}" -eq 96 ] && ! grep -q 'replaced\|NOTE' <<<"${out}" || { echo "BAD: rc=${rc} ${out}"; exit 1; }
+          SWAP_AT=run; launch
+          [ "${rc}" -eq 96 ] && grep -q 'replaced' <<<"${out}" && grep -q 'launch again' <<<"${out}" || { echo "BAD: ${out}"; exit 1; }
+          echo "status_96=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "status_96=ok"
+
+  - name: SELinux labels go on the resolved directory, and the engine is not asked to relabel a project
+    steps:
+      - type: exec
+        script: |
+          source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
+          mount_pins_setup
+          labels() { grep 'object_r' "${CHCON_LOG}" || true; }
+          want="unshare:${P}|-R -h -P system_u:object_r:container_file_t:s0 ."
+          launch; [ "${rc}" -eq 7 ] && [ -z "$(labels)" ] || { echo "BAD: no SELinux: $(labels) ${out}"; exit 1; }
+          ! grep -q ':/workspace:z' "${STUB_LOG}" && grep -q "${P}:/workspace " "${STUB_LOG}" || { echo "BAD: :z on the project"; cat "${STUB_LOG}"; exit 1; }
+          mkdir "${TMP}/selinux"; echo >"${TMP}/selinux/context"; export RIOTBOX_SELINUXFS="${TMP}/selinux"
+          launch; [ "${rc}" -eq 7 ] && [ "$(labels)" = "${want}" ] || { echo "BAD: labels: $(labels) ${out}"; exit 1; }
+          launch RIOTBOX_READONLY=1; [ "${rc}" -eq 7 ] && [ "$(labels)" = "${want}" ] && grep -q "${P}:/workspace:ro " "${STUB_LOG}" || { echo "BAD: read-only: ${out}"; exit 1; }
+          launch RIOTBOX_OVERLAY=1; [ "$(labels)" = "${want}" ] && grep -q "${P}:/mnt/lower:ro " "${STUB_LOG}" || { echo "BAD: overlay: ${out}"; exit 1; }
+          # Once the project has its label, only what lacks it is written to, from
+          # inside its own directory: another session can swap one on the way.
+          mkdir "${P}/sub"; echo x >"${P}/sub/new-file"; echo x >"${P}/sub/old-file"
+          # The stub of find takes any label for the project's, so it says which.
+          asked() { [ "$(sort -u "${TMP}/contexts")" = "system_u:object_r:$1:s0" ] || { echo "BAD: looked for $(cat "${TMP}/contexts")"; exit 1; }; rm "${TMP}/contexts"; }
+          launch UNLABELLED=nothing; asked container_file_t; [ "${rc}" -eq 7 ] && [ -z "$(labels)" ] || { echo "BAD: labelled again: $(labels) ${out}"; exit 1; }
+          launch UNLABELLED='new*'; [ "${rc}" -eq 7 ] && [ "$(labels)" = "unshare:${P}/sub|-h system_u:object_r:container_file_t:s0 ./new-file" ] || { echo "BAD: one new file: $(labels) ${out}"; exit 1; }
+          launch UNLABELLED=.; [ "${rc}" -eq 7 ] && [ "$(labels)" = "${want}" ] || { echo "BAD: the project itself: $(labels) ${out}"; exit 1; }
+          # What cannot be done one by one is done, and reported, as a whole.
+          launch UNLABELLED='new*' CHCON_ERR="chcon: failed to change context of './x': Operation not permitted"
+          [ "${rc}" -eq 1 ] && labels | grep -qxF "${want}" && grep -q 'Operation not permitted' <<<"${out}" || { echo "BAD: one that fails: $(labels) ${out}"; exit 1; }
+          # Where the engine would not label either.
+          export RIOTBOX_EXTRA_ARGS_ACK=1
+          for flag in --security-opt=label=disable "--security-opt label=disable" --privileged "--pid host" --ipc=host; do
+            launch RIOTBOX_EXTRA_ARGS="${flag}"; [ "${rc}" -eq 7 ] && [ -z "$(labels)" ] || { echo "BAD: ${flag}: $(labels) ${out}"; exit 1; }
+          done
+          launch RIOTBOX_EXTRA_ARGS="--security-opt label=filetype:usr_t"; labels | grep -q ':usr_t:s0 ' || { echo "BAD: filetype"; exit 1; }
+          rm -f "${TMP}/contexts"
+          launch RIOTBOX_EXTRA_ARGS="--security-opt label=filetype:usr_t" UNLABELLED='new*'; asked usr_t
+          [ "$(labels)" = "unshare:${P}/sub|-h system_u:object_r:usr_t:s0 ./new-file" ] || { echo "BAD: filetype, one new file: $(labels) ${out}"; exit 1; }
+          launch RIOTBOX_NESTED=1; [ "${rc}" -eq 7 ] && [ -z "$(labels)" ] || { echo "BAD: nested: $(labels)"; exit 1; }
+          # What only podman's user namespace may label (a mode-000 directory, a
+          # sub-uid's file) is labelled there.
+          launch CHCON_USER_ERR="chcon: cannot read directory './pgdata': Permission denied"
+          [ "${rc}" -eq 7 ] && ! grep -q pgdata <<<"${out}" || { echo "BAD: pgdata: ${out}"; exit 1; }
+          # An entry that vanished is no failure; one podman could not label either is.
+          CHCON_ERR="chcon: cannot access './x': No such file or directory"; export CHCON_ERR
+          launch; [ "${rc}" -eq 7 ] || { echo "BAD: vanished: ${out}"; exit 1; }
+          CHCON_ERR="chcon: failed to change context of 'x' to 'y': Operation not supported"
+          launch; [ "${rc}" -eq 7 ] || { echo "BAD: no labels on this file system: ${out}"; exit 1; }
+          CHCON_ERR="chcon: failed to change context of './x': Operation not permitted"
+          rm "${STUB_LOG}"; launch
+          [ "${rc}" -eq 1 ] && grep -q 'Operation not permitted' <<<"${out}" && [ ! -e "${STUB_LOG}" ] || { echo "BAD: failure: ${out}"; exit 1; }
+          unset CHCON_ERR
+          # Swapped before the namespace is entered: nothing is labelled there.
+          SWAP_AT=unshare; launch
+          [ "${rc}" -eq 1 ] && [ -z "$(labels)" ] && grep -q 'is not the directory' <<<"${out}" || { echo "BAD: swap at unshare: $(labels) ${out}"; exit 1; }
+          swap_back; SWAP_AT=""
+          # Without that namespace: docker, or an unshare that does not work. The
+          # launch goes on and names what the container may not reach.
+          cp "${TMP}/bin/podman" "${TMP}/bin/docker"
+          for how in UNSHARE_FAIL=1 CONTAINER_CMD="${TMP}/bin/docker"; do
+            launch "${how}" STUB_INFO=selinux; [ "${rc}" -eq 7 ] && [ "$(labels)" = "${want#unshare:}" ] || { echo "BAD: ${how}: $(labels) ${out}"; exit 1; }
+            launch "${how}" STUB_INFO=selinux CHCON_USER_ERR="chcon: cannot read directory './pgdata': Permission denied"
+            [ "${rc}" -eq 7 ] && grep -q WARNING <<<"${out}" && grep -q './pgdata' <<<"${out}" || { echo "BAD: ${how}: no warning: ${out}"; exit 1; }
+          done
+          # What the engine refuses to relabel is left for it to refuse.
+          HOME="${P}" launch; [ -z "$(labels)" ] && grep -q "${P}:/workspace:z " "${STUB_LOG}" || { echo "BAD: home: $(labels) ${out}"; exit 1; }
+          echo "labels=ok"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "labels=ok"

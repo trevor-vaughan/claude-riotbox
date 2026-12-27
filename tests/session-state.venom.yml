@@ -271,8 +271,10 @@ testcases:
           setup_projects "${T}" 2>"${T}/err"
           [ "$(grep -c 'contains RiotBox data' "${T}/err")" -eq 1 ] || { echo "FAIL: want exactly one warning"; cat "${T}/err"; exit 1; }
           grep -qF "WARN: project ${T} contains RiotBox data:" "${T}/err" || { echo "FAIL: warning does not name the project"; cat "${T}/err"; exit 1; }
-          grep -qxF "        ${XDG_DATA_HOME}/riotbox" "${T}/err" || { echo "FAIL: data dir not listed"; cat "${T}/err"; exit 1; }
-          grep -qxF "        ${XDG_DATA_HOME}/riotbox-state" "${T}/err" || { echo "FAIL: state root not listed"; cat "${T}/err"; exit 1; }
+          [ "${#RIOTBOX_DATA_ROOTS[@]}" -ge 5 ] || { echo "FIXTURE INVALID: roots: ${RIOTBOX_DATA_ROOTS[*]}"; exit 1; }
+          for root in "${RIOTBOX_DATA_ROOTS[@]}"; do
+            grep -qxF "        ${root}" "${T}/err" || { echo "FAIL: ${root} not listed"; cat "${T}/err"; exit 1; }
+          done
           grep -qF "other sessions" "${T}/err" || { echo "FAIL: warning does not say what is exposed"; cat "${T}/err"; exit 1; }
           grep -qF "narrower project" "${T}/err" || { echo "FAIL: warning does not suggest a fix"; cat "${T}/err"; exit 1; }
           [ -d "${RIOTBOX_SESSION_DIR}" ] || { echo "FAIL: the launch did not continue"; exit 1; }

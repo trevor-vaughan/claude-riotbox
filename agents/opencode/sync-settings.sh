@@ -46,6 +46,8 @@ STATE_DIR="$3"
 RIOTBOX_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/session-state.sh
 source "${RIOTBOX_ROOT}/scripts/lib/session-state.sh"
+# shellcheck source=scripts/lib/mount-flag.sh
+source "${RIOTBOX_ROOT}/scripts/lib/mount-flag.sh"
 
 CONTAINER_HOME="/home/llm"
 STATE_CONFIG="${STATE_DIR}/opencode-config"
@@ -144,11 +146,11 @@ else
 fi
 
 # ── Volume flags for state-dir config and data ──────────────────────────────
-echo "-v ${STATE_CONFIG}:${CONTAINER_HOME}/.config/opencode:z"
-echo "-v ${STATE_DATA}:${CONTAINER_HOME}/.local/share/opencode:z"
+mount_flag "${STATE_CONFIG}" "${CONTAINER_HOME}/.config/opencode" "z"
+mount_flag "${STATE_DATA}" "${CONTAINER_HOME}/.local/share/opencode" "z"
 
 # ── Auth (RW bind, nested mount inside the data dir bind) ───────────────────
 # OAuth refresh writes back to the host file so subsequent runs stay logged in.
 if [[ -f "${HOST_DATA_DIR}/auth.json" ]]; then
-	echo "-v ${HOST_DATA_DIR}/auth.json:${CONTAINER_HOME}/.local/share/opencode/auth.json:z"
+	mount_flag "${HOST_DATA_DIR}/auth.json" "${CONTAINER_HOME}/.local/share/opencode/auth.json" "z"
 fi

@@ -99,6 +99,32 @@ cat ~/.claude/debug/latest
   - It proves nothing else about your session.
 - **Compare against `/context-mode:ctx-stats` and expect disagreement.** Upstream's headline nets re-reads against savings within each session, counts `ctx_doctor` reports and `ctx_index` input as saved, and reports a percentage of what the tools produced. RiotBox counts only bytes a call produced and the model never received, and reports re-reads separately.
 
+### "is not the directory it was when this command started"
+
+**Symptom**: a launch stops with this message, or with `is not the directory this session was started for` and exit status 96.
+
+**Cause**: a mounted directory was replaced (renamed, deleted and made again, or swapped for a link) after RiotBox resolved it. A `git worktree` or build script that recreates the directory does this, and so does an agent in another session that can write the parent directory. The agent of the new session did not run.
+
+**Check**: `ls -ld <project>` and `readlink -f <project>`. If it is a link you did not make, treat the session that mounts the parent as hostile. Otherwise launch again.
+
+For a project you do not own, an ordinary change to its top-level entries during the launch, such as a file saved or a log written there, gives the same message, and so does a mount point among them. Launch again when nothing writes there.
+
+### "cannot be mounted"
+
+**Symptom**: a launch or `riotbox mounts` stops with `ERROR: <path> cannot be mounted`.
+
+**Cause**: the real path of a project, or of another file or directory RiotBox mounts, has whitespace, a control character or one of `: , * ? [ \` in it. In the container engine's command line those would start another option. Up to v0.9.0 a name with `,`, `*`, `?` or `[` in it worked.
+
+**Fix**: rename the directory. A link with a plain name does not help, because the real path counts. If you did not make the link you named, treat the session that can write the directory it is in as hostile. `riotbox checkpoints`, `session-list` and the overlay commands still accept such a project.
+
+### "could not set the SELinux label"
+
+**Symptom**: `WARNING: could not set the SELinux label on some of <project>`, or the same as an error that stops the launch.
+
+**Cause**: files in the project belong to another user. RiotBox labels a project itself, with rootless podman through `podman unshare`, which may also label what a container of yours made. The error means podman could not have labelled it either. The warning appears with docker, or when `podman unshare` does not work; the container may not be able to use the files it names.
+
+**Fix**: `sudo chown -R $(id -u):$(id -g) <path>`, or move those files out of the project.
+
 ### Session directory owned by wrong UID
 
 **Symptom**: `Permission denied` errors writing to `~/.local/share/riotbox/` or `~/.local/share/riotbox-state/`.

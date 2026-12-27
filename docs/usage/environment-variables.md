@@ -24,15 +24,15 @@ A variable in your environment wins over `~/.config/riotbox/config`, which wins 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
 | `RIOTBOX_NETWORK` | unset | `none` removes the container's outbound network; unset leaves it on, and any other value is an error. | [runtime-modes.md](runtime-modes.md) |
-| `RIOTBOX_NESTED` | unset | `1` lets the agent run podman inside the container and disables SELinux confinement for it. | [runtime-modes.md](runtime-modes.md#nested-mode-podman-in-podman) |
-| `RIOTBOX_SOCKET` | unset | `1` shares the host's podman socket with the container; it cannot be combined with `RIOTBOX_NESTED=1` or `RIOTBOX_EGRESS=1`. | [runtime-modes.md](runtime-modes.md#socket-mode-shared-host-podman-engine) |
-| `RIOTBOX_OVERLAY` | unset | `1` mounts projects through fuse-overlayfs so changes stay in the container until you accept them (podman only). | [overlay.md](overlay.md#overlay-mode-podman-only) |
+| `RIOTBOX_NESTED` | unset | `1` lets the agent run podman inside the container and disables SELinux confinement for it; `0` or unset leaves it off, and any other value is an error. | [runtime-modes.md](runtime-modes.md#nested-mode-podman-in-podman) |
+| `RIOTBOX_SOCKET` | unset | `1` shares the host's podman socket with the container; it cannot be combined with `RIOTBOX_NESTED=1` or `RIOTBOX_EGRESS=1`. `0` or unset leaves it off, and any other value is an error. | [runtime-modes.md](runtime-modes.md#socket-mode-shared-host-podman-engine) |
+| `RIOTBOX_OVERLAY` | unset | `1` mounts projects through fuse-overlayfs so changes stay in the container until you accept them (podman only); `0` or unset leaves it off, and any other value is an error. | [overlay.md](overlay.md#overlay-mode-podman-only) |
 
 ## Mounts and config
 
 | Variable | Default | What it does | Details |
 | --- | --- | --- | --- |
-| `RIOTBOX_READONLY` | unset | `1` downgrades every `:rw` entry in `mounts.conf` to read-only and lists the changed paths on stderr. | [mounts.md](mounts.md) |
+| `RIOTBOX_READONLY` | unset | `1` mounts the projects you own read-only (one you do not own keeps its throwaway overlay), withholds the context-mode ledger, and downgrades every `:rw` entry in `mounts.conf` to read-only, listing the changed paths on stderr; `0` or unset leaves them as they are, and any other value stops the launch with an error. | [mounts.md](mounts.md) |
 | `RIOTBOX_CACHE_SCOPE` | unset | Which package-cache volumes a session mounts: unset, empty or `shared` use one set for every session; `project` gives each project set its own; a `[a-z0-9][a-z0-9_.-]{0,31}` name (not `shared`, not starting `project-`) gives a named set. Any other value is refused. A nested riotbox sees only a config-file value. | [mounts.md](mounts.md#cache-scope) |
 | `RIOTBOX_CONFIG_DIR` | `${XDG_CONFIG_HOME:-~/.config}/riotbox` | Directory the user `config`, `mounts.conf` and `egress.conf` are read from. Must be an absolute path (a `~` is refused: let your shell expand it). A missing directory means no user config. Read from the environment only; a config file cannot change it. | [mounts.md](mounts.md) |
 | `RIOTBOX_SYSCONF_DIR` | `/etc/riotbox` | Directory the system-wide `config`, `mounts.conf` and `egress.conf` are read from. | [installation.md](installation.md#install) |

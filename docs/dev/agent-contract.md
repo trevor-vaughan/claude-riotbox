@@ -239,7 +239,10 @@ Called by `scripts/mount-projects.sh` on the host as
   `<state_dir>` (the session's `${XDG_DATA_HOME}/riotbox-state/<key>/`), for
   example `<state_dir>/<name>-config`.
 - Print `-v` flags on stdout (one per line) that bind-mount those state-dir
-  copies, or host files in place, into the container's filesystem.
+  copies, or host files in place, into the container's filesystem. Print each
+  with `mount_flag <host path> <container path> [options]`
+  (`scripts/lib/mount-flag.sh`), and stop if it fails: launch.sh splits these
+  lines into words, so a hand-made flag lets a path add engine options.
 - Print notices on stderr if the host has no config to sync.
 - Empty stdout is allowed (means "nothing to mount").
 - Exit non-zero to abort the launch; `setup_projects` stops at the first

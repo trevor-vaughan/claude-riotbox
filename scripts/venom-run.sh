@@ -67,7 +67,7 @@ done
 # variable except the test opt-ins below, which suites read from the caller;
 # suites export anything else they need themselves. A new caller opt-in must
 # be added to this allowlist. RiotBox's config lookups point at an empty directory.
-allowed_opt_ins=" RIOTBOX_CONFIG_E2E RIOTBOX_EGRESS_E2E RIOTBOX_EGRESS_IMAGE RIOTBOX_GITBOX_E2E RIOTBOX_GITBOX_IMAGE RIOTBOX_REQUIRE_GIT_AI RIOTBOX_REQUIRE_CM_NODE RIOTBOX_TEST_NVAPIKEY "
+allowed_opt_ins=" RIOTBOX_CONFIG_E2E RIOTBOX_EGRESS_E2E RIOTBOX_EGRESS_IMAGE RIOTBOX_GITBOX_E2E RIOTBOX_GITBOX_IMAGE RIOTBOX_REQUIRE_ACL RIOTBOX_REQUIRE_GIT_AI RIOTBOX_REQUIRE_CM_NODE RIOTBOX_TEST_NVAPIKEY "
 # shellcheck disable=SC2312  # grep exits 1 when no RIOTBOX_* variable is set
 while IFS= read -r inherited_var; do
 	if [[ "${allowed_opt_ins}" != *" ${inherited_var} "* ]]; then
