@@ -5,6 +5,49 @@ generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org); do not edit it by hand — run
 `task release:bump` instead.
 
+## [0.10.0] - 2026-12-28
+
+### 🚀 Features
+
+- *(setup)* One install → riotbox setup → riotbox run path
+- *(cli)* Short default help; help --all and per-command help
+- *(mounts)* Add RIOTBOX_CACHE_SCOPE to separate package caches
+- *(config)* Add RIOTBOX_CONFIG_DIR override for the user config directory
+- *(egress)* Resolve each session's policy from the user conf it was launched with
+- *(agents)* [**breaking**] Share host agent config only when RIOTBOX_HOST_CONFIG names it
+
+### 🐛 Bug Fixes
+
+- *(authorship)* Harden reown, the pre-push guard and install-hooks
+- *(run)* Validate arguments early and make the banner and mounts honest
+- *(overlay)* Exit 0 with no pending overlays; keep session age honest
+- *(checkpoints)* Show the pre-session HEAD and say what restore deletes
+- *(cli)* Point printed doc references at the docs URL
+- *(setup)* Print setup.sh --help correctly in the C locale
+- *(lint)* Silence SC2310 on the mount-listing key resolution
+- *(lint)* List the venom opt-in variables as internal in the env docs
+- *(launch)* Refuse unknown isolation values and honour the config file early
+- *(host-tools)* Keep the project's directory out of build and tokscale
+- *(git-box)* Run a project's git in a container, not on the host
+- *(launch)* Refuse mounts and overlay writes that leave the project
+- *(agents)* Keep Pi's and opencode's host sign-in files out of sessions
+- *(ci)* Install ps in the test image and answer SC2329
+- *(ci)* Run the host suites under bash
+
+### 📚 Documentation
+
+- Getting-started walkthrough and a slimmer README
+
+### 🧪 Testing
+
+- Isolate launch.sh cases from the caller's RiotBox env and config
+- Drop assertions the branch's behaviour changes made stale
+- Scrub inherited RIOTBOX_* variables from direct venom runs
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* [**breaking**] Bump pinned dependencies and split goreleaser into its own module
+
 ## [0.9.0] - 2026-12-15
 
 ### 🚀 Features
