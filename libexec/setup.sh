@@ -350,7 +350,25 @@ fi
 # ── 3. Authentication ───────────────────────────────────────────────────────
 step "3. Claude authentication"
 
-if [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then
+# shellcheck source=scripts/lib/host-config.sh
+source "${RIOTBOX_DIR}/scripts/lib/host-config.sh"
+# shellcheck source=agents/registry.sh
+source "${RIOTBOX_DIR}/agents/registry.sh"
+# The one setting is read as a launch would read it, from the config files too.
+# shellcheck disable=SC2312 # wait gets its status
+mapfile -d '' -t host_config_value < <(riotbox_config_values RIOTBOX_HOST_CONFIG)
+# shellcheck disable=SC2310 # each has already said why it failed
+if wait "$!"; then
+	[[ "${#host_config_value[@]}" -eq 0 ]] || export "${host_config_value[0]?}"
+	agent_host_config_check || WARNINGS=$((WARNINGS + 1))
+else
+	WARNINGS=$((WARNINGS + 1))
+fi
+
+# shellcheck disable=SC2310 # a predicate
+if [[ -n "${RIOTBOX_HOST_CONFIG:-}" ]] && agent_host_config_check 2>/dev/null && ! agent_host_mapped claude; then
+	ok "Not needed on this host (RIOTBOX_HOST_CONFIG does not share claude)"
+elif [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then
 	ok "ANTHROPIC_API_KEY is set"
 elif [[ -f "${HOME}/.claude.json" ]]; then
 	ok "OAuth tokens found (~/.claude.json)"
@@ -359,6 +377,13 @@ else
 	echo "  Either set ANTHROPIC_API_KEY in your environment, or run 'claude' on the"
 	echo "  host to complete the OAuth flow (creates ~/.claude.json)."
 	WARNINGS=$((WARNINGS + 1))
+fi
+# shellcheck disable=SC2310 # riotbox_config_values, above, has already said why it failed
+if [[ -z "${RIOTBOX_HOST_CONFIG:-}" ]] && riotbox_config_dir 2>/dev/null; then
+	echo "  Sessions get no agent's sign-in, keys or config from this host until you say so."
+	echo "  To share Claude's, put this in ${RIOTBOX_ACTIVE_CONFIG_DIR%/}/config:"
+	echo "    : \"\${RIOTBOX_HOST_CONFIG:=claude}\""
+	echo "  It also takes opencode, pi, a list such as claude,pi, all, or none."
 fi
 
 # ── 4. Build image ──────────────────────────────────────────────────────────

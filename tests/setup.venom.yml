@@ -42,6 +42,8 @@ testcases:
         script: |
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${FAKE_HOME}"
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
           mkdir -p "${FAKE_HOME}/bin"
@@ -57,6 +59,8 @@ testcases:
         script: |
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${FAKE_HOME}"
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
           mkdir -p "${FAKE_HOME}/bin"
@@ -71,6 +75,8 @@ testcases:
         script: |
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${FAKE_HOME}"
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
           mkdir -p "${FAKE_HOME}/bin"
@@ -80,6 +86,55 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "OAuth tokens"
+
+  - name: Says how to share a sign-in with sessions until that is decided
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          FAKE_HOME="$(mktemp -d)"
+          trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${FAKE_HOME}"
+          source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
+          install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
+          mkdir -p "${FAKE_HOME}/bin" "${FAKE_HOME}/.config/riotbox"
+          unset ANTHROPIC_API_KEY; export HOME="${FAKE_HOME}"
+          setup() { "{{.riotbox_dir}}/setup.sh" --yes --no-image --build 2>&1; }
+          out="$(setup)"
+          grep -qF ': "${RIOTBOX_HOST_CONFIG:=claude}"' <<<"${out}"
+          conf="${XDG_CONFIG_HOME}/riotbox/config"
+          grep -qF "put this in ${conf}:" <<<"${out}"
+          mkdir "${FAKE_HOME}/conf"
+          out="$(RIOTBOX_CONFIG_DIR="${FAKE_HOME}/conf" setup)"; echo "${out}"
+          grep -qF "put this in ${FAKE_HOME}/conf/config:" <<<"${out}"
+          # No launch reads a directory that is refused, so none is named.
+          out="$(RIOTBOX_CONFIG_DIR=conf setup)"; echo "${out}"
+          [ "$(grep -c 'is not an absolute path' <<<"${out}")" = 1 ]
+          ! grep 'put this in' <<<"${out}" || exit 1
+          echo ': "${RIOTBOX_HOST_CONFIG:=none}"' >"${conf}"; chmod 600 "${conf}"
+          out="$(setup)"; echo "${out}"
+          ! grep -E 'No authentication found|until you say so' <<<"${out}" || exit 1
+          grep -q 'Not needed on this host' <<<"${out}"
+          echo ': "${RIOTBOX_HOST_CONFIG:=claude}"' >"${conf}"
+          out="$(setup)"
+          grep -q 'No authentication found' <<<"${out}"
+          ! grep 'until you say so' <<<"${out}" || exit 1
+          echo ': "${RIOTBOX_HOST_CONFIG:=cluade}"' >"${conf}"
+          out="$(setup)"; echo "${out}"
+          grep -q 'RIOTBOX_HOST_CONFIG must be' <<<"${out}"
+          grep -q 'No authentication found' <<<"${out}"
+          ! grep 'Not needed on this host' <<<"${out}" || exit 1
+          # A config that others can write is refused, not sourced, and setup goes on.
+          echo "touch '${FAKE_HOME}/sourced'; RIOTBOX_HOST_CONFIG=none" >"${conf}"; chmod 620 "${conf}"
+          out="$(setup)"; echo "${out}"
+          grep -q 'will not source' <<<"${out}"
+          [ ! -e "${FAKE_HOME}/sourced" ]
+          grep -q 'No authentication found' <<<"${out}"
+          echo setup_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "setup_ok=true"
 
   # -- Config creation tests --
 
@@ -410,6 +465,8 @@ testcases:
         script: |
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${FAKE_HOME}"
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
           mkdir -p "${FAKE_HOME}/bin"
@@ -960,6 +1017,8 @@ testcases:
           FAKE_HOME="$(mktemp -d)"
           STUBS="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}" "${STUBS}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${FAKE_HOME}"
           cat >"${STUBS}/podman" <<'STUB'
           #!/bin/sh
           case "$1" in
@@ -1102,6 +1161,8 @@ testcases:
         script: |
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${FAKE_HOME}"
           source "{{.riotbox_dir}}/tests/lib/go-stub.sh"
           install_go_stub "${FAKE_HOME}/stub" "{{.riotbox_dir}}/libexec/riotbox-core"
           export XDG_DATA_HOME="${FAKE_HOME}/.local/share"

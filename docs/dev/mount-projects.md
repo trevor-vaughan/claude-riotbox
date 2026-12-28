@@ -36,15 +36,17 @@ subshell and inspect the failure.
 
 ## Mount sources never nest in the session dir (introduced 2026-10-13)
 
-The session dir is mounted read-write at `~/.claude`, so the container can
-replace anything inside it with a symlink before the next launch, and podman
-would mount whatever the link names. Every other mount source RiotBox creates
-for a session — headroom, git-ai, the Context Mode store, each `overlay/<name>`,
-and every directory an
-agent's `host_sync` copies — comes from `RIOTBOX_STATE_DIR`
+When `RIOTBOX_HOST_CONFIG` names `claude`, the session dir is mounted read-write
+at `~/.claude`, so the container can replace anything inside it with a symlink
+before the next launch, and podman would mount whatever the link names. Every
+other mount source RiotBox creates for a session — headroom, git-ai, the Context
+Mode store, each `overlay/<name>`, every directory an agent's `host_sync`
+copies, and the `local/<name>` homes of the agents that `RIOTBOX_HOST_CONFIG`
+does not name — comes from `RIOTBOX_STATE_DIR`
 (`${XDG_DATA_HOME}/riotbox-state/<key>/`), which is never mounted whole. Host
-files bind-mounted in place (Claude's credentials, `~/.claude/plugins/`), Pi's shared sign-in copies (`.pi-auth/` in the state root) and
-the Context Mode ledger are not session-created and stay where they are.
+files bind-mounted in place (Claude's credentials, `~/.claude/plugins/`), Pi's
+shared sign-in copies (`.pi-auth/` in the state root) and the Context Mode
+ledger are not session-created and stay where they are.
 
 - Create a source with `ensure_real_dir` (`scripts/lib/session-state.sh`), never
   a bare `mkdir -p`: it replaces a link instead of following it. It checks only
@@ -113,11 +115,15 @@ the Context Mode ledger are not session-created and stay where they are.
   documented limitation
   ([THREAT_MODEL § Session state directory](../../THREAT_MODEL.md#session-state-directory)),
   which this layout leaves open.
-- `.projects` is the one file `setup_projects` writes into the session dir.
-  Write it only by staging in `riotbox/.projects.XXXXXX` and `mv -T`, after
-  removing a link or non-regular entry there, never with a redirect: a
-  redirect follows a planted link. Read it only through `session_projects` and
-  print it through `terminal_clean` (both in `scripts/lib/session-state.sh`).
+- `.projects` is the one file `setup_projects` writes into the session dir. When
+  Claude is not mapped, `_add_agent_homes` writes the same list to
+  `local/claude/.projects`, because the container reads it from `~/.claude`.
+  Write either only through `_install_projects_list`, never with a redirect: a
+  redirect follows a planted link. It stages the list in a directory that is
+  never mounted (`riotbox/` for the first, the state dir for the second), then
+  removes a link or non-regular entry at the destination and renames with
+  `mv -T`. Read it only through `session_projects` and print it through
+  `terminal_clean` (both in `scripts/lib/session-state.sh`).
 
 `tests/session-state.venom.yml` ("with every feature on, no mount source except
 the session dir itself lies inside the session dir") and the `host_sync` case in
@@ -163,12 +169,13 @@ meets none of these.
 
 ## `host_sync` runs under the per-project sync lock (introduced 2026-10-13)
 
-Sessions of one project share the session dir and the state dir, and every
+Sessions of one project share the session dir and the state dir, and each
 agent sync replaces its copies by remove + `mv -T` from a staging dir. Two
 launches syncing at once collide on those renames, and the loser aborts with
 `changed during sync`. `setup_projects` therefore opens
 `${RIOTBOX_STATE_DIR}/.sync.lock` on a dynamically allocated fd, takes
-`flock --exclusive` on it, runs every agent's `host_sync`, and closes the fd —
+`flock --exclusive` on it, runs the `host_sync` of each agent that
+`RIOTBOX_HOST_CONFIG` names, and closes the fd —
 which releases the lock — on every exit from the loop, including a failed
 `host_sync`. Keep the close on every return path; a leaked fd keeps holding the
 lock, and every later launch of the project waits on it.

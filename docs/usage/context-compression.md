@@ -421,8 +421,12 @@ What changes when enabled:
     enabled as usual. It is then the only Context Mode the session has, which
     riotbox leaves alone.
   - Unlike the opencode case below, nothing is printed either way. Check
-    `~/.local/share/riotbox/<session>/.claude/plugins/installed_plugins.json` if
+    `~/.local/share/riotbox/<session>/plugins/installed_plugins.json` if
     you need to know which tree a session is running.
+  - All of this applies only when
+    [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) names `claude`.
+    Otherwise the session gets no host plugins, and its file is
+    `~/.local/share/riotbox-state/<session>/local/claude/plugins/installed_plugins.json`.
 - **A `context-mode` entry in your own opencode config is dropped, and riotbox
   says so.**
   - opencode loads a local plugin file and an npm plugin of the same name as two

@@ -59,10 +59,13 @@ testcases:
           # Claude's transcripts sit in the session dir; opencode's and Pi's in
           # the session's state dir.
           mkdir -p "${T}/data/s1/projects" "${T}/state/s2/opencode-data/storage/message" "${T}/state/s3/pi-agent/sessions"
+          # The homes of agents that RIOTBOX_HOST_CONFIG left out.
+          mkdir -p "${T}/state/s4/local/claude/projects" "${T}/state/s4/local/opencode-data" "${T}/state/s4/local/pi-agent/sessions"
           printf '#!/bin/sh\necho "EXTRA=${TOKSCALE_EXTRA_DIRS}"\n' > "${T}/tok"; chmod +x "${T}/tok"
           out="$(RIOTBOX_DATA_DIR="${T}/data" RIOTBOX_STATE_ROOT="${T}/state" TOKSCALE_BIN="${T}/tok" bash "{{.riotbox_dir}}/scripts/tokscale-riotbox.sh")"
           for want in "claude:${T}/data/s1/projects" "opencode:${T}/state/s2/opencode-data" \
-                      "opencode:${T}/state/s2/opencode-data/storage/message" "pi:${T}/state/s3/pi-agent/sessions"; do
+                      "opencode:${T}/state/s2/opencode-data/storage/message" "pi:${T}/state/s3/pi-agent/sessions" \
+                      "claude:${T}/state/s4/local/claude/projects" "opencode:${T}/state/s4/local/opencode-data" "pi:${T}/state/s4/local/pi-agent/sessions"; do
             printf '%s\n' "${out}" | grep -qF "${want}" || { echo "FAIL: missing ${want}"; echo "${out}"; exit 1; }
           done
           echo "TOKSCALE_OK"

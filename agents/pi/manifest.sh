@@ -132,8 +132,21 @@ _agent_pi_host_dir() {
 	printf '%s\n' "${agent_dir}"
 }
 
+# The directory Pi keeps its own files in. Unmapped, it gets it from
+# <state>/local/ (docs/dev/agent-contract.md).
+agent_pi_home_dirs() {
+	echo "pi-agent /home/llm/.pi/agent"
+}
+
+# The host paths sync-settings.sh reads, for the launch notice.
+agent_pi_host_paths() {
+	local agent_dir
+	agent_dir="$(_agent_pi_host_dir)"
+	printf '%s\n' "${agent_dir}/auth.json" "${agent_dir}/mcp-auth.json" "${agent_dir}"
+}
+
 # Print the env var names this agent reads (one per line). The launcher
-# unions these across ALL registered agents and forwards the union into every
+# unions these across the mapped agents and forwards the union into the
 # container (libexec/passthrough-vars.sh), so this list is deliberately the
 # same eight provider keys opencode declares: Pi's built-in providers read
 # roughly forty more, and listing them here would forward them into Claude

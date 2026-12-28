@@ -1468,6 +1468,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           export RIOTBOX_DIR="{{.riotbox_dir}}"
           unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
           unset ANTHROPIC_VERTEX_PROJECT_ID ANTHROPIC_VERTEX_BASE_URL
@@ -1502,6 +1503,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all # so there is a default list to replace
           export RIOTBOX_DIR="{{.riotbox_dir}}"
           unset ANTHROPIC_API_KEY OPENAI_API_KEY
           export FOO_TOKEN="abc"
@@ -1519,11 +1521,13 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all # so there are names to skip
           export RIOTBOX_DIR="{{.riotbox_dir}}"
-          unset ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY
-          unset GEMINI_API_KEY GROQ_API_KEY MISTRAL_API_KEY
-          unset DEEPSEEK_API_KEY XAI_API_KEY RIOTBOX_PASSTHROUGH_VARS
+          unset RIOTBOX_PASSTHROUGH_VARS RIOTBOX_PASSTHROUGH_EXTRA_VARS
           source "${RIOTBOX_DIR}/libexec/passthrough-vars.sh"
+          names="$(for a in "${AGENT_REGISTRY[@]}"; do agent_call "${a}" env_vars; done)"
+          [ -n "${names}" ] || exit 1
+          unset ${names}
           flags="$(passthrough_flags)"
           echo "FLAGS=[${flags}]"
         assertions:
@@ -1708,6 +1712,7 @@ testcases:
           unset GOOGLE_APPLICATION_CREDENTIALS AWS_SHARED_CREDENTIALS_FILE
           unset AWS_CONFIG_FILE KUBECONFIG RIOTBOX_CREDFILE_VARS
           env -i HOME="${fake_home}" PATH="$PATH" \
+              RIOTBOX_HOST_CONFIG=claude \
               ANTHROPIC_API_KEY="sk-ant-test" \
               CLAUDE_CODE_USE_VERTEX=1 \
               CONTAINER_CMD="${fake_bin}" \
@@ -1755,6 +1760,7 @@ testcases:
           # by launch.sh and can change the credential passthrough.
           mkdir -p "${tmp}/home"
           env -i HOME="${tmp}/home" PATH="$PATH" \
+              RIOTBOX_HOST_CONFIG=claude \
               ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY}" \
               GOOGLE_APPLICATION_CREDENTIALS="${GOOGLE_APPLICATION_CREDENTIALS}" \
               CONTAINER_CMD="${fake_bin}" \
@@ -1787,6 +1793,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           INTEGRATION="{{.INTEGRATION}}"
           if [ "${INTEGRATION}" != "1" ]; then

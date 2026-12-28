@@ -454,13 +454,16 @@ The warning does not cover a script that a hook or a setting calls. With husky, 
 
 ### What's exposed to the container
 
+The rows for `~/.claude*`, opencode and Pi apply only to agents that [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) names; by default none is.
+
 | Resource                                 | Access                       | Notes                                         |
 |------------------------------------------|------------------------------|-----------------------------------------------|
 | Project directory                        | read-write bind mount        | Your code — the agent needs full access       |
-| Session data (`~/.local/share/riotbox/`) | bind mount (`:z`)            | Isolated per project set                      |
+| Session data (`~/.local/share/riotbox/`) | bind mount (`:z`)            | Isolated per project set. Mounted only when `RIOTBOX_HOST_CONFIG` names `claude` |
 | Session state (`~/.local/share/riotbox-state/<session>/`) | one bind mount (`:z`) per subdirectory | Never mounted whole, so the container cannot replace a mount source |
 | `~/.claude/.credentials.json`            | nested bind mount (RW)       | OAuth token refreshes must write back to host |
 | `~/.claude.json`                         | file copy into session dir   | Each container gets a writable snapshot       |
+| Agents' API key variables               | environment variables        | Those the named agents read, or the `RIOTBOX_PASSTHROUGH_VARS` list in their place. `RIOTBOX_PASSTHROUGH_EXTRA_VARS` is added whichever agents are named |
 | opencode and Pi auth files (`~/.local/share/opencode/auth.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/mcp-auth.json`) | file copies (RW) | Readable whichever `--agent` runs. Only a renewed Pi refresh token is copied back; see [Pi auth](agents.md#pi-auth) |
 | Pi config allowlist (`~/.pi/agent/`)     | file copy into state dir     | See [Pi config](agents.md#pi-config); nothing flows back |
 | RiotBox config (`~/.config/riotbox/`)    | per-launch copy (read-only, `:z`) | `plugins.conf`, `config`, `mounts.conf`, `egress.conf`; changes never reach the host |

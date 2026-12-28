@@ -37,6 +37,8 @@ setup_state_test() {
 	export XDG_DATA_HOME="${T}/data"
 	export XDG_CONFIG_HOME="${T}/xdg"
 	export ROOT_DIR="${RIOTBOX_DIR}"
+	# The suite is about the directories of sessions that get host config.
+	export RIOTBOX_HOST_CONFIG=all
 	install_stub_engine "${T}"
 	PROJ="${T}/proj"
 	VICTIM="${T}/victim"

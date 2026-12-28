@@ -32,7 +32,8 @@ Sets `RIOTBOX_ACTIVE_CONFIG_DIR`, the directory every host-side consumer reads t
 Called by everything that sources a config: `libexec/launch.sh`,
 `libexec/hub.sh`, `scripts/preflight.sh`, `scripts/mount-projects.sh`,
 `scripts/detect-mounts.sh`, `bin/riotbox` for its `mounts` verb, and
-`riotbox_config_values` (below) for `bin/riotbox` before a launch.
+`riotbox_config_values` (below) for `bin/riotbox` before a launch and for
+`libexec/setup.sh`.
 `tests/host-config.venom.yml` checks that each of the six scripts calls it and
 sources a config path only through a loop over `RIOTBOX_CONFIG_FILES`, and that a
 launch through `bin/riotbox` runs nothing of a config that is refused.
@@ -62,12 +63,14 @@ Prints the named variables as they are once the configs are sourced on top of th
 environment. `bin/riotbox` calls it for the commands that launch, because the
 agent and the checkpoint settings are used before `launch.sh` runs. So a launch
 sources each config here first, and `launch.sh` sources it again.
+`libexec/setup.sh` calls it for `RIOTBOX_HOST_CONFIG` alone, to report on Claude's
+sign-in as a launch would see it; a refused config is a warning there, not a stop.
 
 - It calls `riotbox_config_vet` itself and returns 1 when that refuses, before
   anything is sourced.
 - It sources in a subshell: nothing else that a config sets reaches `bin/riotbox`,
   and what a config prints goes to stderr. Its side effects do happen.
-- Commands that launch nothing, and `--help`, do not call it.
+- `riotbox setup` is the only command that launches nothing and still calls it. `--help` never does.
 
 ## `config_protect_mounts`
 

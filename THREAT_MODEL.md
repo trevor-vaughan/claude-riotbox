@@ -161,9 +161,9 @@ flowchart LR
   CLI -->|"launch container"| ENTRY
   CLI -->|"detect mounts"| SESSION
   PROJ -->|"bind-mount RW :z"| CONTAINER
-  CREDS -->|"nested bind-mount RW"| CONTAINER
+  CREDS -->|"nested bind-mount RW, if RIOTBOX_HOST_CONFIG names claude"| CONTAINER
   HOST_PODMAN_SOCK -->|"socket mode bind-mount RW"| CONTAINER
-  APIKEY -->|"env var passthrough"| CONTAINER
+  APIKEY -->|"env var passthrough, if mapped"| CONTAINER
   SESSION -->|"bind-mount as ~/.claude"| CONTAINER
   CLI -->|"creates, migrates legacy state"| STATE
   STATE -->|"bind-mount each subdir"| CONTAINER
@@ -183,6 +183,14 @@ flowchart LR
   HOOKS -->|"blocks riotbox commits"| PROJ
 ```
 
+## Host agent config
+
+No agent's host config, sign-in or default key enters a session unless `RIOTBOX_HOST_CONFIG` names that agent. Unset means none. A value that is not defined stops the launch, so a typo cannot share more or silently share less. Up to v0.9.0 every session got all three agents' sign-ins, Claude's as a read-write bind, whichever `--agent` it ran.
+
+An agent that is not named gets `riotbox-state/<session>/local/<name>` as its home, never a directory that `host_sync` has filled: those keep host data from earlier launches, and a concurrent session may be refilling them. The stores that sessions of a project share (Context Mode, headroom, git-ai, Yep Anywhere) are not split, so conversation data that a mapped session recorded there is readable by an unmapped one.
+
+The sections below describe agents that are named.
+
 ## opencode auth surface
 
 opencode uses two host paths:
@@ -190,7 +198,7 @@ opencode uses two host paths:
 - **`~/.local/share/opencode/auth.json`** — each launch mounts a fresh copy (`riotbox-state/<session>/opencode-auth.json`) at the same path. The container can read the credentials, and nothing it writes reaches the host. An entry of type `wellknown` names a server from which opencode takes config, MCP servers and thus commands included. Up to v0.9.0 the host's own file was mounted read-write, so a session could make the user's next opencode on the host run a command. OpenCode 2 imports the file once, into a database in `opencode-data/`, and does not write to it, so there is no way back to keep.
 - **`~/.config/opencode/`** — copied (not mounted) into the session's state dir (`riotbox-state/<session>/opencode-config`) at launch, and that copy is mounted. The container's writes to its synced copy do not propagate back to the host. Re-copied at every launch so removed or renamed agents and commands do not linger. The host's Context Mode data, `context-mode/` and `memory/` (upstream's default opencode stores and auto-memory), is not copied: it holds tool output and memory from every host project, and would reach every session of every project.
 
-Provider env vars are exposed by name only (`-e VAR`); values come from the calling host environment via the container runtime. The set is the union of every registered agent's `agent_<name>_env_vars` manifest function (`agents/claude/manifest.sh`, `agents/opencode/manifest.sh` and `agents/pi/manifest.sh` today), deduplicated with `sort -u`. The union is forwarded into every container regardless of `--agent`, so adding a provider key to one manifest widens the passthrough surface for all agents; Pi's manifest therefore declares exactly opencode's eight keys. The union covers direct provider keys plus Claude Code routing vars for Vertex and Bedrock (`CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_VERTEX_PROJECT_ID`, `AWS_PROFILE`, etc.).
+Provider env vars are exposed by name only (`-e VAR`); values come from the calling host environment via the container runtime. The set is the union of the `agent_<name>_env_vars` manifest functions of the agents that `RIOTBOX_HOST_CONFIG` names (`agents/claude/manifest.sh`, `agents/opencode/manifest.sh` and `agents/pi/manifest.sh` today), deduplicated with `sort -u`. The union is forwarded regardless of `--agent`, so adding a provider key to one manifest widens the passthrough surface for every session that maps that agent; Pi's manifest therefore declares exactly opencode's eight keys. The union covers direct provider keys plus Claude Code routing vars for Vertex and Bedrock (`CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_VERTEX_PROJECT_ID`, `AWS_PROFILE`, etc.).
 
 Long-lived AWS access keys (`AWS_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` / `_SESSION_TOKEN`) are intentionally excluded from every manifest — shipping static long-lived credentials into an autonomous container that has full filesystem access is a regression. Bedrock users authenticate via `AWS_PROFILE` plus an `AWS_SHARED_CREDENTIALS_FILE` (RO-mounted by `RIOTBOX_CREDFILE_VARS`).
 
@@ -232,7 +240,7 @@ The OpenCode install floats to the latest V2 release at build time (`https://ope
 
 ## Pi auth surface
 
-- **`~/.pi/agent/auth.json` and `mcp-auth.json`** — sessions mount copies, never the host's files: Pi runs an API key that starts with `!` as a shell command, and an entry can name the server Pi talks to. Up to v0.9.0 the host's files were mounted read-write, so a session could make the user's next `pi` on the host run a command. All sessions share one copy (`riotbox-state/.pi-auth/`), because many providers accept a refresh token once. Only a refresh token goes back (`internal/piauth`): for a sign-in the host has, when the host has not changed that entry since and the fields that tie it to a login (client, server, account) are the same, and made of token characters only. An access token is not taken, because GitHub Copilot's names the server to use; Pi gets a new one from the provider. Residual: a session can put in the refresh token of another account of the same provider, and Pi on the host then uses that account, or a made-up one, which signs the host out. Sessions can change each other's copy, as they can the package caches: the next launch resets it, except for an access token that names no server, which stays because it may be a renewed one. Like every agent's `host_sync`, Pi's runs on every launch whichever `--agent` is selected, so these files are mounted into Claude and opencode sessions too. Without any entry in the host's `auth.json` there is no mount, so a `/login` inside the container leaves the credential in the session's state dir (`riotbox-state/<session>/pi-agent/auth.json`). It stays on disk — shadowed, not removed, once the host's file has an entry and its copy is mounted over it — until `riotbox session-remove`.
+- **`~/.pi/agent/auth.json` and `mcp-auth.json`** — sessions mount copies, never the host's files: Pi runs an API key that starts with `!` as a shell command, and an entry can name the server Pi talks to. Up to v0.9.0 the host's files were mounted read-write, so a session could make the user's next `pi` on the host run a command. All sessions share one copy (`riotbox-state/.pi-auth/`), because many providers accept a refresh token once. Only a refresh token goes back (`internal/piauth`): for a sign-in the host has, when the host has not changed that entry since and the fields that tie it to a login (client, server, account) are the same, and made of token characters only. An access token is not taken, because GitHub Copilot's names the server to use; Pi gets a new one from the provider. Residual: a session can put in the refresh token of another account of the same provider, and Pi on the host then uses that account, or a made-up one, which signs the host out. Sessions can change each other's copy, as they can the package caches: the next launch resets it, except for an access token that names no server, which stays because it may be a renewed one. When `RIOTBOX_HOST_CONFIG` names `pi`, its `host_sync` runs at each launch whichever `--agent` is selected, so these files are mounted into Claude and opencode sessions too. When it does not, no copy is made or mounted, and a `/login` inside the container is saved in `riotbox-state/<session>/local/pi-agent/auth.json`. For a named Pi, without any entry in the host's `auth.json` there is no mount, so a `/login` inside the container leaves the credential in the session's state dir (`riotbox-state/<session>/pi-agent/auth.json`). It stays on disk — shadowed, not removed, once the host's file has an entry and its copy is mounted over it — until `riotbox session-remove`.
 - **`~/.pi/agent/` (or `$PI_CODING_AGENT_DIR`)** — an allowlist of config files and resource directories ([README § Pi config](docs/usage/agents.md#pi-config) is the list) is copied into the session at launch; nothing flows back. `extensions/` is host-authored code that runs inside Pi, the same trust class as Claude hooks and opencode plugins. `models.json` can run `!command` values at request time and is treated as trusted config for the same reason.
 - **Packages** — RiotBox replaces `settings.json` `packages` with the image's pinned extensions (plus the image's Context Mode package when that feature is on), so neither host paths nor npm or git specs reach the container's Pi.
 - **Approvals and trust** — Pi has no per-tool approvals in RiotBox and `defaultProjectTrust` is forced to `always`: a project's `.pi/` settings, extensions, skills, prompt templates and MCP servers load without a prompt. This matches Claude (`--dangerously-skip-permissions`) and opencode (`permission = "allow"`); the container is the boundary.
@@ -252,16 +260,17 @@ The OpenCode install floats to the latest V2 release at build time (`https://ope
 
 ## Session state directory
 
-A session owns two host directories. `~/.local/share/riotbox/<key>/` is
-bind-mounted read-write at `~/.claude`, so the container can create, delete or
-replace anything in it — including swapping a subdirectory for a symlink,
-relative or absolute. Before 2026-10-13 the headroom store, the git-ai store,
-every overlay upper/work dir, opencode's config and data copies and Pi's agent
-dir were all mount sources nested inside it. A container that replaced one with
-a link to, say, `~/.ssh` had the next launch's host-side sync delete and extract
-into that directory and podman mount it read-write. With concurrent sessions
-on one project the swap can land between the sync and podman resolving `-v`, so
-no check inside the scripts could close it.
+A session owns two host directories. When `RIOTBOX_HOST_CONFIG` names `claude`,
+`~/.local/share/riotbox/<key>/` is bind-mounted read-write at `~/.claude`, so
+the container can create, delete or replace anything in it — including swapping
+a subdirectory for a symlink, relative or absolute. Before 2026-10-13 the
+headroom store, the git-ai store, every overlay upper/work dir, opencode's
+config and data copies and Pi's agent dir were all mount sources nested inside
+it. A container that replaced one with a link to, say, `~/.ssh` had the next
+launch's host-side sync delete and extract into that directory and podman mount
+it read-write. With concurrent sessions on one project the swap can land between
+the sync and podman resolving `-v`, so no check inside the scripts could close
+it.
 
 Every mount source RiotBox creates for a session now lives in
 `~/.local/share/riotbox-state/<key>/` (root and key dir mode 0700). The
@@ -270,7 +279,10 @@ exceptions are host files bind-mounted in place (`~/.claude/.credentials.json`,
 replace on the host, and the Context Mode ledger in its own
 `riotbox-context-mode/` root. The state dir is never mounted; the container sees
 only the subdirectories that are, and cannot replace a mount source it cannot
-reach. On the host, `scripts/lib/session-state.sh` adds defence in depth:
+reach. That holds for `local/<name>` too, the home of an agent that
+`RIOTBOX_HOST_CONFIG` does not name: for Claude, `local/claude/` is mounted at
+`~/.claude` and the session dir is not mounted at all.
+On the host, `scripts/lib/session-state.sh` adds defence in depth:
 `ensure_real_dir` replaces a symlink or non-directory at each source before use.
 
 **Migration is one-time per entry.** The state migration (`riotbox-core
@@ -348,15 +360,16 @@ directory, so the old copy is removed first, and a link, file or non-empty
 directory re-planted after that makes the rename fail, which aborts the launch
 with `changed during sync`.
 
-`.projects`, the project list
-`setup_projects` writes into the session dir on every launch, is staged the same
-way in `riotbox/.projects.XXXXXX` after a link or non-regular entry there is
-removed with a warning; before this, a planted `.projects -> ~/.bashrc` had the
-next launch truncate and overwrite that host file (a defect older than this
-layout). Launches of one project would otherwise collide on the renames, so
+`.projects`, the project list `setup_projects` writes into the session dir on
+every launch, is staged the same way in `riotbox/.projects.XXXXXX` after a link
+or non-regular entry there is removed with a warning; before this, a planted
+`.projects -> ~/.bashrc` had the next launch truncate and overwrite that host
+file (a defect older than this layout). The copy in `local/claude/.projects`,
+written when Claude is not named, is staged in the state dir and renamed the
+same way. Launches of one project would otherwise collide on the renames, so
 `setup_projects` holds an exclusive `flock` on `riotbox-state/<key>/.sync.lock`
-across every agent's `host_sync`; the lock lives at the state dir's top level,
-which no container can reach.
+across the `host_sync` of every agent that `RIOTBOX_HOST_CONFIG` names; the lock
+lives at the state dir's top level, which no container can reach.
 
 **Host reads of `.projects` are bounded.** `.projects` is untrusted display
 data: the session can rewrite it to name any directory. `riotbox session-list`
@@ -528,7 +541,7 @@ What remains:
 
 - **The contents of each mounted subdirectory are still container-controlled.**
   - Host code that reads them reads what the container left, including a link placed inside a mounted dir (for example `overlay/<name>/upper`).
-  - Each reader treats them as untrusted: `riotbox overlay-accept` is covered in [Overlay accept](#overlay-accept); `riotbox tokscale` passes a scan root (`projects/`, `opencode-data/`, `opencode-data/storage/message`, `pi-agent/sessions`) only when it resolves to exactly that path under the session's own dir, so a link at any component of it keeps the root out. When tokscale is not installed, `npx` fetches it from `/` and not from the current directory, because it obeys a project's `.npmrc` and `node_modules`: up to v0.9.0 an agent could name the registry there, and so the program that ran on the host.
+  - Each reader treats them as untrusted: `riotbox overlay-accept` is covered in [Overlay accept](#overlay-accept); `riotbox tokscale` passes a scan root (`projects/`, `opencode-data/`, `opencode-data/storage/message`, `pi-agent/sessions`, and the same under the state dir's `local/`, where Claude's is `local/claude/projects`) only when it resolves to exactly that path under the session's own dir, so a link at any component of it keeps the root out. When tokscale is not installed, `npx` fetches it from `/` and not from the current directory, because it obeys a project's `.npmrc` and `node_modules`: up to v0.9.0 an agent could name the registry there, and so the program that ran on the host.
   - A link swapped in after that check, or one inside a root, is still followed, but tokscale only reads and shows the numbers to you.
   - `riotbox git-ai` is described in [git-ai daemon and attribution store](#git-ai-daemon-and-attribution-store).
 - **A running session can make another launch abort.** If it writes into a
@@ -537,7 +550,7 @@ What remains:
   fails closed — nothing is written through a link — but it is a false alarm
   the user has to retry.
 - **A second launch empties a running opencode session's config.**
-  - When a host `~/.config/opencode/` exists, every launch of a project `rm -rf`s the `opencode-config/` copy and renames a fresh one into its place.
+  - When `RIOTBOX_HOST_CONFIG` names `opencode` and a host `~/.config/opencode/` exists, every launch of a project `rm -rf`s the `opencode-config/` copy and renames a fresh one into its place.
   - A first session still running has that directory mounted: the removal deletes every file it sees there — its merged opencode config and the Context Mode plugin shim — and leaves it a deleted directory in which no new file can be created.
   - The Context Mode store is not in it: it lives in the state directory's `context-mode/`, which the sync never replaces.
   - Files it already holds open stay usable, but what it writes to them is lost.
@@ -783,9 +796,10 @@ same ground — so what remains in this section is the cleanup.
 That cleanup is not optional, because two of those artifacts outlive the image
 that wrote them. The hook and the `mcp__codegraph__*` entry went into a
 persistent session directory that nothing regenerates. The `mcpServers` entry
-riotbox relocated into the session `.claude.json` is normally overwritten from
-the host at every launch, but there is no host copy to overwrite it on a machine
-where the user authenticated inside the container. Leaving either in place used
+riotbox relocated into the session `.claude.json` is overwritten from the host at
+every launch that shares Claude's config, but nothing overwrites it when
+`RIOTBOX_HOST_CONFIG` does not name `claude`, or on a machine where the user
+authenticated inside the container. Leaving either in place used
 to cost a command that no longer exists; now that the CLI is still installed, a
 surviving MCP entry starts a working second server instead.
 
@@ -806,32 +820,32 @@ default, or that same wildcard permission, is indistinguishable from riotbox's
 and is removed with it — and the message reporting the removal will attribute it
 to an earlier image.
 
-The direction is fail-closed — configuration is lost, never
-widened — but the loss recurs rather than happening once: both strips run at
-every session start, and `agents/claude/sync-settings.sh` re-copies a host
-`.claude.json` into the session ahead of them, so an entry left at the default
-shape is taken back out on every launch. Narrowing it is what makes it survive,
-and there is no flag that suppresses either strip. It is called out for the same
-reason the by-key deletion below is. Deleting the session directory clears
-all of it too, and `CODEGRAPH_NO_PROMPT_HOOK=1` still makes a hook a no-op at
-runtime without removing it.
+The direction is fail-closed — configuration is lost, never widened — but the
+loss recurs rather than happening once: both strips run at every session start,
+and, when Claude's config is shared, `agents/claude/sync-settings.sh` re-copies
+a host `.claude.json` into the session ahead of them, so an entry left at the
+default shape is taken back out on every launch. Narrowing it is what makes it
+survive, and there is no flag that suppresses either strip. It is called out for
+the same reason the by-key deletion below is. Deleting the session directory
+clears all of it too, and `CODEGRAPH_NO_PROMPT_HOOK=1` still makes a hook a
+no-op at runtime without removing it.
 
 The installer's other two artifacts are prose, and only one of them is reliably
 regenerated.
 
-`agents/claude/sync-settings.sh` copies a host `~/.claude/CLAUDE.md`
-over the session copy every launch and deletes the session copy when there is no
-host file, so a CodeGraph block in it goes either way.
+When Claude's config is shared, `agents/claude/sync-settings.sh` copies a host
+`~/.claude/CLAUDE.md` over the session copy every launch and deletes the session
+copy when there is no host file, so a CodeGraph block in it goes either way.
 
-The opencode
-`AGENTS.md` block has no such guarantee: `agents/opencode/sync-settings.sh`
-refreshes the session config only when the host has a `~/.config/opencode`
-directory, and `agents/opencode/setup.sh` writes `AGENTS.md` only when none is
-present. A user without that host directory therefore keeps whatever an earlier
-image appended, indefinitely. That is accepted residue rather than a third
-stripper: the block is inert prose describing `mcp__codegraph__*` tools no image
-registers any more, it cannot put a missing command on the critical path the way
-the prompt hook could, and deleting the session directory clears it.
+The opencode `AGENTS.md` block has no such guarantee:
+`agents/opencode/sync-settings.sh` refreshes the session config only when
+opencode's config is shared and the host has a `~/.config/opencode` directory,
+and `agents/opencode/setup.sh` writes `AGENTS.md` only when none is present. A
+user who shares no such directory therefore keeps whatever an earlier image
+appended, indefinitely. That is accepted residue rather than a third stripper:
+the block is inert prose describing `mcp__codegraph__*` tools no image registers
+any more, it cannot put a missing command on the critical path the way the
+prompt hook could, and deleting the session directory clears it.
 
 Nothing about an indexed session goes out to the network. Telemetry is off in
 all three layers CodeGraph honors — `DO_NOT_TRACK=1` from the entrypoint (which
@@ -1142,12 +1156,12 @@ the host under `~/.local/share/riotbox-state/<session>/opencode-config/plugins/`
 from inside the container — is arbitrary code execution inside the agent process
 on the next session start, whether or not Context Mode is enabled.
 
-The host's own
-`~/.config/opencode/` tree is copied into that directory on every launch
-(`agents/opencode/sync-settings.sh`), so a plugin file on the host runs inside
-the container too. All of that is a property of opencode's plugin model rather
-than of Context Mode; what Context Mode changes is that riotbox itself starts
-writing into that directory, which is why the write is guarded.
+The host's own `~/.config/opencode/` tree is copied into that directory on every
+launch that shares opencode's config (`agents/opencode/sync-settings.sh`), so a
+plugin file on the host runs inside the container too. All of that is a property
+of opencode's plugin model rather than of Context Mode; what Context Mode
+changes is that riotbox itself starts writing into that directory, which is why
+the write is guarded.
 
 The guard is a marker line: riotbox writes
 `// riotbox-generated: context-mode shim — do not edit.` as the shim's first
@@ -1233,8 +1247,9 @@ than that. Releases before RiotBox adopted the plugin wrote six hook stanzas
 into the session `settings.json` and an `mcpServers` entry into `.claude.json`,
 and RiotBox still writes the opencode shim into the session `plugins/`
 directory. `settings.json` is never synced from the host, so nothing regenerates
-those stanzas; `.claude.json` is copied from the host at every launch, so a
-stale MCP entry survives only on a host that has no `~/.claude.json` to copy.
+those stanzas; `.claude.json` is copied from the host at every launch that shares
+Claude's config, so a stale MCP entry survives where it is not shared or the host
+has no `~/.claude.json` to copy.
 
 
 That is the same trap CodeGraph's prompt hook set: a session wired by an image
@@ -1847,7 +1862,7 @@ excluded from open findings._
 | CT-002 | Host SSH keys, GPG keys, cloud credentials, or Kubernetes config stolen by container                                                         | scripts/detect-mounts.sh                                   | 🔴 Critical | 🟢 Low    | ✅ Controlled         | detect-mounts.sh uses an allowlist approach -- only explicitly listed directories are mounted; Sensitive directories (.ssh, .gnupg, .kube, .aws, .config/gcloud, .docker/config.json, .azure, .oci, .vault-token, .netrc) are documented as never mounted; Functional mounts are limited to ~/bin (read-only)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | code_review |
 | CT-003 | Telemetry or tracking data exfiltrated from container sessions                                                                               | container/entrypoint.sh                                    | 🟡 Medium   | N/A       | 🚫 Not Applicable    | entrypoint.sh lines 12-14: DISABLE_TELEMETRY=1, CLAUDE_CODE_DISABLE_TELEMETRY=1, DO_NOT_TRACK=1; CLAUDE_CODE_SKIP_UPDATE_CHECK=1 prevents update-check network calls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | code_review |
 | CT-004 | Container git identity (llm@riotbox) commits pushed to remote repositories                                                                   | hooks/pre-push                                             | 🟡 Medium   | 🟢 Low    | ✅ Controlled         | hooks/pre-push blocks pushes containing commits authored by any recognised container identity (llm@riotbox current; claude@riotbox, llm@localhost, riotbox@local legacy); scripts/reown-commits.sh provides a workflow to rewrite commit authorship before pushing; install-hooks task automates hook installation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | code_review |
-| CT-005 | Cross-session conversation history or credential leakage between projects                                                                    | scripts/mount-projects.sh, scripts/sync-claude-settings.sh | 🟠 High     | 🟢 Low    | ✅ Controlled         | mount-projects.sh creates per-project session directories under ~/.local/share/riotbox/ with 700 permissions; The real ~/.claude directory is never mounted; each session gets its own isolated directory; CLAUDE_CONFIG_DIR is set in entrypoint.sh to point to the session directory; .credentials.json is the only file bind-mounted RW from the host; all other config is copied                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | code_review |
+| CT-005 | Cross-session conversation history or credential leakage between projects                                                                    | scripts/mount-projects.sh, scripts/sync-claude-settings.sh | 🟠 High     | 🟢 Low    | ✅ Controlled         | mount-projects.sh creates per-project session directories under ~/.local/share/riotbox/ with 700 permissions; The real ~/.claude directory is never mounted; each session gets its own isolated directory; CLAUDE_CONFIG_DIR is set in entrypoint.sh to point to the session directory; No agent's host config or sign-in enters a session unless RIOTBOX_HOST_CONFIG names the agent; .credentials.json is then the only file bind-mounted RW from the host, and all other config is copied                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | code_review |
 | CT-006 | Container modifies host directories in audit/read-only mode                                                                                  | scripts/mount-projects.sh                                  | 🟠 High     | 🟢 Low    | ✅ Controlled         | RIOTBOX_READONLY=1 changes mount suffix to :ro,z (mount-projects.sh line 147); Read-only mount is enforced at the container runtime level; Unowned project directories auto-switch to podman's `:O` overlay (no host SELinux relabel; ephemeral writes); the host source is never modified regardless of any `RIOTBOX_READONLY` setting                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | code_review |
 | CT-007 | Destructive git operations (force push, delete branches) from within container                                                               | Containerfile (git config)                                    | 🟡 Medium   | 🟡 Medium | Partially Controlled | receive.denyNonFastForwards=true prevents non-fast-forward pushes (Containerfile line 575); receive.denyDeletes=true prevents branch deletion via push (Containerfile line 576); Session branch mechanism uses --ff-only merge (session-branch.sh line 141)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | code_review |
 | CT-008 | Shell variable word-splitting in launch.sh enables argument injection                                                                        | libexec/launch.sh                                          | 🔴 Critical | 🟢 Low    | ✅ Controlled         | launch.sh splits the mount flags into words. Up to v0.9.0 the resolved project path went into them unchecked, so an agent that could replace a project by a link to a directory whose name held engine options got them applied (`--pid=host`, a mount of `$HOME`): host write and execution. Every flag is now made by `mount_flag` (scripts/lib/mount-flag.sh), which refuses a path with whitespace, a control character or `: , * ? [ \`, and a launch refuses such a project before its checkpoint; `mount_flags_check` then refuses any word that is not a `-v` mount or an `-e` variable, and any mount but one from `mounts.conf` over the image's shell, tools, libraries or `/proc`. The remaining split variables (NESTED_FLAGS, NET_FLAG, USERNS_FLAG, PASSTHROUGH_FLAGS) hold constants, numbers and checked variable names. RIOTBOX_EXTRA_ARGS is the user's own, opt-in and gated by extra_args_gate; its risk is treated under CT-021 | tests/engine-args.venom.yml |

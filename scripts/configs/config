@@ -1,4 +1,4 @@
-# riotbox-config-version: 11
+# riotbox-config-version: 12
 # ~/.config/riotbox/config — Persistent defaults for riotbox.
 #
 # This file is *sourced* as a bash script by the launcher, so each setting is
@@ -147,6 +147,19 @@
 #
 # : "${RIOTBOX_AGENT:=claude}"
 
+# ── Host agent config (opt-in) ───────────────────────────────────────────
+# Which agents' config, sign-ins and API keys sessions get from this host:
+# claude, opencode, pi, a list (claude,pi), all, or none. This is separate
+# from RIOTBOX_AGENT: an agent that is not named here still runs, with an empty
+# home of its own that is kept for the project.
+#
+# Unset shares nothing and says at launch what was left out; none shares
+# nothing and says nothing. Any other value stops the launch.
+#
+# For one launch: RIOTBOX_HOST_CONFIG=none riotbox shell
+#
+# : "${RIOTBOX_HOST_CONFIG:=claude}"
+
 # ── Provider env var & routing passthrough ──────────────────────────────
 # Controls which env vars are forwarded from your host shell into the
 # container, and lets you inject new ones computed at launch time.
@@ -165,13 +178,14 @@
 #
 # Comment lines starting with `#` and blank lines are skipped.
 #
-# DEFAULT (when this variable is unset): the union of every registered
-# agent's `agent_<name>_env_vars` declaration, deduplicated. Each agent
+# DEFAULT (when this variable is unset): the union of the
+# `agent_<name>_env_vars` declarations of the agents that RIOTBOX_HOST_CONFIG
+# (above) names, deduplicated: with nothing named, no variable. Each agent
 # manifest at agents/<name>/manifest.sh is the source of truth for the
 # vars THAT agent reads — adding a provider key means editing one
 # manifest, not this config and not passthrough-vars.sh.
 #
-# Today that default covers:
+# Today an agent named there adds:
 #   * Claude Code (agents/claude/manifest.sh): ANTHROPIC_API_KEY,
 #     ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, ANTHROPIC_VERTEX_*,
 #     ANTHROPIC_BEDROCK_BASE_URL, CLAUDE_CODE_USE_VERTEX,
@@ -301,12 +315,14 @@
 # : "${RIOTBOX_CREDFILE_VARS:=GOOGLE_APPLICATION_CREDENTIALS:/run/secrets/gcp-creds.json AWS_SHARED_CREDENTIALS_FILE:/run/secrets/aws-credentials AWS_CONFIG_FILE:/run/secrets/aws-config KUBECONFIG:/run/secrets/kubeconfig}"
 
 # ── Vertex ADC prompt ────────────────────────────────────────────────────
-# When CLAUDE_CODE_USE_VERTEX is set on the host but
-# GOOGLE_APPLICATION_CREDENTIALS is not, and
+# When CLAUDE_CODE_USE_VERTEX is forwarded to the session
+# (RIOTBOX_HOST_CONFIG names claude, or RIOTBOX_PASSTHROUGH_VARS or
+# RIOTBOX_PASSTHROUGH_EXTRA_VARS lists it) but
+# GOOGLE_APPLICATION_CREDENTIALS is not set on the host, and
 # ~/.config/gcloud/application_default_credentials.json exists, the launcher
 # prompts (TTY only) before bind-mounting that file read-only into the
 # container. Decline to manage the credential yourself instead — set
 # GOOGLE_APPLICATION_CREDENTIALS on the host to point at any credential
 # file, or copy a credential file into a project mount. There is no
 # config flag to suppress the prompt; the prompt only fires when its
-# pre-conditions (Vertex on, GAC unset, ADC file present) are all met.
+# pre-conditions (Vertex forwarded, GAC unset, ADC file present) are all met.

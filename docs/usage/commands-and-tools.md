@@ -96,7 +96,7 @@ Claude Code [plugins](https://docs.anthropic.com/en/docs/claude-code/plugins) ar
 
 1. **Pre-staged defaults** — baked into the image at build time (defined in the `Containerfile`). Copied into the session on first run.
 1. **Marketplace plugins** — installed from `~/.config/riotbox/plugins.conf` (one plugin name per line) or the `RIOTBOX_PLUGINS` environment variable (comma-separated). Already-installed plugins are skipped to avoid spawning Node.js on every startup.
-1. **Host plugins** — your host `~/.claude/plugins/` directory is bind-mounted read-only at `~/.host-plugins` and merged into the session with highest precedence. Host plugin paths are rewritten to the container's filesystem automatically.
+1. **Host plugins** — only when [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) shares Claude's config, which it does not by default. Your host `~/.claude/plugins/` directory is bind-mounted read-only at `~/.host-plugins` and merged into the session with highest precedence. Host plugin paths are rewritten to the container's filesystem automatically.
 
 **One plugin does not follow that order: `context-mode`.** When `RIOTBOX_CONTEXT_MODE=1` and riotbox has registered a Context Mode tree of the image's own for the session, your host copy is skipped in favour of it, and riotbox prints nothing to say so. With the toggle off, on an image that carries no such tree, or where that registration did not go through, your host copy is used and enabled like any other plugin — see [Context Mode](context-compression.md#context-mode-opt-in) for why the image's copy has to win when it exists.
 
@@ -121,11 +121,11 @@ EOF
 
 The live counter only appears on a terminal, and only once a step has run for more than two seconds — quick steps look exactly as they always did. Piped or captured output gets the start and completion lines without the redraw, so logs stay readable. A step that fails prints `failed` with the elapsed time and replays the command's output; a failed plugin install is still not fatal to the session.
 
-**User extensions** from your host `~/.claude/` are copied into the session directory at every launch, so newly installed resources are available immediately. The covered directories are `skills/`, `agents/` (subagents), `commands/` (slash commands), and `output-styles/`. Symlinks are dereferenced during copy, and removing a directory on the host removes it from the next session too.
+**User extensions** from your host `~/.claude/` are copied into the session directory at every launch when [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) shares Claude's config, so newly installed resources are available immediately. The covered directories are `skills/`, `agents/` (subagents), `commands/` (slash commands), and `output-styles/`. Symlinks are dereferenced during copy, and removing a directory on the host removes it from the next session too.
 
 ## Status bar customization
 
-Claude Code can display a custom status line beneath the input box. To enable it, create an executable script at `~/.claude/statusline-command.sh` on your host. RiotBox copies it into the session directory on every launch and wires it into Claude Code's settings automatically.
+Claude Code can display a custom status line beneath the input box. To enable it, create an executable script at `~/.claude/statusline-command.sh` on your host. When [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) shares Claude's config, RiotBox copies it into the session directory on every launch and wires it into Claude Code's settings automatically.
 
 The script receives a JSON object on stdin and its stdout is displayed in the status bar. The JSON includes:
 

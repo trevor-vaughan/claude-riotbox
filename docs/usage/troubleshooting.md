@@ -6,7 +6,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 ## Troubleshooting
 
-When something breaks, the first thing to try is `riotbox doctor` — it walks every host prerequisite (podman, fuse-overlayfs, `flock`, a `riotbox-core` matching this install, image build, credentials, plugin and skill dirs) and prints a fix hint per failure. By default every check runs even if earlier ones failed, so a single invocation surfaces every problem at once; set `RIOTBOX_DOCTOR_FIRST_FAIL=1` to short-circuit at the first failure. The exit code is the FIRST failure encountered (0 on full pass). The same checks run at the end of `riotbox setup`, so a fresh install is self-verifying.
+When something breaks, the first thing to try is `riotbox doctor` — it walks every host prerequisite (podman, fuse-overlayfs, `flock`, a `riotbox-core` matching this install, image build, and, when [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) names `claude`, its credentials, plugin and skill dirs) and prints a fix hint per failure. By default every check runs even if earlier ones failed, so a single invocation surfaces every problem at once; set `RIOTBOX_DOCTOR_FIRST_FAIL=1` to short-circuit at the first failure. The exit code is the FIRST failure encountered (0 on full pass). The same checks run at the end of `riotbox setup`, so a fresh install is self-verifying.
 
 Other knobs. The three `RIOTBOX_DOCTOR_*` switches take `1` (on) or `0` (off, same as unset); any other value is an error naming the variable:
 
@@ -64,10 +64,11 @@ cat ~/.claude/debug/latest
 
 **Symptom**: Claude Code starts but says you're not logged in.
 
-**Cause**: auth credentials aren't reaching the container. Before each run, RiotBox copies `~/.claude.json` into the session directory and bind-mounts `~/.claude/.credentials.json` into it.
+**Cause**: auth credentials aren't reaching the container. When `RIOTBOX_HOST_CONFIG` names `claude`, RiotBox copies `~/.claude.json` into the session directory before each run and bind-mounts `~/.claude/.credentials.json` into it.
 
 **Check**:
 
+- Check that [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) names `claude`; unset, it shares nothing. `riotbox mounts` lists the agents that are not mapped.
 - Verify the files exist on the host: `ls -la ~/.claude.json ~/.claude/.credentials.json`
 - Verify the session directory is writable: `ls -la ~/.local/share/riotbox/`
 - If the session directory is owned by a numeric UID (e.g., 525287), a previous run without `--userns=keep-id` left it with wrong ownership. Fix with: `sudo chown -R $(id -u):$(id -g) ~/.local/share/riotbox/`
@@ -85,7 +86,7 @@ cat ~/.claude/debug/latest
     - The plugin registration prints instead, on stdout: `  [plugins] Context Mode 2.2.23 registered at /home/llm/.riotbox/context-mode-plugin/v2.2.23.` **Do not read that line, or its absence, as the answer.**
     - It is printed only by a call that changed the registry, and how often that happens depends on your host: with no `context-mode` under `~/.claude/plugins` it prints on the first run and then goes quiet, while with one mounted the host merge overwrites the entry every start and the line prints on every run — twice on the first.
     - The definitive negative signal is on stderr instead: `  [context-mode] WARN: no Context Mode plugin is installed and enabled in this session`.
-    - To check a quiet session directly, look for the plugin: `riotbox run "/context-mode:ctx-doctor"`, or `jq '.plugins["context-mode@context-mode"]' ~/.local/share/riotbox/<session>/.claude/plugins/installed_plugins.json`.
+    - To check a quiet session directly, look for the plugin: `riotbox run "/context-mode:ctx-doctor"`, or `jq '.plugins["context-mode@context-mode"]' ~/.local/share/riotbox-state/<session>/local/claude/plugins/installed_plugins.json`. When [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) names `claude`, the file is `~/.local/share/riotbox/<session>/plugins/installed_plugins.json` instead.
   - **`--agent=opencode`** — unchanged: `  [context-mode] opencode plugin shim wired at <path>.` on stderr.
   - **`--agent=pi`** — `  [context-mode] pi package wired in /home/llm/.pi/agent/settings.json.` on stderr.
 

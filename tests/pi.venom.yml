@@ -198,6 +198,7 @@ testcases:
           T="$(mktemp -d)"; trap 'touch "${T}/go"; rm -rf "${T}"' EXIT
           source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
           riotbox_test_isolate_env "${T}"; unset PI_CODING_AGENT_DIR
+          export RIOTBOX_HOST_CONFIG=all
           export HOME="${T}/home" XDG_DATA_HOME="${T}/home/.local/share" T
           pi="${HOME}/.pi/agent/auth.json" oc="${XDG_DATA_HOME}/opencode/auth.json"
           mkdir -p "${HOME}/.pi/agent" "${XDG_DATA_HOME}/opencode" "${T}/bin" "${T}/p"

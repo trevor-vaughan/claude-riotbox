@@ -71,6 +71,7 @@ testcases:
           set -uo pipefail
           cd "{{.riotbox_dir}}"
           unset RIOTBOX_PASSTHROUGH_VARS
+          export RIOTBOX_HOST_CONFIG=all
           export ANTHROPIC_API_KEY=test-key
           source libexec/passthrough-vars.sh
           FLAGS="$(passthrough_flags)"
@@ -87,6 +88,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -uo pipefail
           cd "{{.riotbox_dir}}"
           unset RIOTBOX_PASSTHROUGH_VARS RIOTBOX_PASSTHROUGH_EXTRA_VARS
@@ -644,6 +646,7 @@ testcases:
           set -uo pipefail
           cd "{{.riotbox_dir}}"
           unset RIOTBOX_PASSTHROUGH_VARS RIOTBOX_PASSTHROUGH_EXTRA_VARS MY_TOKEN
+          export RIOTBOX_HOST_CONFIG=all
           export ANTHROPIC_API_KEY=test-key
           export EDITOR=vim
           export RIOTBOX_PASSTHROUGH_EXTRA_VARS=$'EDITOR\nMY_TOKEN=secret'

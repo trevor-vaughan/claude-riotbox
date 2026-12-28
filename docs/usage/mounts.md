@@ -1,8 +1,49 @@
-# Auto-detected mounts
+# Mounts and host agent config
 
 For someone controlling which host files and credentials a session can see.
 
 Back to the [usage guide](README.md) · [project README](../../README.md)
+
+## Host agent config (opt-in)
+
+A session gets an agent's config, sign-in and API keys from your host only when `RIOTBOX_HOST_CONFIG` names that agent:
+
+| Value | Shared with sessions |
+|---|---|
+| unset or empty, in the environment and the config files | nothing; the launch names what the agent you run did not get |
+| `none` | nothing, and no notice |
+| `claude`, `opencode`, `pi`, or a list such as `claude,pi` | those agents' config, sign-ins and keys |
+| `all` | every agent's |
+
+Any other value stops the launch. Set it in `~/.config/riotbox/config`, or in the environment for one launch:
+
+```sh
+# ~/.config/riotbox/config
+: "${RIOTBOX_HOST_CONFIG:=claude}"
+```
+
+```sh
+RIOTBOX_HOST_CONFIG=none riotbox --agent=pi shell   # an experiment that stays local
+```
+
+To share nothing for one launch, use `none`: an empty value in the environment falls through to the config file.
+
+It does not depend on `--agent`, because `riotbox shell` has every agent on `PATH`. For an agent that is not named:
+
+- **No host files.** Nothing under "Per-launch" below that comes from its host directories is mounted or copied.
+- **No default keys.** The variables it reads (`ANTHROPIC_API_KEY` and so on) are not forwarded. opencode and Pi read `ANTHROPIC_API_KEY` too, so naming either forwards it. To forward exactly the variables you choose, use [`RIOTBOX_PASSTHROUGH_VARS`](environment-variables.md); it works whatever is shared. A local model server, for example: `RIOTBOX_PASSTHROUGH_EXTRA_VARS="ANTHROPIC_BASE_URL=http://…"`.
+- **A home of its own.** Its config and history live in `~/.local/share/riotbox-state/<session>/local/`, kept between launches of the project (except `AGENTS.md` of opencode and Pi, which is RiotBox's prompt and is written anew at each launch). Signing in inside the session works and stays in that directory.
+
+History is therefore separate: a session without the host's config does not see, and `resume` does not find, the conversations of sessions that had it. Nothing is deleted. Change the setting back and they are there again. Until you set it, a launch also names the directories in which earlier sessions that shared the agent's config left data.
+
+The setting covers what RiotBox shares by itself. It does not cover what you share by other means:
+
+- [credential files](environment-variables.md) that a variable such as `GOOGLE_APPLICATION_CREDENTIALS` names (`RIOTBOX_CREDFILE_VARS`);
+- `mounts.conf` and `RIOTBOX_EXTRA_ARGS`;
+- a project directory that holds your agent directories, such as `riotbox ~`;
+- the Context Mode, headroom, git-ai and Yep Anywhere stores, which all sessions of a project share, and which can hold conversation data from sessions that had the host's config.
+
+**Upgrading from 0.9.0 or older.** Those releases shared all three agents with every session. `: "${RIOTBOX_HOST_CONFIG:=all}"` keeps that.
 
 ## Auto-detected mounts
 
@@ -11,7 +52,7 @@ The mount set comes from two scripts, applied in this order:
 1. **`scripts/detect-mounts.sh`** — always-on mounts that don't depend on a project: `~/bin` and the named cache volumes. Uses an allowlist (only paths listed in the script are mounted).
 2. **`scripts/mount-projects.sh`** — per-launch mounts: the project bind, the session directory mount, the state-directory mounts (headroom, git-ai, overlay), and the per-agent contributions from `agents/<name>/manifest.sh::host_sync` (credentials nest, opencode config copy and auth, Pi config copy and auth, host plugins, host `~/.claude/{skills,agents,…}` copies, statusline script copy).
 
-Run `riotbox mounts [project ...]` to print the projected mount set — it lists the always-on group, the project + session group, and a static enumeration of what the agent host_sync hooks would add at launch.
+Run `riotbox mounts [project ...]` to print the projected mount set — it lists the always-on group, the project + session group, and what the host_sync hook of each shared agent would add at launch.
 
 **Always-on** (from `detect-mounts.sh`):
 
@@ -21,7 +62,7 @@ Run `riotbox mounts [project ...]` to print the projected mount set — it lists
 | `~/bin`              | `~/bin`              | bind mount (read-only, `:z`) |
 | named cache volumes  | `~/.npm`, `~/.cargo/registry`, … | named volumes (rw)     |
 
-**Per-launch** (from `mount-projects.sh`):
+**Per-launch** (from `mount-projects.sh`). The rows for Claude, opencode and Pi apply when [`RIOTBOX_HOST_CONFIG`](#host-agent-config-opt-in) names that agent; otherwise its directories come from `riotbox-state/<session>/local/`:
 
 | Host path                                           | Container path                | How                                  |
 |-----------------------------------------------------|-------------------------------|--------------------------------------|
@@ -97,7 +138,7 @@ Sensitive directories (`.ssh`, `.gnupg`, `.kube`, `.aws`, etc.) are never mounte
 If you need additional host files inside the container (e.g., `.npmrc` for private npm registries), list them in `mounts.conf`:
 
 ```sh
-mkdir -p ~/.config/riotbox
+(umask 077; mkdir -p ~/.config/riotbox)
 cat > ~/.config/riotbox/mounts.conf << 'EOF'
 # Private npm registry auth (mount live token, read-only)
 .npmrc
@@ -146,7 +187,7 @@ You can set default values for any `RIOTBOX_*` environment variable in the `conf
 Drop executable scripts at `~/.config/riotbox/startup_scripts/*.sh` to run arbitrary setup inside the container after plugins, agent setup, overlay, and session branch are all in place — for example, registering a CA, exporting credentials assembled at runtime, or warming a local cache.
 
 ```sh
-mkdir -p ~/.config/riotbox/startup_scripts
+(umask 077; mkdir -p ~/.config/riotbox/startup_scripts)
 cat > ~/.config/riotbox/startup_scripts/10-register-ca.sh << 'EOF'
 #!/usr/bin/env bash
 # CA file is sourced from the riotbox config dir (bind-mounted read-only).

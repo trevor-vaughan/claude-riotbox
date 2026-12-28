@@ -2,8 +2,8 @@
 
 Back to the [docs index](../README.md) · [project README](../../README.md).
 
-Reference for every function an `agents/<name>/manifest.sh` may define. Eight are
-required; the rest are optional and probed with `declare -F` — absence is harmless,
+Reference for every function an `agents/<name>/manifest.sh` may define. The table
+says which are required; the rest are optional and probed with `declare -F` — absence is harmless,
 except that `egress_hosts` is needed to launch with `RIOTBOX_EGRESS=1`.
 
 **Adding an agent for the first time?** Start at
@@ -24,6 +24,8 @@ Function names are mechanical: `agent_<name>_<verb>`.
 | [`container_setup`](#agent_name_container_setup) | yes | container start |
 | [`host_sync`](#agent_name_host_sync) | yes | host, before launch |
 | [`host_sync_back`](#agent_name_host_sync_back) | no | host, when a launch ends |
+| [`home_dirs`](#agent_name_home_dirs) | yes | host, before launch, when not mapped |
+| [`host_paths`](#agent_name_host_paths) | yes | host, for the launch notice |
 | [`env_vars`](#agent_name_env_vars) | yes | host, building passthrough |
 | [`headroom_argv`](#agent_name_headroom_argv) | no | wrapper, when `RIOTBOX_HEADROOM=1` |
 | [`context_mode_wire`](#agent_name_context_mode_wire) | no | session start |
@@ -263,9 +265,11 @@ Called by `scripts/mount-projects.sh` on the host as
   `<state_dir>`. `tests/agents.venom.yml` enforces both rules for every
   registered agent.
 
-It runs for **every registered agent on every launch**, whichever `--agent`
-was selected, so whatever it mounts reaches every agent's container. Every
-agent's `host_sync` runs while `setup_projects` holds an exclusive per-project
+It runs for **every agent that `RIOTBOX_HOST_CONFIG` names**, whichever
+`--agent` was selected, so whatever it mounts reaches every agent in that
+container. For the others it does not run at all, and
+[`home_dirs`](#agent_name_home_dirs) says what they get instead. Every
+mapped agent's `host_sync` runs while `setup_projects` holds an exclusive per-project
 lock (`<state_dir>/.sync.lock`), so two launches of one project never sync at
 once; a running session of that project can still change a mounted copy at
 any moment.
@@ -311,12 +315,34 @@ agent_<name>_host_sync() {
 ### `agent_<name>_host_sync_back`
 
 Optional. `libexec/launch.sh` calls `agent_<name>_host_sync_back <state_root>`
-for every agent that defines it when a launch ends, also when it was cut short.
+for every mapped agent that defines it when a launch ends, also when it was cut short.
 It takes back what a session renewed of the sign-ins that `host_sync` handed
 out. All of it was written by an untrusted container, so take single values
 that can only be a token, never an entry or a file (`internal/piauth` does this
 for Pi). A session can outlive its launch, so `host_sync` must do the same
 before it overwrites a copy. A failure is reported and changes nothing else.
+
+### `agent_<name>_home_dirs`
+
+Print one `<name> <container path>` line for each directory the agent keeps its
+own files in: the same container paths that `host_sync` mounts directories at.
+When `RIOTBOX_HOST_CONFIG` does not name the agent, `_add_agent_homes`
+(`scripts/mount-projects.sh`) mounts an empty `<state_dir>/local/<name>` at each,
+kept between launches. `<name>` must be unique among all agents, and must be the
+name of the directory in `<state_dir>` that `host_sync` mounts at that path (Claude's
+is the session directory instead): with `RIOTBOX_HOST_CONFIG` unset, a launch looks
+there for data of earlier sessions to name in its notice. Print nothing
+if the agent has no such directory.
+
+They are separate directories because those that `host_sync` fills keep the
+host's data, and because sessions of one project with different settings may run
+at once. So never mount a `host_sync` directory for an agent that is not mapped.
+
+### `agent_<name>_host_paths`
+
+Print the absolute host paths that `host_sync` reads, one per line, sign-in
+files first. With `RIOTBOX_HOST_CONFIG` unset, a launch names those that exist,
+for the agent it runs (`libexec/host-config-notice.sh`).
 
 ### `agent_<name>_env_vars`
 
@@ -331,12 +357,12 @@ EOF
 
 Print the env var **names** this agent reads — one per line, no values.
 The launcher (`libexec/passthrough-vars.sh`) sources the
-registry, calls this verb on every registered agent, dedupes the union
+registry, calls this verb on every agent that `RIOTBOX_HOST_CONFIG` names, dedupes the union
 with `sort -u`, and emits `-e <NAME>` for each name whose value is set
 on the host. Adding a new provider key for an agent is a one-line edit
-to its manifest — no central list to maintain. The union reaches **every**
-container whatever `--agent` says, so a key added for one agent is forwarded
-into all of them; that is why `agents/pi/manifest.sh` lists only opencode's
+to its manifest — no central list to maintain. The union reaches every
+session that shares the agent's host config, whatever `--agent` says, so a key added for one agent is
+readable by all of them; that is why `agents/pi/manifest.sh` lists only opencode's
 eight keys and leaves Pi's other providers to
 `RIOTBOX_PASSTHROUGH_EXTRA_VARS`.
 
@@ -360,7 +386,7 @@ that want a curated list, or add to it without restating the base via
 
 ## Optional verbs: headroom
 
-Beyond the eight required functions, a manifest may implement optional
+Beyond the required functions, a manifest may implement optional
 verbs. Every caller probes with `declare -F agent_<name>_<verb>`; absence is
 never an error.
 

@@ -124,8 +124,19 @@ agent_claude_host_sync() {
 		"${session_dir}"
 }
 
+# The directories Claude keeps its own files in. Unmapped, it gets them from
+# <state>/local/ instead of the session dir (docs/dev/agent-contract.md).
+agent_claude_home_dirs() {
+	echo "claude /home/llm/.claude"
+}
+
+# The host paths sync-settings.sh reads, for the launch notice.
+agent_claude_host_paths() {
+	printf '%s\n' "${HOME}/.claude/.credentials.json" "${HOME}/.claude.json" "${HOME}/.claude"
+}
+
 # Print the env var names this agent reads (one per line). The launcher
-# unions these across all registered agents to build the passthrough set.
+# unions these across the mapped agents to build the passthrough set.
 # Names only — no values; the container runtime copies values from the
 # caller's environment via `-e <name>` (see passthrough-vars.sh).
 #

@@ -47,6 +47,7 @@
 #   18  no readable credentials (ANTHROPIC_API_KEY unset and no creds file)
 #   19  ~/.claude/plugins exists but is not readable
 #   20  ~/.claude/skills exists but is not readable
+#       (18, 19 and 20 only when RIOTBOX_HOST_CONFIG names claude)
 #   21  RIOTBOX_HEADROOM set but invalid, or image lacks headroom/model cache
 #   22  RIOTBOX_CONTEXT_MODE set but invalid, set alongside RIOTBOX_HEADROOM,
 #       or the image lacks a working Context Mode
@@ -243,6 +244,11 @@ preflight_check_image() {
 
 preflight_check_creds() {
 	local label="claude credentials readable"
+	# shellcheck disable=SC2310 # a predicate
+	if ! agent_host_mapped claude; then
+		_preflight_report creds ok "claude credentials not shared with sessions (RIOTBOX_HOST_CONFIG does not name claude)"
+		return 0
+	fi
 	if [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then
 		_preflight_report creds ok "${label}"
 		return 0
@@ -263,7 +269,8 @@ preflight_check_creds() {
 preflight_check_plugins_dir() {
 	local label="host plugin dir readable (if present)"
 	local dir="${HOME}/.claude/plugins"
-	if [[ ! -d "${dir}" ]]; then
+	# shellcheck disable=SC2310 # a predicate
+	if ! agent_host_mapped claude || [[ ! -d "${dir}" ]]; then
 		_preflight_report plugins_dir ok "${label}"
 		return 0
 	fi
@@ -279,7 +286,8 @@ preflight_check_plugins_dir() {
 preflight_check_skills_dir() {
 	local label="host skill dir readable (if present)"
 	local dir="${HOME}/.claude/skills"
-	if [[ ! -d "${dir}" ]]; then
+	# shellcheck disable=SC2310 # a predicate
+	if ! agent_host_mapped claude || [[ ! -d "${dir}" ]]; then
 		_preflight_report skills_dir ok "${label}"
 		return 0
 	fi
@@ -538,10 +546,12 @@ preflight_check_git_ai() {
 # report. The return code is the FIRST failure encountered (or 0 if all
 # pass). With RIOTBOX_DOCTOR_FIRST_FAIL=1 the function returns at the
 # first failure — useful for scripts that want to short-circuit. A
-# doctor switch that is not 0 or 1 is refused before any check runs (return 1).
+# doctor switch that is not 0 or 1, or a RIOTBOX_HOST_CONFIG that means
+# nothing, is refused before any check runs (return 1).
 preflight_run() {
 	local first_rc=0 rc
 	env_bool_check RIOTBOX_DOCTOR_QUIET RIOTBOX_DOCTOR_JSON RIOTBOX_DOCTOR_FIRST_FAIL || return 1
+	agent_host_config_check || return 1
 	local checks=(
 		preflight_check_podman
 		preflight_check_fuse_overlayfs

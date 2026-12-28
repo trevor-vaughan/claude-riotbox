@@ -67,12 +67,18 @@ for session_dir in "${session_root}"/*/; do
 
 	# Contents inventory
 	contents=()
-	if [[ -d "${session_dir}/skills" ]]; then
-		skill_count="$(find "${session_dir}/skills" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)"
-		contents+=("${skill_count} skills")
-	fi
-	[[ -f "${session_dir}/.claude.json" ]] && contents+=("config")
-	[[ -f "${session_dir}/statusline-command.sh" ]] && contents+=("statusline")
+	# Claude's home: the session dir, or local/claude for sessions that did not
+	# get its host config.
+	for home in "${session_dir%/}" "${RIOTBOX_STATE_ROOT}/${name}/local/claude"; do
+		note=""
+		[[ "${home}" = "${session_dir%/}" ]] || note=" (local)"
+		if [[ -d "${home}/skills" ]]; then
+			skill_count="$(find "${home}/skills" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)"
+			contents+=("${skill_count} skills${note}")
+		fi
+		[[ -f "${home}/.claude.json" ]] && contents+=("config${note}")
+		[[ -f "${home}/statusline-command.sh" ]] && contents+=("statusline${note}")
+	done
 	contents_str="$(
 		IFS=', '
 		echo "${contents[*]:-empty}"

@@ -6,7 +6,7 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 ## Before you run
 
-- **The agent has read-write access to your project and passwordless `sudo` inside the container.** It can delete files, rewrite git history and install packages. Your SSH keys and everything else outside the mounted directories are out of its reach, but some credentials are shared on purpose: your Claude OAuth file is bind-mounted read-write, the cloud credential files named by `GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE` and `KUBECONFIG` are mounted read-only when those variables are set, and `AWS_PROFILE` and `AWS_REGION` are passed through. See [safety.md](safety.md), [mounts.md](mounts.md) and `RIOTBOX_CREDFILE_VARS` in [agents.md](agents.md).
+- **The agent has read-write access to your project and passwordless `sudo` inside the container.** It can delete files, rewrite git history and install packages. Your SSH keys and everything else outside the mounted directories are out of its reach, but some credentials are shared: the sign-ins and API keys of each agent you name in [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) (none until you do; Claude's OAuth file is then bind-mounted read-write), and the cloud credential files named by `GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE` and `KUBECONFIG` are mounted read-only when those variables are set. See [safety.md](safety.md), [mounts.md](mounts.md) and `RIOTBOX_CREDFILE_VARS` in [agents.md](agents.md).
 - **The network is open by default.** The container has the same outbound access as any rootless podman container. `RIOTBOX_EGRESS=1` restricts it to an allowlist ([egress.md](egress.md)); `RIOTBOX_NETWORK=none` removes it.
 - **A checkpoint is taken before every read-write session.** RiotBox snapshots the project, including uncommitted and untracked files but not gitignored ones, to `refs/riotbox/checkpoints/<timestamp>` and copies it to a backup under `~/.local/share/riotbox/backups/` that the agent cannot reach. Your branch, index and working tree are not touched. Untracked secret-like files (`.env*`, `*.pem`, `*.key`, `id_rsa*`, `.npmrc` and similar) and dependency trees (`node_modules/`, `.venv/`, `target/`, `vendor/` and similar) are never snapshotted; committed files always are ([full list](safety.md#built-in-protections)). `RIOTBOX_CHECKPOINT=0` turns this off, and the session then has no undo.
 - **Some files vanish from `git status` and `git add -A`, for you as well as the agent.** The checkpoint adds a managed block to `.git/info/exclude`, between `>>> riotbox managed excludes <<<` markers. New untracked `.env*`, `*.pem`, `*.key`, `.npmrc`, `vendor/`, `node_modules/` and similar paths match it, so git treats them as ignored. [Review](#review-what-it-did) shows how to see them.
@@ -16,6 +16,16 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 - **`run` works on your current branch.** `shell` and `resume` offer to create a `riotbox/<id>` session branch instead; on a clean exit it is fast-forward merged into your branch and deleted ([session branches](safety.md#session-branches)).
 - **Commits carry the RiotBox identity**, `LLM (riotbox) <llm@riotbox>`, until you run `riotbox reown`.
 - **Sessions of one project can overlap.** RiotBox does not stop you starting a second one, but both agents edit the same checkout, so they can conflict, and separate branches do not help. Run one session per project at a time, work from a separate clone, or use `RIOTBOX_OVERLAY=1` ([overlay.md](overlay.md)).
+
+## Choose what the agent gets from your host
+
+By default a session has none of your agents' sign-ins, keys or config, so Claude Code starts signed out. Either share the host's, once, in `~/.config/riotbox/config`:
+
+```sh
+: "${RIOTBOX_HOST_CONFIG:=claude}"   # or opencode, pi, a list such as claude,pi, or all
+```
+
+or leave it out, open `riotbox shell`, and sign in there. That sign-in stays with this project's sessions. [Host agent config](mounts.md#host-agent-config-opt-in) explains the difference.
 
 ## Your first run
 
@@ -92,7 +102,7 @@ Resetting the branch to a snapshot, and recovering from the backup when the repo
 
 ## Next time
 
-A **session** is the agent's saved state for one project (or one set of projects): its conversation history, config and tool data, stored on your host under `~/.local/share/riotbox/`. The same project always maps to the same session ([session-state.md](session-state.md)).
+A **session** is the agent's saved state for one project (or one set of projects): its conversation history, config and tool data, stored on your host under `~/.local/share/riotbox/` and `~/.local/share/riotbox-state/`. The same project always maps to the same session ([session-state.md](session-state.md)).
 
 - `riotbox resume` continues the agent's last conversation in that session (`claude --continue`, `opencode run --continue` or `pi -c`).
 - `riotbox session-list` lists your sessions.

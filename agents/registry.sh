@@ -116,3 +116,46 @@ agent_registry_csv() {
 	local IFS=,
 	printf '%s' "${AGENT_REGISTRY[*]}"
 }
+
+# ── Host config selection (RIOTBOX_HOST_CONFIG) ──────────────────────────────
+# Which agents' host config, sign-ins and default keys a session gets: names
+# separated by commas or whitespace, or `all`, or `none`. Unset is `none`.
+
+# agent_host_config_check
+#   Exit 0 when RIOTBOX_HOST_CONFIG has a value that is defined. Otherwise say
+#   what is allowed on stderr and exit 1. An agent name mixed with `all` or
+#   `none` is refused: it has no single meaning.
+agent_host_config_check() {
+	local value="${RIOTBOX_HOST_CONFIG:-}" word csv ok=1
+	local -a words=()
+	[[ -n "${value}" ]] || return 0
+	IFS=$', \t\n' read -r -d '' -a words <<<"${value}" || :
+	((${#words[@]})) || ok=0
+	for word in "${words[@]}"; do
+		if [[ "${word}" = all || "${word}" = none ]]; then
+			((${#words[@]} == 1)) || ok=0
+			continue
+		fi
+		# shellcheck disable=SC2310 # a predicate
+		agent_is_registered "${word}" || ok=0
+	done
+	((ok == 0)) || return 0
+	csv="$(agent_registry_csv)"
+	printf 'ERROR: RIOTBOX_HOST_CONFIG must be all, none, or a list of agents (%s) (got %q)\n' "${csv}" "${value}" >&2
+	return 1
+}
+
+# agent_host_mapped <agent>
+#   Exit 0 when sessions get this agent's host config. Quiet. A value that
+#   agent_host_config_check refuses maps nothing.
+agent_host_mapped() {
+	local word
+	local -a words=()
+	# shellcheck disable=SC2310 # a predicate here
+	agent_host_config_check 2>/dev/null || return 1
+	IFS=$', \t\n' read -r -d '' -a words <<<"${RIOTBOX_HOST_CONFIG:-}" || :
+	for word in "${words[@]}"; do
+		[[ "${word}" != all && "${word}" != "$1" ]] || return 0
+	done
+	return 1
+}

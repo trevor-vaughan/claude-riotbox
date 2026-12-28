@@ -47,6 +47,10 @@ unset _riotbox_config_dir_chosen _riotbox_default_chosen
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/env-bool.sh"
 # shellcheck disable=SC2310 # it has already said why it failed
 env_bool_check RIOTBOX_OVERLAY RIOTBOX_READONLY RIOTBOX_NESTED RIOTBOX_SOCKET || exit 1
+# shellcheck source=../agents/registry.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../agents/registry.sh"
+# shellcheck disable=SC2310 # it has already said why it failed
+agent_host_config_check || exit 1
 case "${RIOTBOX_NETWORK:-}" in
 "" | none) ;;
 *)
@@ -397,12 +401,20 @@ source "$(dirname "${BASH_SOURCE[0]}")/passthrough-vars.sh"
 passthrough_export
 PASSTHROUGH_FLAGS="$(passthrough_flags)"
 
+# While nobody has decided about host config, say what the agent does not get.
+# shellcheck source=./host-config-notice.sh disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/host-config-notice.sh"
+host_config_notice "${RIOTBOX_AGENT:-claude}"
+
 # Must run before credfile_flags(): if the user accepts, this exports
 # GOOGLE_APPLICATION_CREDENTIALS, which credfile-vars.sh then picks up and
 # turns into the bind-mount + env-rewrite pair.
 # shellcheck source=./vertex-adc-prompt.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/vertex-adc-prompt.sh"
-vertex_adc_prompt
+# Only for a session that will route to Vertex.
+if [[ " ${PASSTHROUGH_FLAGS} " == *" -e CLAUDE_CODE_USE_VERTEX "* ]]; then
+	vertex_adc_prompt
+fi
 
 # RIOTBOX_EXTRA_ARGS is a raw relief valve into the engine run command. Gate it
 # before assembling the command: prompt on a TTY, require RIOTBOX_EXTRA_ARGS_ACK=1
@@ -473,8 +485,10 @@ config_copy_src="${RIOTBOX_ACTIVE_CONFIG_DIR}"
 # shellcheck disable=SC2317,SC2329 # called by _launch_on_exit
 _agents_sync_back() {
 	local agent
-	# shellcheck disable=SC2154 # AGENT_REGISTRY is set by agents/registry.sh, sourced by setup_projects
+	# shellcheck disable=SC2154 # AGENT_REGISTRY is set by agents/registry.sh, sourced above
 	for agent in "${AGENT_REGISTRY[@]}"; do
+		# shellcheck disable=SC2310 # a predicate
+		agent_host_mapped "${agent}" || continue
 		# shellcheck disable=SC2310 # it has already said why it failed
 		! declare -F "agent_${agent}_host_sync_back" >/dev/null || agent_call "${agent}" host_sync_back "${RIOTBOX_STATE_ROOT}" || :
 	done

@@ -74,7 +74,7 @@ riotbox setup --no-image   # skips the image build
 
 1. **Container runtime.** Finds podman (preferred) or docker. If neither is there, offers to install podman with `sudo dnf` or `sudo apt-get`.
 2. **Podman configuration** (podman only). Offers to install fuse-overlayfs (`sudo dnf` or `sudo apt-get`); to create `~/.config/containers/storage.conf` (fuse-overlayfs), or overwrite it if it does not mention fuse-overlayfs (keeping the old file as `storage.conf.bak.<YYYYmmdd-HHMMSS>` and printing that name; earlier backups are never overwritten); to create `~/.config/containers/containers.conf` or append `init = false` to it; and, if the storage driver in use is not `overlay`, to run `podman system reset --force`, which **deletes all local podman images, containers and volumes**. Last, it offers to enable kernel overlay metacopy (sudo, optional, for performance), then to persist it in `/etc/modprobe.d/overlay.conf`.
-3. **Claude credentials.** Warns when neither `ANTHROPIC_API_KEY` nor `~/.claude.json` is present.
+3. **Claude credentials.** Warns when neither `ANTHROPIC_API_KEY` nor `~/.claude.json` is present, unless [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) leaves Claude out. While that is unset, it shows the line that shares them with sessions.
 4. **Image.** Offers to build the image (`Build now?`), or to rebuild it when it exists (`Rebuild anyway?`). Skipped when an earlier step left an error.
 5. **Verification.** Runs the `riotbox doctor` checks, unless the steps above left errors or warnings.
 
@@ -147,8 +147,8 @@ rm -f  "$D"/.riotbox-app "$D"/.riotbox-stamp
 |------|-------|
 | `riotbox/configs/` | Tool configs `riotbox build` copies from your home to build the image (credentials stripped). Safe to delete; the next build regenerates it. |
 | `riotbox/backups/` | Checkpoint backups (bare git repos). **Deleting these loses every checkpoint, so `riotbox checkpoints` has nothing left to restore from.** |
-| `riotbox/<session>/` | One directory per session, mounted at `~/.claude` in the container (login, history, settings). The `<session>` name is the one `riotbox session-list` shows. |
-| `riotbox-state/` | Per-session state that is never mounted whole (overlays, config copies). |
+| `riotbox/<session>/` | One directory per session, mounted at `~/.claude` in the container (login, history, settings) when [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) shares Claude's config. The `<session>` name is the one `riotbox session-list` shows. |
+| `riotbox-state/` | Per-session state that is never mounted whole: overlays, config copies, and opencode's and Pi's data. **Holds sign-ins and history too:** `<session>/local/` has those of every agent whose host config is not shared (the default), and `.pi-auth/` has copies of Pi's sign-in. |
 | `riotbox-context-mode/` | Context Mode ledger shared by all sessions (or `$RIOTBOX_CONTEXT_LEDGER`). |
 | `riotbox-egress/`, `riotbox-trace/` | Per-launch egress-proxy and exec-trace logs; created only if you used those features. |
 | `riotbox-hub/` | Yep Anywhere hub token and certificate; created only by `riotbox hub`. Run `riotbox hub uninstall` first to remove its systemd user service (`~/.config/systemd/user/riotbox-hub.service`). |

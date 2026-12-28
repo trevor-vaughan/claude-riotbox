@@ -1,0 +1,360 @@
+name: RIOTBOX_HOST_CONFIG — an agent's host config enters a session only when named
+vars:
+  root: "."
+  riotbox_dir: "{{.root}}"
+
+testcases:
+  - name: the value selects agents, and a bad one selects none
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/agents/registry.sh"
+          mapped() {
+            local a out=""
+            for a in "${AGENT_REGISTRY[@]}"; do ! agent_host_mapped "${a}" || out+="${a} "; done
+            echo "[${RIOTBOX_HOST_CONFIG-unset}] -> ${out% }|"
+          }
+          unset RIOTBOX_HOST_CONFIG; agent_host_config_check; mapped
+          for RIOTBOX_HOST_CONFIG in "" none all pi "claude,pi" "claude, pi" " opencode  pi "; do
+            agent_host_config_check; mapped
+          done
+          for RIOTBOX_HOST_CONFIG in cluade "claude,nope" "all,none" "none,claude" "all pi" All "*" 1 ","; do
+            agent_host_config_check && { echo "BAD: accepted ${RIOTBOX_HOST_CONFIG}"; exit 1; }
+            mapped
+          done
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "[unset] -> |"
+          - result.systemout ShouldContainSubstring "[] -> |"
+          - result.systemout ShouldContainSubstring "[none] -> |"
+          - result.systemout ShouldContainSubstring "[all] -> claude opencode pi|"
+          - result.systemout ShouldContainSubstring "[pi] -> pi|"
+          - result.systemout ShouldContainSubstring "[claude,pi] -> claude pi|"
+          - result.systemout ShouldContainSubstring "[claude, pi] -> claude pi|"
+          - result.systemout ShouldContainSubstring "[ opencode  pi ] -> opencode pi|"
+          - result.systemout ShouldContainSubstring "[cluade] -> |"
+          - result.systemout ShouldContainSubstring "[claude,nope] -> |"
+          - result.systemout ShouldContainSubstring "[all,none] -> |"
+          - result.systemout ShouldContainSubstring "[none,claude] -> |"
+          - result.systemout ShouldContainSubstring "[all pi] -> |"
+          - result.systemerr ShouldContainSubstring "RIOTBOX_HOST_CONFIG must be"
+
+  - name: a launch brings in nothing of an agent that is not named
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          mkdir -p "${HOME}/.config/gcloud"; echo '{}' >"${HOME}/.config/gcloud/application_default_credentials.json"
+          for value in unset none; do
+            if [ "${value}" = unset ]; then unset RIOTBOX_HOST_CONFIG; else export RIOTBOX_HOST_CONFIG="${value}"; fi
+            optin_launch
+            ! grep -E "$(optin_host_pattern)" "${RUN}" || { echo "BAD ${value}: a host path is mounted"; exit 1; }
+            ! grep -E 'ANTHROPIC|OPENAI|VERTEX' "${RUN}" || { echo "BAD ${value}: a key is forwarded"; exit 1; }
+            ! grep 'CLAUDE_CODE_USE_VERTEX is set' "${ERR}" || { echo "BAD ${value}: the gcloud sign-in is offered"; exit 1; }
+            for path in .claude .config/opencode .local/share/opencode .pi/agent; do
+              src="$(optin_source "/home/llm/${path}")"
+              [[ "${src}" == "${STATE}/local/"* && -d "${src}" ]] || { echo "BAD ${value}: ${path} from '${src}'"; exit 1; }
+            done
+            ! grep -rl HOSTSECRET "${XDG_DATA_HOME}" || { echo "BAD ${value}: host data was copied"; exit 1; }
+          done
+          # container/codegraph-setup.sh counts the projects from this file.
+          [ "$(cat "${STATE}/local/claude/.projects")" = "${TMP}/p" ]
+          echo nothing_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "nothing_ok=true"
+
+  - name: a named agent is mapped and the others are not
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          RIOTBOX_HOST_CONFIG=pi optin_launch
+          [ "$(optin_source /home/llm/.pi/agent)" = "${STATE}/pi-agent" ]
+          [[ "$(optin_source /home/llm/.pi/agent/auth.json)" == */.pi-auth/* ]]
+          [[ "$(optin_source /home/llm/.claude)" == "${STATE}/local/"* ]]
+          [[ "$(optin_source /home/llm/.config/opencode)" == "${STATE}/local/"* ]]
+          ! grep -E 'credentials\.json|host-plugins|opencode-auth|ANTHROPIC_AUTH_TOKEN|USE_VERTEX' "${RUN}" || exit 1
+          # Pi declares this one too.
+          grep -q -- '-e ANTHROPIC_API_KEY' "${RUN}"
+          echo "--- claude"
+          RIOTBOX_HOST_CONFIG=claude optin_launch
+          [ "$(optin_source /home/llm/.claude)" = "${SESSION}" ]
+          [ "$(optin_source /home/llm/.claude/.credentials.json)" = "${HOME}/.claude/.credentials.json" ]
+          grep -q HOSTSECRET "${SESSION}/.claude.json"
+          grep -q -- '-e ANTHROPIC_AUTH_TOKEN' "${RUN}"
+          ! grep -E 'pi-auth|opencode-auth|-e OPENAI_API_KEY' "${RUN}" || exit 1
+          echo "--- all"
+          RIOTBOX_HOST_CONFIG=all optin_launch
+          ! grep -F "/local/" "${RUN}" || exit 1
+          echo named_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "named_ok=true"
+
+  # What an earlier launch copied in stays on disk, out of the session's reach.
+  - name: a launch without the agent cannot see what an earlier launch copied, and mapping again brings it back
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          RIOTBOX_HOST_CONFIG=all optin_launch
+          mkdir -p "${SESSION}/projects"; echo history >"${SESSION}/projects/a.jsonl"
+          RIOTBOX_HOST_CONFIG=none optin_launch
+          while read -r src; do
+            ! grep -rl HOSTSECRET "${src}" || { echo "BAD: ${src} holds host data"; exit 1; }
+          done < <(grep -oE "${XDG_DATA_HOME}/[^: ]+" "${RUN}")
+          [ ! -e "${STATE}/local/claude/projects" ]
+          echo local >"${STATE}/local/claude/mine"
+          RIOTBOX_HOST_CONFIG=all optin_launch
+          [ "$(cat "$(optin_source /home/llm/.claude)/projects/a.jsonl")" = history ]
+          RIOTBOX_HOST_CONFIG=none optin_launch
+          [ "$(cat "$(optin_source /home/llm/.claude)/mine")" = local ]
+          echo "--- RiotBox's prompt is not kept, so an upgrade or RIOTBOX_PROMPT takes effect"
+          echo old >"${STATE}/local/opencode-config/AGENTS.md"; echo old >"${STATE}/local/pi-agent/AGENTS.md"
+          echo '{}' >"${STATE}/local/pi-agent/settings.json"; echo '{}' >"${STATE}/local/claude/.claude.json"
+          RIOTBOX_HOST_CONFIG=none optin_launch
+          [ ! -e "${STATE}/local/opencode-config/AGENTS.md" ]; [ ! -e "${STATE}/local/pi-agent/AGENTS.md" ]
+          [ -e "${STATE}/local/pi-agent/settings.json" ]
+          "${OPTIN_TREE}/bin/riotbox" session-list | grep -F 'config (local)'
+          echo separate_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "separate_ok=true"
+
+  - name: variables the user names are forwarded whatever is mapped
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          export RIOTBOX_HOST_CONFIG=none
+          RIOTBOX_PASSTHROUGH_VARS=OPENAI_API_KEY RIOTBOX_PASSTHROUGH_EXTRA_VARS="ANTHROPIC_BASE_URL=http://127.0.0.1:1" optin_launch
+          grep -q -- '-e OPENAI_API_KEY -e ANTHROPIC_BASE_URL' "${RUN}"
+          ! grep -E 'ANTHROPIC_(API_KEY|AUTH)' "${RUN}" || exit 1
+          echo "--- a session that will use Vertex is told about the gcloud sign-in"
+          mkdir -p "${HOME}/.config/gcloud"; echo '{}' >"${HOME}/.config/gcloud/application_default_credentials.json"
+          RIOTBOX_PASSTHROUGH_VARS=CLAUDE_CODE_USE_VERTEX optin_launch
+          grep -q 'CLAUDE_CODE_USE_VERTEX is set' "${ERR}"
+          echo explicit_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "explicit_ok=true"
+
+  - name: a value nobody defined stops the launch before a side effect, from the environment or the config file
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          ! RIOTBOX_HOST_CONFIG=cluade optin_launch || exit 1
+          grep -q "RIOTBOX_HOST_CONFIG must be" "${ERR}"
+          mkdir -p "${XDG_CONFIG_HOME}/riotbox"
+          echo ': "${RIOTBOX_HOST_CONFIG:=claude,none}"' >"${XDG_CONFIG_HOME}/riotbox/config"
+          chmod 600 "${XDG_CONFIG_HOME}/riotbox/config"
+          ! optin_launch || exit 1
+          grep -q "RIOTBOX_HOST_CONFIG must be" "${ERR}"
+          [ ! -e "${XDG_DATA_HOME}" ]; [ ! -s "${RUN}" ]
+          # The command line too, which takes a checkpoint before launch.sh runs.
+          rb() { PATH="${TMP}/bin:${PATH}" RIOTBOX_GIT_INIT=1 "${OPTIN_TREE}/bin/riotbox" "$@" </dev/null 2>"${ERR}"; }
+          for cmd in "shell ${TMP}/p" "run x ${TMP}/p" "resume ${TMP}/p" "audit x ${TMP}/p" "${TMP}/p"; do
+            # shellcheck disable=SC2086
+            ! rb ${cmd} || exit 1
+            grep -q "RIOTBOX_HOST_CONFIG must be" "${ERR}" || { cat "${ERR}"; exit 1; }
+            [ ! -e "${XDG_DATA_HOME}" ] && [ ! -e "${TMP}/p/.git" ] || { echo "BAD: ${cmd} did something first"; exit 1; }
+          done
+          echo ': "${RIOTBOX_HOST_CONFIG:=pi}"' >"${XDG_CONFIG_HOME}/riotbox/config"
+          optin_launch
+          [ "$(optin_source /home/llm/.pi/agent)" = "${STATE}/pi-agent" ]
+          echo refused_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "refused_ok=true"
+
+  - name: the notice names what was left out, only while nothing was decided
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          unset RIOTBOX_HOST_CONFIG
+          optin_launch; cat "${ERR}"
+          grep -q "Notice: this session does not get claude's config" "${ERR}"
+          grep -qF "${HOME}/.claude/.credentials.json" "${ERR}"
+          grep -q ANTHROPIC_API_KEY "${ERR}"
+          grep -qF ': "${RIOTBOX_HOST_CONFIG:=claude}"' "${ERR}"
+          grep -qF " ${XDG_CONFIG_HOME}/riotbox/config (or" "${ERR}"
+          ! grep -E 'HOSTSECRET|sk-' "${ERR}" || { echo "BAD: a value is printed"; exit 1; }
+          echo "--- a variable the user forwards by name is not left out"
+          RIOTBOX_PASSTHROUGH_EXTRA_VARS=ANTHROPIC_API_KEY optin_launch
+          grep -qF '$ANTHROPIC_AUTH_TOKEN' "${ERR}"
+          grep -qF "${HOME}/.claude/.credentials.json" "${ERR}"
+          ! grep -F '$ANTHROPIC_API_KEY' "${ERR}" || exit 1
+          echo "--- the config file that a launch reads"
+          mkdir "${TMP}/conf"
+          RIOTBOX_CONFIG_DIR="${TMP}/conf/" optin_launch
+          grep -qF " ${TMP}/conf/config (or" "${ERR}"
+          echo "--- the agent that runs, with no key in the environment"
+          (
+            unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_USE_VERTEX OPENAI_API_KEY
+            RIOTBOX_AGENT=opencode optin_launch
+            grep -qF ': "${RIOTBOX_HOST_CONFIG:=opencode}"' "${ERR}"
+            grep -qxF "          ${HOME}/.local/share/opencode/auth.json" "${ERR}"
+            grep -qxF "          ${HOME}/.config/opencode" "${ERR}"
+            RIOTBOX_AGENT=pi optin_launch
+            grep -qF ': "${RIOTBOX_HOST_CONFIG:=pi}"' "${ERR}"
+            grep -qxF "          ${HOME}/.pi/agent/auth.json" "${ERR}"
+            mkdir "${TMP}/pi"; echo '{}' >"${TMP}/pi/auth.json"
+            PI_CODING_AGENT_DIR="${TMP}/pi" RIOTBOX_AGENT=pi optin_launch
+            grep -qxF "          ${TMP}/pi/auth.json" "${ERR}"
+            ! grep -F "${HOME}/.pi" "${ERR}" || exit 1
+          )
+          echo "--- a decision silences it"
+          for v in none all opencode; do
+            RIOTBOX_HOST_CONFIG="${v}" optin_launch
+            ! grep "Notice: this session does not get" "${ERR}" || exit 1
+          done
+          echo "--- nothing on the host, nothing to say"
+          rm -rf "${HOME}/.claude" "${HOME}/.claude.json" "${HOME}/.pi" "${HOME}/.config/opencode" "${HOME}/.local/share/opencode" "${XDG_DATA_HOME}"
+          unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_USE_VERTEX OPENAI_API_KEY
+          for agent in claude opencode pi; do
+            for _ in first second; do
+              RIOTBOX_AGENT="${agent}" optin_launch
+              ! grep "Notice: this session does not get" "${ERR}" || { echo "BAD: ${agent}"; exit 1; }
+            done
+          done
+          echo notice_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "notice_ok=true"
+
+  # An older release shared every agent, so a sign-in made inside a session, and
+  # its history, are in the directories that a mapped agent gets.
+  - name: the notice names what earlier sessions kept, with nothing on the host
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          unset RIOTBOX_HOST_CONFIG ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_USE_VERTEX OPENAI_API_KEY
+          rm -rf "${HOME}/.claude" "${HOME}/.claude.json" "${HOME}/.pi" "${HOME}/.config/opencode" "${HOME}/.local/share/opencode"
+          mkdir -p "${STATE}/opencode-config" "${STATE}/pi-agent"
+          echo "--- RiotBox's own files are nothing to miss"
+          echo prompt >"${STATE}/opencode-config/AGENTS.md"; echo prompt >"${STATE}/pi-agent/AGENTS.md"
+          for agent in claude opencode pi; do
+            RIOTBOX_AGENT="${agent}" optin_launch
+            ! grep "Notice: this session does not get" "${ERR}" || { echo "BAD: ${agent}"; exit 1; }
+          done
+          echo "--- what a session wrote is"
+          mkdir -p "${SESSION}/projects" "${STATE}/opencode-data"
+          echo '{}' >"${STATE}/opencode-data/opencode.db"; echo '{}' >"${STATE}/pi-agent/auth.json"
+          for pair in "claude ${SESSION}" "opencode ${STATE}/opencode-data" "pi ${STATE}/pi-agent"; do
+            read -r agent dir <<<"${pair}"
+            RIOTBOX_AGENT="${agent}" optin_launch
+            grep -qF "${dir} (" "${ERR}" || { echo "BAD: ${agent}"; cat "${ERR}"; exit 1; }
+            grep -qF ": \"\${RIOTBOX_HOST_CONFIG:=${agent}}\"" "${ERR}"
+            RIOTBOX_HOST_CONFIG=none RIOTBOX_AGENT="${agent}" optin_launch
+            ! grep "Notice: this session does not get" "${ERR}" || exit 1
+          done
+          echo earlier_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "earlier_ok=true"
+
+  # A session can write in local/, so what is there may be a link to a host file.
+  - name: a launch never writes through a link planted in a home of its own
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          export RIOTBOX_HOST_CONFIG=none
+          optin_launch
+          echo precious >"${TMP}/victim"
+          planted=("${STATE}/local/claude/.projects" "${STATE}/local/opencode-config/AGENTS.md" "${STATE}/local/pi-agent/AGENTS.md")
+          for link in "${planted[@]}"; do ln -sfn "${TMP}/victim" "${link}"; done
+          optin_launch
+          [ "$(cat "${TMP}/victim")" = precious ]
+          for link in "${planted[@]}"; do [ ! -L "${link}" ] || { echo "BAD: ${link} is still a link"; exit 1; }; done
+          [ "$(cat "${STATE}/local/claude/.projects")" = "${TMP}/p" ]
+          echo planted_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "planted_ok=true"
+
+  - name: a renewed sign-in goes back only for a mapped agent
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          tree="${TMP}/tree"; mkdir "${tree}"
+          cp -r "{{.riotbox_dir}}"/{agents,libexec,scripts,bin,VERSION} "${tree}/"
+          printf 'agent_pi_host_sync_back() { echo back >>"%s/back"; }\n' "${TMP}" >>"${tree}/agents/pi/manifest.sh"
+          OPTIN_TREE="${tree}"
+          RIOTBOX_HOST_CONFIG=claude optin_launch; [ ! -e "${TMP}/back" ]
+          RIOTBOX_HOST_CONFIG=pi optin_launch; [ -e "${TMP}/back" ]
+          echo back_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "back_ok=true"
+
+  - name: riotbox mounts shows the homes and sync a launch would use, and writes nothing
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/tests/lib/host-config-optin-helpers.sh"
+          optin_setup
+          out="$(RIOTBOX_HOST_CONFIG=pi "${OPTIN_TREE}/bin/riotbox" mounts "${TMP}/p")"; echo "${out}"
+          grep -q '/local/claude:/home/llm/.claude:rw' <<<"${out}"
+          grep -q 'claude: not mapped' <<<"${out}"; grep -q 'opencode: not mapped' <<<"${out}"
+          grep -q 'pi-auth' <<<"${out}"
+          ! grep -E 'credentials\.json|opencode-auth|pi: not mapped' <<<"${out}" || exit 1
+          [ ! -e "${XDG_DATA_HOME}" ]
+          out="$(RIOTBOX_HOST_CONFIG=all "${OPTIN_TREE}/bin/riotbox" mounts "${TMP}/p")"
+          ! grep -E '/local/|not mapped' <<<"${out}" || exit 1
+          grep -q 'credentials\.json' <<<"${out}"; grep -q 'opencode-auth' <<<"${out}"
+          ! RIOTBOX_HOST_CONFIG=nope "${OPTIN_TREE}/bin/riotbox" mounts "${TMP}/p" || exit 1
+          echo mounts_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "mounts_ok=true"
+
+  - name: doctor does not fail for host config that no session gets
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; trap 'chmod -R u+rwX "${TMP}"; rm -rf "${TMP}"' EXIT
+          source "{{.riotbox_dir}}/tests/lib/launch-test-env.sh"
+          riotbox_test_isolate_env "${TMP}"
+          export HOME="${TMP}"; unset ANTHROPIC_API_KEY
+          source "{{.riotbox_dir}}/scripts/preflight.sh"
+          preflight_check_creds
+          RIOTBOX_HOST_CONFIG=claude preflight_check_creds && exit 1 || [ $? -eq 18 ]
+          mkdir -p "${HOME}/.claude/plugins" "${HOME}/.claude/skills"
+          chmod 000 "${HOME}/.claude/plugins" "${HOME}/.claude/skills"
+          preflight_check_plugins_dir; preflight_check_skills_dir
+          RIOTBOX_HOST_CONFIG=claude preflight_check_plugins_dir && exit 1 || [ $? -eq 19 ]
+          RIOTBOX_HOST_CONFIG=claude preflight_check_skills_dir && exit 1 || [ $? -eq 20 ]
+          RIOTBOX_HOST_CONFIG=nope preflight_run && exit 1 || [ $? -eq 1 ]
+          echo doctor_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "doctor_ok=true"
+          - result.systemout ShouldContainSubstring "not shared with sessions"
+          - result.systemerr ShouldContainSubstring "RIOTBOX_HOST_CONFIG must be"
