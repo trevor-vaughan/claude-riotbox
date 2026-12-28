@@ -1,0 +1,37 @@
+docs/usage/context-compression.md
+  s_2a363cc5c5375e::t_0c6371ffa64928 426-429
+docs/usage/safety.md
+  s_2a363cc5c5375e::t_2b0d033091e176 466
+libexec/host-config-notice.sh
+  s_2a363cc5c5375e::t_bfefe9e93f3543 6-7,46-47
+libexec/setup.sh
+  s_2a363cc5c5375e::t_206471a0c86e44 381-382,384
+scripts/configs/config
+  s_2a363cc5c5375e::t_d114bc8cdcdc0f 318-321,328
+scripts/mount-projects.sh
+  s_2a363cc5c5375e::t_b912f16b98f01a 156-157
+scripts/tokscale-riotbox.sh
+  s_2a363cc5c5375e::t_9b1e0198744102 122-128
+tests/host-config-optin.venom.yml
+  s_2a363cc5c5375e::t_b42cce768235b2 196,203-221,326,330
+tests/lib/host-config-optin-helpers.sh
+  s_2a363cc5c5375e::t_1aaa9b988b44da 18-26
+tests/setup.venom.yml
+  s_2a363cc5c5375e::t_363efee20cf41e 107-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e85122c43addb11ac5da9b25728dff2500678a07",
+  "prompts": {},
+  "sessions": {
+    "s_2a363cc5c5375e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbbbecfa-12c5-4860-8df5-21a52295b174",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
