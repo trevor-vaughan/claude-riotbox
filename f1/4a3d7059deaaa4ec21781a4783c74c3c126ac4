@@ -1,0 +1,101 @@
+README.md
+  s_0a153340f5faf6::t_1c8984aec8be77 32,55-59,66
+THREAT_MODEL.md
+  s_0a153340f5faf6::t_d5bdf1456d5bc4 164,166,186-193,201
+agents/claude/manifest.sh
+  s_0a153340f5faf6::t_2a12003bcf60d6 127-137,139
+agents/opencode/manifest.sh
+  s_0a153340f5faf6::t_eb5c1e8ba7f17c 175-186,188
+agents/pi/manifest.sh
+  s_0a153340f5faf6::t_bf5367ec238288 135-147,149
+agents/registry.sh
+  s_0a153340f5faf6::t_1841ccc80861d1 119-161
+bin/riotbox
+  s_0a153340f5faf6::t_b74aab1be39b33 230,236-238,638-639,683-708
+docs/dev/adding-an-agent.md
+  s_0a153340f5faf6::t_b7f450e4d26b68 141-144,169
+docs/dev/agent-contract.md
+  s_0a153340f5faf6::t_6d742528b5edfc 27-28,268-272,318,325-343
+docs/dev/how-it-works.md
+  s_0a153340f5faf6::t_5ce075aad60536 13
+docs/usage/agents.md
+  s_0a153340f5faf6::t_7ed99ddd299c6f 7-8,45,116
+docs/usage/environment-variables.md
+  s_0a153340f5faf6::t_e27e6ffa5b60c4 14,16
+docs/usage/getting-started.md
+  s_0a153340f5faf6::t_b448f77d1c6a13 9,20-29
+docs/usage/installation.md
+  s_0a153340f5faf6::t_19ff9583c3a5e5 77
+docs/usage/mounts.md
+  s_0a153340f5faf6::t_b618714e623626 1,7-45,53,63
+docs/usage/safety.md
+  s_0a153340f5faf6::t_9b5f46485b8676 457-458,466
+docs/usage/session-state.md
+  s_0a153340f5faf6::t_8a8e3cbbedeeae 12,161-162
+docs/usage/troubleshooting.md
+  s_0a153340f5faf6::t_4b59a6ad71128e 67,71
+libexec/host-config-notice.sh
+  s_0a153340f5faf6::t_be64a575a3c528 1-33
+libexec/launch.sh
+  s_0a153340f5faf6::t_8efb0f3b599e8c 50-53,404-408,414-417,488,490-491
+libexec/list-sessions.sh
+  s_0a153340f5faf6::t_2d84d43f1caeb4 70-81
+libexec/passthrough-vars.sh
+  s_0a153340f5faf6::t_ba635bc4907041 29-30,47-48,52,54-55
+libexec/setup.sh
+  s_0a153340f5faf6::t_0f70d963e0f998 353-371,381-386
+scripts/configs/config
+  s_0a153340f5faf6::t_f24bda5abe2dc3 1,150-162,181-183,188
+scripts/mount-projects.sh
+  s_0a153340f5faf6::t_935a5929d4b505 614-681,685-688,750-752,754,757-758,891,1018-1019,1050-1051
+scripts/preflight.sh
+  s_0a153340f5faf6::t_df4a70c5b22ae5 246-250,271-272,288-289,548-549,553
+scripts/tokscale-riotbox.sh
+  s_0a153340f5faf6::t_293eca3e72a747 12-13,132,139-152
+tests/agents.venom.yml
+  s_0a153340f5faf6::t_d3c9dc0781d81b 311
+tests/cache-scope.venom.yml
+  s_0a153340f5faf6::t_1b01252b5d2d8d 183
+tests/doctor.venom.yml
+  s_0a153340f5faf6::t_3a6c920c3bc574 75,89,107,229,252,273,295,338,370,445,535
+tests/egress-launch.venom.yml
+  s_0a153340f5faf6::t_4d2cda9ec1a9d2 954,995,1020,1085,1103,1123,1155
+tests/engine-args.venom.yml
+  s_0a153340f5faf6::t_a278260cb0b58a 59,110
+tests/host-config-optin.venom.yml
+  s_0a153340f5faf6::t_46aae4a749a434 1-291
+tests/lib/host-config-optin-helpers.sh
+  s_0a153340f5faf6::t_3492b299e7354d 1-67
+tests/lib/session-state-helpers.sh
+  s_0a153340f5faf6::t_3be3f507e07045 40-41
+tests/mount-pins.venom.yml
+  s_0a153340f5faf6::t_19d564f3b8ac9d 39
+tests/opencode.venom.yml
+  s_0a153340f5faf6::t_3d353783c45aa6 1471,1712,1760,1793
+tests/passthrough-vars.venom.yml
+  s_0a153340f5faf6::t_359ffd187fa37c 74,91,649
+tests/pi-integration.venom.yml
+  s_0a153340f5faf6::t_1c447b39ceed19 18,64,103,142
+tests/pi.venom.yml
+  s_0a153340f5faf6::t_88d9bace833d0b 201
+tests/setup.venom.yml
+  s_0a153340f5faf6::t_2e546ae7c234ad 84-111
+tests/tokscale.venom.yml
+  s_0a153340f5faf6::t_f64bbc5a1a60ba 62-63,67-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c7dce481650be67fa83db53ca64db082b88cb029",
+  "prompts": {},
+  "sessions": {
+    "s_0a153340f5faf6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e058ea4-8361-4e18-9f88-54fceac29729",
+        "model": "unknown"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}
