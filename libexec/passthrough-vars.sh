@@ -26,8 +26,8 @@
 # config is `source`d), so `FOO=$BAR` and `FOO=$(cmd)` Just Work — they
 # are NOT re-expanded here, which would be a security regression.
 #
-# Default (when RIOTBOX_PASSTHROUGH_VARS is unset): the agent-registry
-# union of every agent's env_vars output — bare names only.
+# Default (when RIOTBOX_PASSTHROUGH_VARS is unset): the union of the env_vars
+# output of every agent that RIOTBOX_HOST_CONFIG names — bare names only.
 #
 # RIOTBOX_PASSTHROUGH_EXTRA_VARS uses the same syntax and, when non-empty,
 # is APPENDED to the base source (whether base is the override or the
@@ -44,13 +44,15 @@ _PASSTHROUGH_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${_PASSTHROUGH_ROOT}/agents/registry.sh"
 
 # _passthrough_registry_vars
-#   Print the deduped union of every registered agent's env_vars,
-#   one name per line.
+#   Print the deduped union of every mapped agent's env_vars, one name per
+#   line. A name that two agents declare is there when either is mapped.
 _passthrough_registry_vars() {
 	local _agent
 	# shellcheck disable=SC2154  # AGENT_REGISTRY is exported by the sourced registry.sh
+	# shellcheck disable=SC2312  # pipeline context — agent_call failures are non-fatal
 	for _agent in "${AGENT_REGISTRY[@]}"; do
-		# shellcheck disable=SC2312  # pipeline context — agent_call failures are non-fatal
+		# shellcheck disable=SC2310 # a predicate
+		agent_host_mapped "${_agent}" || continue
 		agent_call "${_agent}" env_vars
 	done | sort -u
 }

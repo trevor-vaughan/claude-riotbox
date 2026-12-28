@@ -72,6 +72,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           ANTHROPIC_API_KEY="sk-test" preflight_check_creds
           rc=$?
@@ -85,6 +86,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
@@ -102,6 +104,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
@@ -223,6 +226,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
@@ -245,6 +249,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           # Restore mode before rm so the trap cleanup can recurse in.
@@ -265,6 +270,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           trap 'chmod -R u+rwX "${FAKE_HOME}" 2>/dev/null; rm -rf "${FAKE_HOME}"' EXIT
@@ -286,6 +292,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           # Stub podman/image so the run is deterministic regardless of
           # the test container's nested podman state. Then exercise JSON
           # mode end-to-end: every line must parse, every line must have
@@ -328,6 +335,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
@@ -359,6 +367,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
@@ -433,6 +442,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           source "{{.riotbox_dir}}/scripts/preflight.sh"
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
@@ -522,6 +532,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           FAKE_HOME="$(mktemp -d)"
           trap 'rm -rf "${FAKE_HOME}"' EXIT
           out="$(HOME="${FAKE_HOME}" \

@@ -18,7 +18,7 @@ and you're done — no edits to dispatch sites, wrappers, or test fixtures.
 
 1. **Install the binary** in the Containerfile (one `RUN` line).
 2. **Create `agents/<name>/`** with at minimum a `manifest.sh` defining the
-   eight required functions, each a handful of lines — see
+   required functions, each a handful of lines — see
    [The agent contract](agent-contract.md). Add `setup.sh` for container-side
    runtime setup and `sync-settings.sh` for host config sync if your agent needs
    them. Use `agents/claude/`, `agents/opencode/` or `agents/pi/` as a template —
@@ -57,7 +57,7 @@ are agent-private — the rest of the system never references them.
 
 ## The contract
 
-Every `agents/<name>/manifest.sh` must define eight functions, and may define
+Every `agents/<name>/manifest.sh` must define the required functions, and may define
 optional ones for headroom, Context Mode, git-ai and egress. Define
 `egress_hosts` too: egress mode (`RIOTBOX_EGRESS=1`) launches an agent only if it has it, and `tests/egress-manifests.venom.yml` checks every registered
 agent for it.
@@ -138,6 +138,10 @@ agent_aider_host_sync() {
     fi
 }
 
+agent_aider_home_dirs() { :; }   # aider keeps no directory of its own
+
+agent_aider_host_paths() { printf '%s\n' "${HOME}/.aider.conf.yml"; }
+
 agent_aider_env_vars() {
     # Provider keys aider reads upstream. Listing each candidate up front
     # lets users switch backends without re-editing this manifest.
@@ -162,7 +166,7 @@ task lint && task test ARGS=agents
 The registry contract suite at `tests/agents.venom.yml` automatically
 validates `aider` against every contract check — `real_binary`,
 `run_argv`, `resume_argv`, `audit_argv`, `container_setup`,
-`wrapper_inject`, `host_sync`, `env_vars`, plus the dispatcher's
+`wrapper_inject`, `host_sync`, `home_dirs`, `host_paths`, `env_vars`, plus the dispatcher's
 reject-unknown behaviour.
 
 That's the whole change. No edits to:

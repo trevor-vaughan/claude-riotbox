@@ -172,8 +172,20 @@ agent_opencode_host_sync() {
 		"${state_dir}"
 }
 
+# The directories opencode keeps its own files in. Unmapped, it gets them from
+# <state>/local/ (docs/dev/agent-contract.md).
+agent_opencode_home_dirs() {
+	echo "opencode-config /home/llm/.config/opencode"
+	echo "opencode-data /home/llm/.local/share/opencode"
+}
+
+# The host paths sync-settings.sh reads, for the launch notice.
+agent_opencode_host_paths() {
+	printf '%s\n' "${HOME}/.local/share/opencode/auth.json" "${HOME}/.config/opencode"
+}
+
 # Print the env var names this agent reads (one per line). The launcher
-# unions these across all registered agents to build the passthrough set.
+# unions these across the mapped agents to build the passthrough set.
 # Names only — no values; the container runtime copies values from the
 # caller's environment via `-e <name>` (see passthrough-vars.sh).
 #

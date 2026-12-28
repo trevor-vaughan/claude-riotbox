@@ -180,6 +180,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
           mkdir -p "${TMP}/home" "${TMP}/xdg" "${TMP}/etc" "${TMP}/proj"

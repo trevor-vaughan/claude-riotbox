@@ -233,6 +233,10 @@ testcases:
                 *) ;;
               esac
             done <<< "${flags}"
+            # The launch notice finds kept data by these names. Claude's is the session dir.
+            [ "${a}" = claude ] || while read -r name path; do
+              grep -qF -- "-v ${ST}/${name}:${path}:" <<<"${flags}" || agent_fail "${a}: home_dirs names ${name}, but host_sync does not mount it at ${path}"
+            done <<<"$(agent_call "${a}" home_dirs)"
             if [ "${a}" = claude ]; then
               [ -z "$(ls -A "${ST}")" ] || agent_fail "claude: wrote into the state dir"
             else
@@ -244,6 +248,31 @@ testcases:
         assertions:
           - result.code ShouldEqual 0
           - result.systemout ShouldContainSubstring "OK"
+
+  - name: every registered agent declares home_dirs and host_paths
+    steps:
+      - type: exec
+        script: |
+          set -euo pipefail
+          source "{{.riotbox_dir}}/agents/registry.sh"
+          export HOME=/h; unset PI_CODING_AGENT_DIR
+          names=""
+          for a in "${AGENT_REGISTRY[@]}"; do
+            out="$(agent_call "${a}" home_dirs)"
+            while read -r name path extra; do
+              [ -n "${name}" ] || continue
+              [[ "${name}" =~ ^[a-z][a-z-]*$ && "${path}" == /home/llm/* && -z "${extra}" ]] || { echo "BAD ${a}: ${name} ${path} ${extra}"; exit 1; }
+              names+="${name}"$'\n'
+            done <<<"${out}"
+            out="$(agent_call "${a}" host_paths)"
+            [ -n "${out}" ]
+            ! grep -v '^/h/' <<<"${out}" || { echo "BAD ${a}: host_paths"; exit 1; }
+          done
+          [ -z "$(printf '%s' "${names}" | sort | uniq -d)" ] || { echo "BAD: two agents share a home"; exit 1; }
+          echo declared_ok=true
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "declared_ok=true"
 
   - name: every registered agent has env_vars and returns at least one name
     steps:
@@ -308,6 +337,7 @@ testcases:
           agent_zztest_env_vars()        { printf '%s\n' ZZTEST_FRESH_VAR; }
           EOF
           unset RIOTBOX_PASSTHROUGH_VARS
+          export RIOTBOX_HOST_CONFIG=all
           export ZZTEST_FRESH_VAR="present"
           # Source from the temp tree so the registry picks up zztest.
           source "${tmp}/libexec/passthrough-vars.sh"

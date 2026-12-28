@@ -29,7 +29,7 @@ Container-based isolation for running AI coding agents autonomously against your
 Required:
 
 - [Podman](https://podman.io/) with [fuse-overlayfs](https://github.com/containers/fuse-overlayfs), or Docker (podman preferred, auto-detected)
-- Claude credentials: an `ANTHROPIC_API_KEY` environment variable, or `~/.claude.json` from running `claude` once on the host and completing the OAuth flow
+- Claude credentials: an `ANTHROPIC_API_KEY` environment variable, or `~/.claude.json` from running `claude` once on the host and completing the OAuth flow. Sessions get them only once you [share them](docs/usage/mounts.md#host-agent-config-opt-in)
 - `flock` (from util-linux; installed on most Linux systems, and a dependency of the rpm and deb packages) — serializes the host-side config sync of concurrent launches of one project
 - `jq` (installed on most Linux systems, and a dependency of the rpm and deb packages) — used by `session-list`, the overlay commands and the `doctor` checks
 
@@ -52,14 +52,17 @@ sudo apt install ./riotbox_<ver>_<arch>.deb     # Debian/Ubuntu; arch: amd64 or 
 # 2. Get the host ready: configure podman, check credentials, build the image
 riotbox setup
 
-# 3. Go
+# 3. Share your Claude sign-in with sessions (or opencode, pi, all; leave it out to share nothing)
+(umask 077; mkdir -p ~/.config/riotbox; echo ': "${RIOTBOX_HOST_CONFIG:=claude}"' >> ~/.config/riotbox/config)
+
+# 4. Go
 cd /path/to/your/project
 riotbox run "add tests for the auth module"
 ```
 
 - Rootless podman needs fuse-overlayfs and changes to `storage.conf` and `containers.conf`; `riotbox setup` offers each one and asks before making it. Ctrl-D at a prompt answers no.
 - The first image build takes a while: it installs toolchains and security tools. If you skip it, the first `riotbox run` on a terminal offers to build.
-- Your Claude credentials are synced into each session; see [mounts](docs/usage/mounts.md) for what is shared and the [safety model](docs/usage/safety.md).
+- No agent's credentials or config reach a session until `RIOTBOX_HOST_CONFIG` names that agent; see [mounts](docs/usage/mounts.md) for what is shared and the [safety model](docs/usage/safety.md).
 
 Layouts, upgrading, `riotbox setup` in detail and manual setup are in [Installing and setting up RiotBox](docs/usage/installation.md).
 

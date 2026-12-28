@@ -8,8 +8,8 @@ Back to the [usage guide](README.md) · [project README](../../README.md)
 
 A session owns two directories on your host:
 
-- `~/.local/share/riotbox/<session>/`, the **session directory**, mounted read-write at `~/.claude`. It holds Claude Code's files and `.projects`, the project list `riotbox session-list` shows.
-- `~/.local/share/riotbox-state/<session>/`, the **state directory** (mode 0700). It holds every other directory RiotBox creates for the session to mount, one subdirectory each: `headroom/`, `git-ai/`, `overlay/<name>/`, `opencode-config/`, `opencode-data/` and `pi-agent/`, and the session's copy of opencode's `auth.json`. Pi's sign-in copies, which all sessions share (`~/.local/share/riotbox-state/.pi-auth/`), host files mounted in place (`.credentials.json`, `~/.claude/plugins/`) and the [Context Mode ledger](context-compression.md#context-mode-opt-in) are not in it.
+- `~/.local/share/riotbox/<session>/`, the **session directory**, mounted read-write at `~/.claude` when [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) names `claude`. It holds Claude Code's files and `.projects`, the project list `riotbox session-list` shows.
+- `~/.local/share/riotbox-state/<session>/`, the **state directory** (mode 0700). It holds every other directory RiotBox creates for the session to mount, one subdirectory each: `headroom/`, `git-ai/`, `overlay/<name>/`, `opencode-config/`, `opencode-data/` and `pi-agent/`, and the session's copy of opencode's `auth.json`. Pi's sign-in copies, which all sessions share (`~/.local/share/riotbox-state/.pi-auth/`), host files mounted in place (`.credentials.json`, `~/.claude/plugins/`) and the [Context Mode ledger](context-compression.md#context-mode-opt-in) are not in it. `local/` holds the homes of the agents whose host config [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in) does not share; for Claude, `local/claude/` is then mounted at `~/.claude` instead of the session directory.
 
 `<session>` is the session key `riotbox session-list` shows: a readable part, then `-` and 16 hex characters that are a hash of the project set's real paths. For one project the readable part is its path with each `/` turned into `-` (`/home/you/src/app` → `home-you-src-app-ccf7e90bf413702b`); for several it is the first project's directory name and how many more there are (`app-2more-…`).
 
@@ -66,7 +66,7 @@ Older releases kept `.config-opencode`, `.local-share-opencode`, `.pi-agent`, `h
   - When both copies hold data it cannot merge them: it prints the `diff -rq <old> <new>` to compare them; delete one side (deleting the old one keeps the new one) and run it again. See the recovery steps below for reading the diff.
   - It prints `Nothing to migrate.` when nothing is pending, and exits 1 while any move is still stranded or it refused.
   - It moves whatever is in the old directory by then, which a running session could write to, so look at what it holds before you run it.
-- For `opencode-config` (refreshed from your host at every launch), `pi-agent` once Pi has written to it, and `overlay` in overlay mode, the new directory is rarely empty by the time you retry, so a retry usually means resolving two copies with the `diff -rq` steps. That is expected, not a bug.
+- For `opencode-config` (refreshed from your host at every launch that shares opencode's config), `pi-agent` once Pi has written to it, and `overlay` in overlay mode, the new directory is rarely empty by the time you retry, so a retry usually means resolving two copies with the `diff -rq` steps. That is expected, not a bug.
 - RiotBox checks that the session directory is writable before it moves anything, so a session directory left owned by another user (`ERROR: … is not writable`, fixed with the `chown -R` it prints) stops the launch before any move is attempted.
 - Until a session has been launched once, or had `riotbox overlays`, `overlay-diff`, `overlay-accept` or `overlay-reject` run for it (each runs the full move, not only `overlay`), `riotbox tokscale` and `riotbox git-ai` do not see its old opencode, Pi and git-ai data.
 
@@ -157,6 +157,8 @@ for S in "$data"/riotbox/*/; do
 done
 rm -f "$data/riotbox-state/.migrate.lock"
 ```
+
+The script leaves the homes of agents whose host config was not shared (`local/`) where they are, so their state directories show as `NOT EMPTY`. An older release does not read them: it shares every agent's host config with every session.
 
 Check the output:
 

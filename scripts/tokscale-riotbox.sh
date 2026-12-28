@@ -9,6 +9,8 @@
 # with Claude Code transcripts at  <session>/projects/<slug>/*.jsonl
 # and opencode data at             <state>/opencode-data/{storage,project}/...
 # and pi sessions at               <state>/pi-agent/sessions/<cwd>/*.jsonl
+# or, for an agent whose host config the run did not get, the same under
+# <state>/local/{claude,opencode-data,pi-agent}/
 # tokscale, left alone, scans only the ONE native home (~/.claude,
 # ~/.local/share/opencode, ~/.pi/agent/sessions), so it never sees riotbox
 # work.
@@ -117,32 +119,38 @@ scan_root() {
 # the data root and its storage/message subdir so tokscale finds usage whether it
 # roots the opencode scan at the home dir or at the sessions dir (redundant hits
 # are path-deduped by tokscale) — and Pi its sessions dir (tokscale client id
-# `pi`). A store an older RiotBox left inside a session dir is not scanned: that
-# project's next launch moves it into the state dir. Runs in the caller's
-# command-substitution subshell, so `nullglob` here does not leak. Prints the
-# joined value, or nothing when there are no sessions. Every root goes through
-# scan_root, so a link the container plants anywhere below its dir keeps that
-# root out.
+# `pi`). An agent that RIOTBOX_HOST_CONFIG leaves out, Claude included, keeps its
+# store under the state dir's local/ instead. A store an older RiotBox left
+# inside a session dir is not scanned: that project's next launch moves it into
+# the state dir. Runs in the caller's command-substitution subshell, so
+# `nullglob` here does not leak. Prints the joined value, or nothing when there
+# are no sessions. Every root goes through scan_root, so a link the container
+# plants anywhere below its dir keeps that root out.
 build_extra_dirs() {
 	# dotglob: a multi-project session key starts with the first project's
 	# basename, so ".dotfiles" gives a key that starts with a dot.
 	shopt -s dotglob nullglob
-	local session state root entries=()
+	local session state home root entries=()
 	for session in "${RIOTBOX_DATA_DIR}"/*/; do
 		root="$(scan_root "${session%/}" projects)"
 		[[ -n "${root}" ]] && entries+=("claude:${root}")
 	done
 	for state in "${RIOTBOX_STATE_ROOT}"/*/; do
 		state="${state%/}"
-		root="$(scan_root "${state}" opencode-data)"
-		if [[ -n "${root}" ]]; then
-			entries+=("opencode:${root}")
-			root="$(scan_root "${state}" opencode-data/storage/message)"
-			[[ -n "${root}" ]] && entries+=("opencode:${root}")
-		fi
-		# Pi (tokscale client id `pi`, native root .pi/agent/sessions).
-		root="$(scan_root "${state}" pi-agent/sessions)"
-		[[ -n "${root}" ]] && entries+=("pi:${root}")
+		# local/ holds the homes of agents that RIOTBOX_HOST_CONFIG left out.
+		root="$(scan_root "${state}" local/claude/projects)"
+		[[ -n "${root}" ]] && entries+=("claude:${root}")
+		for home in "" local/; do
+			root="$(scan_root "${state}" "${home}opencode-data")"
+			if [[ -n "${root}" ]]; then
+				entries+=("opencode:${root}")
+				root="$(scan_root "${state}" "${home}opencode-data/storage/message")"
+				[[ -n "${root}" ]] && entries+=("opencode:${root}")
+			fi
+			# Pi (tokscale client id `pi`, native root .pi/agent/sessions).
+			root="$(scan_root "${state}" "${home}pi-agent/sessions")"
+			[[ -n "${root}" ]] && entries+=("pi:${root}")
+		done
 	done
 	[[ ${#entries[@]} -gt 0 ]] || return 0
 	local IFS=,

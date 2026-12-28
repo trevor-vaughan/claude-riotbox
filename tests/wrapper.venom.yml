@@ -528,7 +528,7 @@ testcases:
           trap 'rm -rf "${TEST_DIR}"' EXIT
           cp "${RIOTBOX_DIR}/libexec/credfile-vars.sh" "${TEST_DIR}/app/libexec/credfile-vars.sh"
           cd "${TEST_DIR}/projects"
-          "${TEST_DIR}/app/bin/riotbox" mounts
+          RIOTBOX_HOST_CONFIG=all "${TEST_DIR}/app/bin/riotbox" mounts
         assertions:
           - result.code ShouldEqual 0
           # detect-mounts group (always-on)

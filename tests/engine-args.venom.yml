@@ -56,6 +56,7 @@ testcases:
         script: |
           source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
           mount_pins_setup
+          export RIOTBOX_HOST_CONFIG=all
           evil="${TMP}/e --privileged -v ${VICTIM}:/mnt/h -v x"
           mkdir -p "${evil}/run/podman" "${evil}/.claude/plugins" "${evil}/bin" "${XDG_CONFIG_HOME}/riotbox" "${TMP}/ok"; echo x >"${TMP}/ok/file"
           echo '{}' >"${evil}/cred.json"; cp "${evil}/cred.json" "${evil}/.claude/.credentials.json"
@@ -106,6 +107,7 @@ testcases:
         script: |
           source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
           mount_pins_setup
+          export RIOTBOX_HOST_CONFIG=all
           source "${ROOT_DIR}/scripts/lib/mount-flag.sh"
           PROJECT_VOLUME_FLAGS="-v /a:/workspace:z -v /s:/home/llm/.claude:z -e NAME" MOUNTS=$'-v /h/bin:/home/llm/bin:ro,z\n-v riotbox-cache-npm:/home/llm/.npm' CREDFILE_FLAGS="-v /c:/run/secrets/c:ro,z -e C=/run/secrets/c" SOCKET_FLAGS=""
           mount_flags_check

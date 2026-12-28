@@ -36,6 +36,7 @@ testcases:
         script: |
           source "{{.riotbox_dir}}/tests/lib/mount-pins-helpers.sh"
           mount_pins_setup
+          export RIOTBOX_HOST_CONFIG=all
           mkdir -p "${TMP}/other"; echo x >"${TMP}/other/other-file"
           export RIOTBOX_PROJECTS="${TMP}/other ${P}"
           launch; [ "${rc}" -eq 7 ] || { echo "BAD: control: ${out}"; exit 1; }

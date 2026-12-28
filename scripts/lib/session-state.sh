@@ -6,7 +6,9 @@
 # scripts/mount-projects.sh derives both from one key):
 #
 #   ${XDG_DATA_HOME}/riotbox/<key>/        RIOTBOX_SESSION_DIR — mounted whole,
-#                                          read-write, at /home/llm/.claude
+#                                          read-write, at /home/llm/.claude, if
+#                                          RIOTBOX_HOST_CONFIG names claude;
+#                                          else <state>/local/claude is
 #   ${XDG_DATA_HOME}/riotbox-state/<key>/  RIOTBOX_STATE_DIR — never mounted
 #                                          whole; each subdir is its own mount
 #

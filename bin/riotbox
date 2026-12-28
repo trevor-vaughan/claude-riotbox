@@ -107,6 +107,12 @@ Global flags:
   --agent=<claude|opencode|pi> Select the AI agent (default: claude).
                                May also be set via RIOTBOX_AGENT env var.
 
+Host config:
+  RIOTBOX_HOST_CONFIG=<agents|all|none>
+                               Agents whose config, sign-in and API keys
+                               sessions get from this host (default: none), e.g.
+                               claude,pi. Set it in ~/.config/riotbox/config
+
 Session commands:
   . | <dir>...                 Open a shell here or in the given dirs
   shell [projects...]          Open a shell (explicit)
@@ -227,12 +233,15 @@ if [[ "${launches}" = true ]]; then
 	# shellcheck disable=SC2312 # wait gets its status
 	mapfile -d '' -t config_values < <(
 		riotbox_config_values RIOTBOX_AGENT RIOTBOX_CHECKPOINT RIOTBOX_CHECKPOINT_QUIET \
-			RIOTBOX_SNAPSHOT_MAX_MB RIOTBOX_GIT_INIT
+			RIOTBOX_SNAPSHOT_MAX_MB RIOTBOX_GIT_INIT RIOTBOX_HOST_CONFIG
 	)
 	wait "$!" || exit 1 # it has already said why it failed
 	for assignment in "${config_values[@]}"; do
 		export "${assignment?}"
 	done
+	# launch.sh checks it too, but only after the checkpoint.
+	# shellcheck disable=SC2310 # it has already said why it failed
+	agent_host_config_check || exit 1
 fi
 if [[ "${agent_flag_given}" = true ]]; then
 	RIOTBOX_AGENT="${agent_flag}"
@@ -632,6 +641,8 @@ mounts)
 		# shellcheck disable=SC1090
 		source "${_riotbox_config}"
 	done
+	# shellcheck disable=SC2310 # it has already said why it failed
+	agent_host_config_check || exit 1
 	echo "Auto-detected (always-mounted) — from scripts/detect-mounts.sh:"
 	here="$(pwd)"
 	# The key RIOTBOX_CACHE_SCOPE=project names the cache volumes from: the
@@ -675,18 +686,32 @@ mounts)
 	echo "RiotBox config — added at launch by launch.sh (not shown above):"
 	echo "  ~/.config/riotbox/ → copy made for each launch (riotbox-state/<session>/riotbox-config.*, RO), removed when it ends"
 	echo ""
-	echo "Agent host_sync — added at launch by the selected --agent (not shown above):"
-	echo "  ~/.claude/.credentials.json → session-nested credentials (RW bind)"
-	echo "  ~/.claude.json → session-dir copy"
-	echo "  ~/.claude/{skills,agents,commands,output-styles,rules,CLAUDE.md} → session-dir copy"
-	echo "  ~/.claude/plugins/ → ~/.host-plugins (RO bind, when host plugins exist)"
-	echo "  ~/.config/opencode/ → state-dir copy (riotbox-state/<session>/opencode-config)"
-	echo "  ~/.local/share/opencode/auth.json → copy made for each launch (riotbox-state/<session>/opencode-auth.json, RW)"
-	echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{settings.json,models.json,mcp.json,"
-	echo "    keybindings.json,AGENTS.md,SYSTEM.md,APPEND_SYSTEM.md,skills,prompts,themes,"
-	echo "    extensions} → state-dir copy (riotbox-state/<session>/pi-agent)"
-	echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{auth.json,mcp-auth.json}"
-	echo "    → copy shared by all sessions (riotbox-state/.pi-auth/, RW), when it holds a sign-in or key"
+	echo "Agent host_sync — added at launch for each agent RIOTBOX_HOST_CONFIG names (not shown above):"
+	# shellcheck disable=SC2031 # the subshell above sources the registry too
+	for _agent in "${AGENT_REGISTRY[@]}"; do
+		# shellcheck disable=SC2310 # a predicate
+		agent_host_mapped "${_agent}" || echo "  ${_agent}: not mapped; nothing from the host"
+	done
+	# shellcheck disable=SC2310 # a predicate
+	if agent_host_mapped claude; then
+		echo "  ~/.claude/.credentials.json → session-nested credentials (RW bind)"
+		echo "  ~/.claude.json → session-dir copy"
+		echo "  ~/.claude/{skills,agents,commands,output-styles,rules,CLAUDE.md} → session-dir copy"
+		echo "  ~/.claude/plugins/ → ~/.host-plugins (RO bind, when host plugins exist)"
+	fi
+	# shellcheck disable=SC2310 # a predicate
+	if agent_host_mapped opencode; then
+		echo "  ~/.config/opencode/ → state-dir copy (riotbox-state/<session>/opencode-config)"
+		echo "  ~/.local/share/opencode/auth.json → copy made for each launch (riotbox-state/<session>/opencode-auth.json, RW)"
+	fi
+	# shellcheck disable=SC2310 # a predicate
+	if agent_host_mapped pi; then
+		echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{settings.json,models.json,mcp.json,"
+		echo "    keybindings.json,AGENTS.md,SYSTEM.md,APPEND_SYSTEM.md,skills,prompts,themes,"
+		echo "    extensions} → state-dir copy (riotbox-state/<session>/pi-agent)"
+		echo "  ~/.pi/agent (or \$PI_CODING_AGENT_DIR)/{auth.json,mcp-auth.json}"
+		echo "    → copy shared by all sessions (riotbox-state/.pi-auth/, RW), when it holds a sign-in or key"
+	fi
 	;;
 
 *)

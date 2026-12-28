@@ -951,6 +951,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           source "{{.egress_helpers}}"
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}" "${XDG_RUNTIME_DIR:-}"' EXIT
@@ -991,6 +992,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           source "{{.egress_helpers}}"
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}" "${XDG_RUNTIME_DIR:-}"' EXIT
@@ -1015,6 +1017,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           source "{{.egress_helpers}}"
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}" "${XDG_RUNTIME_DIR:-}"' EXIT
@@ -1079,6 +1082,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           source "{{.egress_helpers}}"
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
@@ -1096,6 +1100,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           source "{{.egress_helpers}}"
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}" "${XDG_RUNTIME_DIR:-}"' EXIT
@@ -1115,6 +1120,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -uo pipefail
           source "{{.egress_helpers}}"
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}" "${XDG_RUNTIME_DIR:-}"' EXIT
@@ -1146,6 +1152,7 @@ testcases:
     steps:
       - type: exec
         script: |
+          export RIOTBOX_HOST_CONFIG=all
           set -euo pipefail
           source "{{.egress_helpers}}"
           TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}" "${XDG_RUNTIME_DIR:-}"' EXIT

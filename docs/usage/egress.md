@@ -628,11 +628,13 @@ plain HTTP to a denied IP is forwarded, as `would-deny`.
 
 ### API keys
 
-In egress mode an API key RiotBox knows does not enter the container. There
-is nothing to turn on: export the key as you do today. The agent sees the
-placeholder `riotbox-egress-placeholder` in its variable, and the session's
-proxy puts the real key on each request to that provider's API host,
-replacing whatever the agent sent:
+In egress mode an API key RiotBox knows does not enter the container. Export the
+key on the host, and have it forwarded as in any session: name an agent that
+reads it in [`RIOTBOX_HOST_CONFIG`](mounts.md#host-agent-config-opt-in), or list
+the variable in `RIOTBOX_PASSTHROUGH_EXTRA_VARS`. A key that is not forwarded is
+not injected either. The agent sees the placeholder `riotbox-egress-placeholder`
+in its variable, and the session's proxy puts the real key on each request to
+that provider's API host, replacing whatever the agent sent:
 
 | Variable | Host |
 |---|---|
@@ -725,7 +727,7 @@ the environment RiotBox forwards), is not seen at launch: the key is still
 injected for the provider's host, and the agent sends the placeholder to the
 other URL and fails to authenticate there.
 OAuth logins (Claude Code's `/login`, opencode's and Pi's `auth.json`) are
-unchanged and still live in the container.
+not injected: those a session has still live in the container.
 
 Keys are read once, when the session starts: `riotbox egress reload` does
 not re-read them, so to rotate a key, start a new session. The session's

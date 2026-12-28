@@ -14,7 +14,7 @@
 #        MOUNT_PINS           — the same for every mount that must not be
 #                               replaced (see scripts/lib/mount-pins.sh)
 #        PROJECT_VOLUME_FLAGS — -v flags for podman/docker run (includes
-#                               riotbox session mount)
+#                               the agents' homes; see _add_agent_homes)
 #        PROJECT_SUMMARY      — human-readable list for status output
 #        WORKDIR              — container working directory
 #        CONTAINER_NAME       — unique container name for --name flag
@@ -153,7 +153,8 @@ generate_container_name() {
 }
 
 # Set the per-user roots every session lives under, from XDG_DATA_HOME:
-#   RIOTBOX_DATA_DIR    session dirs (each mounted at ~/.claude) and backups/;
+#   RIOTBOX_DATA_DIR    session dirs (each mounted at ~/.claude when
+#                       RIOTBOX_HOST_CONFIG names claude) and backups/;
 #                       on a rootless install, the app tree as well
 #   RIOTBOX_STATE_ROOT  one state dir per session (scripts/lib/session-state.sh)
 #   RIOTBOX_EGRESS_ROOT one dir per RIOTBOX_EGRESS=1 launch (libexec/egress-lib.sh)
@@ -611,9 +612,81 @@ _add_mount() {
 	PROJECT_VOLUME_FLAGS+="${PROJECT_VOLUME_FLAGS:+ }${flag}"
 }
 
+# _add_agent_homes
+#   Mount the directories the agents keep their own files in, except those that
+#   a mapped agent's host_sync mounts. A mapped Claude's is the session dir. An
+#   agent that is not mapped gets ${RIOTBOX_STATE_DIR}/local/<name>: a directory
+#   that mapped sessions use would show it the host data they copied there, and
+#   two sessions with different settings may run at once.
+_add_agent_homes() {
+	local agent dirs name path src
+	# shellcheck disable=SC2310 # a predicate
+	if agent_host_mapped claude; then
+		# shellcheck disable=SC2310 # it has already said why it refused
+		_add_mount "${RIOTBOX_SESSION_DIR}" "/home/llm/.claude" "z" || return 1
+	fi
+	# shellcheck disable=SC2154 # AGENT_REGISTRY is set by agents/registry.sh
+	for agent in "${AGENT_REGISTRY[@]}"; do
+		# shellcheck disable=SC2310 # a predicate
+		! agent_host_mapped "${agent}" || continue
+		# shellcheck disable=SC2310 # it has already said why it failed
+		dirs="$(agent_call "${agent}" home_dirs)" || return 1
+		while read -r name path; do
+			[[ -n "${name}" ]] || continue
+			src="${RIOTBOX_STATE_DIR}/local/${name}"
+			if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
+				# shellcheck disable=SC2310 # ensure_real_dir has already said why it failed
+				ensure_real_dir "${src}" || return 1
+				# opencode's and Pi's holds RiotBox's prompt, which the container
+				# writes only when there is none. As host_sync does, start without,
+				# or an old template or RIOTBOX_PROMPT would stay.
+				rm -rf -- "${src}/AGENTS.md" || return 1
+			fi
+			# shellcheck disable=SC2310 # it has already said why it refused
+			_add_mount "${src}" "${path}" "z" || return 1
+			# The container reads the list from ~/.claude.
+			if [[ "${path}" == /home/llm/.claude && "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
+				# shellcheck disable=SC2310 # it has already said why it failed
+				_install_projects_list "${RIOTBOX_STATE_DIR}" "${src}/.projects" || return 1
+			fi
+		done <<<"${dirs}"
+	done
+}
+
+# _install_projects_list <staging dir> <dest>
+#   Write PROJECT_DIRS, one per line, to <dest>. A container can replace <dest>
+#   with a link at any moment, and a redirect would write through it, so the
+#   list is staged in a directory that is never mounted, on the same
+#   filesystem, and renamed into place by replace_entry
+#   (scripts/lib/session-state.sh), which never follows a link there. If
+#   something is re-planted meanwhile, the launch aborts.
+_install_projects_list() {
+	local staged dest="$2" rc=0
+	staged="$(mktemp "$1/.projects.XXXXXX")" || return 1
+	printf '%s\n' "${PROJECT_DIRS[@]}" >"${staged}" || {
+		rm -f -- "${staged}"
+		echo "Error: could not write the project list to ${staged} (is the disk full?); aborting." >&2
+		return 1
+	}
+	# shellcheck disable=SC2310 # the status picks the error message
+	replace_entry "${staged}" "${dest}" || rc=$?
+	((rc != 0)) || return 0
+	rm -f -- "${staged}"
+	if ((rc == 1)); then
+		echo "Error: could not remove ${dest}; aborting." >&2
+	else
+		echo "Error: could not rename the project list onto ${dest} (was something planted there again?); aborting." >&2
+	fi
+	return 1
+}
+
 setup_projects() {
 	local raw_projects="$1"
 	PROJECT_VOLUME_FLAGS=""
+	# shellcheck source=agents/registry.sh
+	source "${ROOT_DIR}/agents/registry.sh"
+	# shellcheck disable=SC2310 # it has already said why it failed
+	agent_host_config_check || return 1
 	# shellcheck disable=SC2034  # used by caller after sourcing
 	WORKDIR="/workspace"
 
@@ -675,34 +748,15 @@ setup_projects() {
 			exit 1
 		fi
 		# Write project paths so list-sessions can show them without decoding
-		# the key. The container can replace .projects with a link at any
-		# moment, and a redirect would write through it, so the list is
-		# staged in the data dir (never mounted; dot-named, so the session
-		# enumerators skip it) and renamed into place by replace_entry
-		# (scripts/lib/session-state.sh), which never follows a link there.
-		# If something is re-planted mid-install, the launch aborts.
-		local _projects_tmp _projects="${riotbox_session_dir}/.projects" _previous_projects="" _replace_rc=0
-		# What .projects named before this launch, for record_projects'
+		# the key. Staged in the data dir (never mounted; dot-named, so the
+		# session enumerators skip it).
+		# What .projects named before this launch is for record_projects'
 		# warning about a session an older RiotBox left without a record.
+		local _previous_projects=""
 		# shellcheck disable=SC2310 # an unreadable .projects names nothing
 		_previous_projects="$(session_projects "${riotbox_session_dir}")" || _previous_projects=""
-		_projects_tmp="$(mktemp "${RIOTBOX_DATA_DIR}/.projects.XXXXXX")" || return 1
-		printf '%s\n' "${PROJECT_DIRS[@]}" >"${_projects_tmp}" || {
-			rm -f -- "${_projects_tmp}"
-			echo "Error: could not write the project list to ${_projects_tmp} (is the disk full?); aborting." >&2
-			return 1
-		}
-		# shellcheck disable=SC2310 # the status picks the error message
-		replace_entry "${_projects_tmp}" "${_projects}" || _replace_rc=$?
-		if [[ "${_replace_rc}" -ne 0 ]]; then
-			rm -f -- "${_projects_tmp}"
-			if [[ "${_replace_rc}" -eq 1 ]]; then
-				echo "Error: could not remove ${_projects}; aborting." >&2
-			else
-				echo "Error: could not rename the project list onto ${_projects} (was something planted there again?); aborting." >&2
-			fi
-			return 1
-		fi
+		# shellcheck disable=SC2310 # it has already said why it failed
+		_install_projects_list "${RIOTBOX_DATA_DIR}" "${riotbox_session_dir}/.projects" || return 1
 	fi
 
 	# ── Session state dir ─────────────────────────────────────────────
@@ -835,7 +889,7 @@ setup_projects() {
 	fi
 
 	# shellcheck disable=SC2310 # it has already said why it refused
-	_add_mount "${riotbox_session_dir}" "/home/llm/.claude" "z" || return 1
+	_add_agent_homes || return 1
 
 	# ── Headroom state (opt-in) ─────────────────────────────────────────
 	# Proxy logs, the CCR cache and headroom's other state live under
@@ -962,8 +1016,8 @@ setup_projects() {
 		_add_mount "${cm_ledger}" "/home/llm/.riotbox-ledger" "z" || return 1
 	fi
 
-	# ── Sync each registered agent's host config ──────────────────────
-	# The agent registry tells us which agents to sync. Each manifest's
+	# ── Sync each mapped agent's host config ──────────────────────────
+	# RIOTBOX_HOST_CONFIG tells us which agents to sync. Each manifest's
 	# host_sync function knows where its host config lives and what
 	# volume flags to emit, and gets both the session dir and the state
 	# dir: anything it mounts must come from the state dir (see
@@ -975,9 +1029,6 @@ setup_projects() {
 	# wrong semantics for a read-only diagnostic. Callers that want to
 	# see the projected agent mounts should launch a real session.
 	if [[ "${RIOTBOX_DRY_RUN:-0}" != "1" ]]; then
-		# shellcheck source=agents/registry.sh
-		source "${ROOT_DIR}/agents/registry.sh"
-		# shellcheck disable=SC2154 # AGENT_REGISTRY is set by agents/registry.sh sourced above
 		local _agent _sync_flags _sync_lock_fd
 		# Sessions of one project share the session dir and the state dir,
 		# and each sync replaces its copies by remove + rename, so two
@@ -997,6 +1048,8 @@ setup_projects() {
 			}
 		fi
 		for _agent in "${AGENT_REGISTRY[@]}"; do
+			# shellcheck disable=SC2310  # a predicate
+			agent_host_mapped "${_agent}" || continue
 			# shellcheck disable=SC2310  # checking function return — set -e suppression is intentional
 			_sync_flags="$(agent_call "${_agent}" host_sync "${riotbox_session_dir}" "${RIOTBOX_STATE_DIR}")" || {
 				exec {_sync_lock_fd}>&-
